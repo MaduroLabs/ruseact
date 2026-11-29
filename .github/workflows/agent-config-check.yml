@@ -188,6 +188,8 @@ jobs:
         run: corepack pnpm test:m5.1
       - name: Run isolated M5.1 Rust/WASM contract proof
         run: corepack pnpm test:m5.1:contract
+      - name: Run actual-source M5.1 contract experiment
+        run: corepack pnpm test:m5.1:actual-contract
       - name: Build release WASM for the real-stack probe
         run: cargo build -p ruseact-wasm --target wasm32-unknown-unknown --release --locked
       - name: Generate Node WASM bindings for the real-stack probe

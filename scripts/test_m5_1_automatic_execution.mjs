@@ -58,9 +58,14 @@ class ValidationRoot {
     this.bindings = new Map();
     this.observers = [];
     this.observerErrors = [];
+    // Callback failures are retained separately from expected observer
+    // failures so assertions inside intentionally caught callbacks cannot be
+    // silently converted into a passing scenario.
+    this.callbackErrors = [];
     this.errorEvents = [];
     this.deliveredErrors = [];
     this.deliveringError = false;
+    this.deliveringSafetyDiagnostic = false;
     this.diagnostics = [];
     this.token = 0;
     this.nextRequestId = 0;
@@ -123,7 +128,10 @@ class ValidationRoot {
     this.notifying = true;
     try {
       for (const observer of this.observers) {
-        try { observer(this); } catch (error) { this.observerErrors.push(error); }
+        try { observer(this); } catch (error) {
+          this.observerErrors.push(error);
+          this.callbackErrors.push(error);
+        }
       }
     } finally {
       this.notifying = false;
@@ -187,15 +195,18 @@ class ValidationRoot {
   requestMicrotask() { return this.request("microtask"); }
   requestHostContinuation() { return this.request("host"); }
 
-  reportError(error, trigger) {
+  reportError(error, trigger, { deliver = true } = {}) {
     const event = { rootId: this.id, trigger, error };
     this.errorEvents.push(event);
     // G5.20: an error handler cannot recursively deliver another error.
-    if (typeof this.onExecutionError === "function" && !this.deliveringError) {
+    if (deliver && typeof this.onExecutionError === "function" && !this.deliveringError) {
       this.deliveringError = true;
       this.deliveredErrors.push(event);
       try { this.onExecutionError(event); }
-      catch (handlerError) { this.observerErrors.push(handlerError); }
+      catch (handlerError) {
+        this.observerErrors.push(handlerError);
+        this.callbackErrors.push(handlerError);
+      }
       finally { this.deliveringError = false; }
     }
   }
@@ -223,8 +234,15 @@ class ValidationRoot {
       };
       this.diagnostics.push(diagnostic);
       // State and scheduling are settled before diagnostic delivery. A handler
-      // may explicitly call resume(), but recovery is never implicit.
-      this.reportError(diagnostic, trigger);
+      // may inspect the diagnostic, but synchronous resume() is rejected until
+      // delivery returns. This prevents an always-resume handler from bypassing
+      // the convergence guard. Explicit recovery after delivery remains valid.
+      this.deliveringSafetyDiagnostic = true;
+      try {
+        this.reportError(diagnostic, trigger);
+      } finally {
+        this.deliveringSafetyDiagnostic = false;
+      }
       return { ok: false, ...diagnostic };
     } else if (trigger === "continuation") {
       this.continuationCount += 1;
@@ -239,7 +257,7 @@ class ValidationRoot {
       this.failStopError = { code: "unknown_pending_binding", id: invalid, trigger };
       this.executionState = "faulted";
       this.automaticActive = false;
-      this.reportError(this.failStopError, trigger);
+      this.reportError(this.failStopError, trigger, { deliver: trigger !== "manual" });
       return { ok: false, code: "unknown_pending_binding" };
     }
 
@@ -275,7 +293,7 @@ class ValidationRoot {
       this.automaticActive = false;
       // G5.2/G5.3/G5.9: establish FAULTED and release the execution guard
       // before invoking user error delivery. Do not replay the snapshot.
-      this.reportError(this.failStopError, trigger);
+      this.reportError(this.failStopError, trigger, { deliver: trigger !== "manual" });
       return { ok: false, code: failureCode, processed };
     }
 
@@ -295,6 +313,9 @@ class ValidationRoot {
 
   resume() {
     if (this.executionState !== "paused") return { ok: false, code: "resume_not_allowed" };
+    if (this.deliveringSafetyDiagnostic) {
+      return { ok: false, code: "resume_during_safety_diagnostic" };
+    }
     this.continuationCount = 0;
     this.automaticActive = true;
     this.executionState = this.pending.length > 0 ? "pending" : "idle";
@@ -325,6 +346,10 @@ function scenario(name, run) {
   } catch (error) {
     scenarios.push({ name, status: "failed", error: error instanceof Error ? error.message : String(error) });
   }
+}
+
+function assertNoCallbackFailures(root) {
+  assert.deepEqual(root.callbackErrors, [], "an intentionally caught callback failed");
 }
 
 scenario("automatic mode is immutable and bootstrap activates after mount", () => {
@@ -535,6 +560,43 @@ scenario("convergence budget pauses automatic work without hanging the task loop
   assert.equal(root.automaticActive, false);
 });
 
+scenario("safety diagnostics reject synchronous always-resume recovery", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("root-a", loop, "automatic", { continuationBudget: 0 });
+  let deliveries = 0;
+  root.register("bootstrap", () => {});
+  root.register("loop", (current) => { current.write("loop"); });
+  root.onExecutionError = (event) => {
+    if (event.error.code !== "continuation_budget_exhausted") return;
+    deliveries += 1;
+    // An always-resume handler cannot synchronously bypass the guard. The
+    // pending work remains available for an explicit recovery step later.
+    assert.deepEqual(root.resume(), {
+      ok: false,
+      code: "resume_during_safety_diagnostic",
+    });
+  };
+  root.mount("bootstrap");
+  root.activateAutomatic();
+  loop.runUntilIdle();
+  root.enqueue("loop");
+  root.requestHostContinuation();
+  loop.runUntilIdle(20);
+  assert.equal(deliveries, 1);
+  assert.equal(root.status, "paused");
+  assert.equal(root.automaticActive, false);
+  assert.deepEqual(root.pending, ["loop"]);
+  assert.deepEqual(root.resume(), { ok: true });
+  assert.equal(root.automaticActive, true);
+  assertNoCallbackFailures(root);
+  // The resumed chain is bounded by the same guard and pauses again rather
+  // than being recursively recovered by the handler.
+  loop.runUntilIdle(20);
+  assert.equal(root.status, "paused");
+  assert.equal(deliveries, 2);
+  assertNoCallbackFailures(root);
+});
+
 scenario("PAUSED permits one explicit manual step without implicit recovery", () => {
   const loop = new TaskLoop();
   const root = new ValidationRoot("root-a", loop, "automatic", { continuationBudget: 0 });
@@ -577,6 +639,8 @@ scenario("observer errors are isolated and observer-generated work is deferred",
   loop.runUntilIdle();
   assert.deepEqual(events, ["observer-work", "work"]);
   assert.equal(first.observerErrors.length, 1);
+  assert.equal(first.callbackErrors.length, 1);
+  assert.equal(first.callbackErrors[0].message, "observer failure");
 });
 
 scenario("error handlers cannot recover a FAULTED root recursively", () => {
@@ -598,6 +662,7 @@ scenario("error handlers cannot recover a FAULTED root recursively", () => {
   assert.equal(root.errorEvents.length, 1);
   assert.equal(root.deliveredErrors.length, 1);
   assert.equal(root.deliveringError, false);
+  assertNoCallbackFailures(root);
 });
 
 scenario("error delivery is reentrancy-guarded but distinct recovery cycles deliver", () => {
@@ -614,7 +679,6 @@ scenario("error delivery is reentrancy-guarded but distinct recovery cycles deli
     assert.equal(event.error.pending, 1);
     if (deliveries === 1) {
       root.reportError({ code: "nested_handler_error" }, "error-handler");
-      assert.deepEqual(root.resume(), { ok: true });
     }
     assert.equal(event.error.code, "continuation_budget_exhausted");
   };
@@ -627,12 +691,18 @@ scenario("error delivery is reentrancy-guarded but distinct recovery cycles deli
   assert.equal(root.status, "paused");
   assert.equal(root.automaticActive, false);
   assert.deepEqual(root.pending, ["loop"]);
+  // Recovery is explicit and happens after diagnostic delivery has returned;
+  // synchronous handler recovery is covered by the dedicated F07 scenario.
+  assert.deepEqual(root.resume(), { ok: true });
+  loop.runUntilIdle(20);
+  assert.equal(root.status, "paused");
   assert.equal(root.diagnostics.length, 2);
   assert.equal(root.errorEvents.length, 3);
   assert.equal(root.deliveredErrors.length, 2);
   assert.equal(deliveries, 2);
   assert.notEqual(root.deliveredErrors[0], root.deliveredErrors[1]);
   assert.equal(root.deliveringError, false);
+  assertNoCallbackFailures(root);
 });
 
 scenario("execution error delivery permits controlled teardown after state establishment", () => {
@@ -653,6 +723,47 @@ scenario("execution error delivery permits controlled teardown after state estab
   assert.deepEqual(observed, { code: "binding_update_threw", state: "faulted", executing: false });
   assert.equal(root.state, "disposed");
   assert.equal(root.deliveringError, false);
+  assertNoCallbackFailures(root);
+});
+
+scenario("manual flush returns failure without automatic error delivery", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("manual", loop, "manual");
+  let deliveries = 0;
+  root.register("bootstrap", () => {});
+  root.register("work", () => { throw new Error("manual failure"); });
+  root.onExecutionError = () => { deliveries += 1; };
+  root.mount("bootstrap");
+  assert.deepEqual(root.flush(), { ok: true, drained: 1, trigger: "manual" });
+  root.enqueue("work");
+  assert.deepEqual(root.flush(), { ok: false, code: "binding_update_threw", processed: 1 });
+  assert.equal(deliveries, 0);
+  assert.equal(root.errorEvents.length, 1);
+  assert.equal(root.status, "faulted");
+  assertNoCallbackFailures(root);
+});
+
+scenario("automatic execution delivers a structured failure event", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("automatic", loop, "automatic");
+  const delivered = [];
+  root.register("bootstrap", () => {});
+  root.register("work", () => { throw new Error("automatic failure"); });
+  root.onExecutionError = (event) => {
+    delivered.push({ code: event.error.code, trigger: event.trigger, state: root.status });
+  };
+  root.mount("bootstrap");
+  root.activateAutomatic();
+  loop.runUntilIdle();
+  root.write("work");
+  loop.runUntilIdle();
+  assert.deepEqual(delivered, [{
+    code: "binding_update_threw",
+    trigger: "microtask",
+    state: "faulted",
+  }]);
+  assert.equal(root.status, "faulted");
+  assertNoCallbackFailures(root);
 });
 
 scenario("cleanup failure disables coordination and leaves controlled teardown", () => {

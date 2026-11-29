@@ -656,9 +656,20 @@ and only then update `MaduroLabs/ruseact-example`.
   [scripts/test_m5_1_experimental_contract.mjs](../scripts/test_m5_1_experimental_contract.mjs)
   and a dedicated hosted `M5.1 architecture validation` job. The proof is
   experimental only; it does not validate or modify the production ABI.
+- [x] Hardened the validation model for synchronous safety-diagnostic recovery
+  rejection, caught-callback assertion integrity, and distinct manual versus
+  automatic error delivery paths.
+- [x] Added the actual-source contract experiment at
+  [scripts/test_m5_1_actual_contract.mjs](../scripts/test_m5_1_actual_contract.mjs).
+  It builds a temporary copy of the real Rust core, WASM bridge, and
+  TypeScript runtime with test-only observation and notification extensions;
+  the temporary changes are deleted after the run and are not production API
+  or ABI changes.
+- [x] Added the actual-source experiment to the hosted M5.1 validation job.
 - [ ] Architecture freeze remains blocked: notification, non-destructive
   observation, authoritative batch-state, and recovery contracts are not yet
-  validated in the real stack. Do not begin M5.2 until the registry provenance
-  and critical runtime contracts are explicitly approved.
+  approved for production. Feasibility is now demonstrated on the actual
+  source stack, but the registry provenance and production contracts still
+  require explicit human approval. Do not begin M5.2.
 - [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
   or production execution path was added by this validation milestone.

@@ -26,6 +26,7 @@
     "test:browser:keyed": "node scripts/test_browser_keyed.mjs",
     "test:m5.1": "node scripts/test_m5_1_automatic_execution.mjs",
     "test:m5.1:contract": "node scripts/test_m5_1_experimental_contract.mjs",
+    "test:m5.1:actual-contract": "node scripts/test_m5_1_actual_contract.mjs",
     "test:m5.1:real-stack": "node scripts/test_m5_1_real_stack_contract.mjs",
     "test:m5.1:registry": "python3 scripts/validate_m5_1_registry.py",
     "test:compiler": "node scripts/test_compiler.mjs",

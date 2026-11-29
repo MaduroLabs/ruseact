@@ -27,7 +27,7 @@
     },
     {
       "id": "M5-R2/M5-R3/M5-R5",
-      "description": "The real runtime exposes changed-write results and destructive drain semantics, but no notification observer, non-destructive work observation, or authoritative batch-state observer.",
+      "description": "The production runtime exposes changed-write results and destructive drain semantics, but no notification observer, non-destructive work observation, or authoritative batch-state observer. An isolated contract proof validates a candidate shape without changing production.",
       "impact": "Automatic execution cannot be safely implemented or declared frozen without the reconciled contracts."
     }
   ],
@@ -73,7 +73,12 @@
     {
       "command": "corepack pnpm test:m5.1",
       "outcome": "passed",
-      "evidence": "isolated validation-only model with 17 bounded scenarios"
+      "evidence": "isolated validation-only model with 19 bounded scenarios, including paused-state preservation, post-guard error delivery, controlled teardown, and budget diagnostics"
+    },
+    {
+      "command": "corepack pnpm test:m5.1:contract",
+      "outcome": "passed",
+      "evidence": "temporary Rust wasm32 fixture plus test-only runtime adapter passed five experimental contract scenarios; production paths were not imported"
     },
     {
       "command": "corepack pnpm test:m5.1:registry",
@@ -108,23 +113,25 @@
   ],
   "validationObjectives": [
     { "id": "VAL-01", "status": "complete", "classification": "source-verified" },
-    { "id": "VAL-02", "status": "blocked", "classification": "real-stack-integration-verified-gap" },
-    { "id": "VAL-03", "status": "blocked", "classification": "model-verified-real-stack-unverified" },
+    { "id": "VAL-02", "status": "partial", "classification": "experimental-contract-verified-production-blocked" },
+    { "id": "VAL-03", "status": "partial", "classification": "model-and-experimental-verified-real-stack-unverified" },
     { "id": "VAL-04", "status": "blocked", "classification": "model-verified-production-unverified" },
-    { "id": "VAL-05", "status": "blocked", "classification": "real-stack-integration-verified-gap" },
-    { "id": "VAL-06", "status": "blocked", "classification": "source-verified-contract-blocked" },
+    { "id": "VAL-05", "status": "partial", "classification": "experimental-contract-verified-production-blocked" },
+    { "id": "VAL-06", "status": "partial", "classification": "experimental-contract-verified-production-blocked" },
     { "id": "VAL-07", "status": "blocked", "classification": "model-verified-production-unverified" },
     { "id": "VAL-08", "status": "blocked", "classification": "model-verified-renderer-unverified" },
     { "id": "VAL-09", "status": "blocked", "classification": "model-verified-production-unverified" },
     { "id": "VAL-10", "status": "blocked", "classification": "source-and-model-verified-production-unverified" },
-    { "id": "VAL-11", "status": "blocked", "classification": "real-stack-integration-verified-gap" },
+    { "id": "VAL-11", "status": "blocked", "classification": "experimental-contract-verified-production-blocked" },
     { "id": "VAL-12", "status": "complete-with-limitations", "classification": "real-stack-integration-verified" }
   ],
   "sourceReferences": [
     "docs/M5_ARCHITECTURE_DECISIONS.md",
     "scripts/validate_m5_1_registry.py",
     "scripts/test_m5_1_automatic_execution.mjs",
+    "scripts/test_m5_1_experimental_contract.mjs",
     "scripts/test_m5_1_real_stack_contract.mjs",
+    ".github/workflows/agent-config-check.yml",
     "crates/ruseact-core/src/lib.rs:357-382",
     "crates/ruseact-core/src/lib.rs:615-676",
     "crates/ruseact-core/src/lib.rs:770-807",
@@ -139,10 +146,31 @@
   ],
   "limitations": [
     "No production scheduler or notification API was implemented.",
-    "The PoC is a deterministic state-machine model, not browser evidence.",
+    "The deterministic state-machine model and the Rust/WASM contract fixture are validation evidence, not browser or production scheduler evidence.",
+    "The experimental contract fixture is not ruseact-core and does not validate the production ABI implementation.",
     "G1 is a normalized reconstruction and G7 is a working process pending formal registry confirmation.",
     "The real-stack probe confirms missing notification and observation surfaces; it cannot validate contracts that are not exposed.",
     "Local Node differs from the repository Node pin; hosted CI remains authoritative for pinned benchmarks.",
-    "No automatic execution timing or browser scheduler measurement is claimed."
-  ]
+    "No automatic execution timing or browser scheduler measurement is claimed.",
+    "The dedicated hosted M5.1 job must pass on the current PR head before F06 is classified as hosted-verified."
+  ],
+  "r2Findings": [
+    { "id": "F01", "status": "resolved", "classification": "model-verified" },
+    { "id": "F02", "status": "resolved", "classification": "model-verified" },
+    { "id": "F03", "status": "resolved", "classification": "model-verified" },
+    { "id": "F04", "status": "resolved", "classification": "model-verified" },
+    { "id": "F05", "status": "partially-resolved", "classification": "experimental-contract-verified-production-blocked" },
+    { "id": "F06", "status": "configuration-added-pending-hosted-result", "classification": "unverified-for-current-head" }
+  ],
+  "ci": {
+    "workflow": ".github/workflows/agent-config-check.yml",
+    "job": "M5.1 architecture validation",
+    "coverage": [
+      "registry validator",
+      "19-scenario automatic-execution model",
+      "isolated Rust/WASM/TypeScript-shaped contract proof",
+      "generated-WASM real-stack probe"
+    ],
+    "currentHeadHostedResult": "pending-verification"
+  }
 }

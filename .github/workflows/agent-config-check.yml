@@ -158,6 +158,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  m5_1:
+    name: M5.1 architecture validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install WASM target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install matching wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Validate M5.1 registry
+        run: corepack pnpm test:m5.1:registry
+      - name: Run M5.1 automatic-execution model
+        run: corepack pnpm test:m5.1
+      - name: Run isolated M5.1 Rust/WASM contract proof
+        run: corepack pnpm test:m5.1:contract
+      - name: Build release WASM for the real-stack probe
+        run: cargo build -p ruseact-wasm --target wasm32-unknown-unknown --release --locked
+      - name: Generate Node WASM bindings for the real-stack probe
+        run: |
+          mkdir -p target/m5.1-node-bindgen
+          wasm-bindgen \
+            target/wasm32-unknown-unknown/release/ruseact_wasm.wasm \
+            --target nodejs \
+            --out-dir target/m5.1-node-bindgen
+      - name: Run real Rust/WASM/TypeScript contract probe
+        env:
+          RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.1-node-bindgen
+        run: corepack pnpm test:m5.1:real-stack
+
   benchmark:
     name: Benchmark (M2.5)
     if: github.event_name == 'pull_request'

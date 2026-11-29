@@ -1060,3 +1060,12 @@ observation, batch-state ownership, and failure/recovery semantics must be
 validated against the real stack. The source audit, validation matrix,
 isolated PoC, risk registry, and evidence record are in
 [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
+
+The M5.1-R2 validation hardening adds a 19-scenario automatic-execution model
+and an isolated Rust/WASM contract proof for the proposed runtime notification
+and non-destructive work-state shape. The proof is not `ruseact-core`, does not
+modify the production ABI, and does not add a scheduler or public API. It
+verifies only that the candidate contract can preserve pending/dirty state,
+report nested batch depth, notify after the outermost boundary, and isolate
+observer failures. Production notification and authoritative observation remain
+unimplemented and require an approved M5.2 design.

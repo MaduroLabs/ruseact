@@ -54,7 +54,11 @@ a source-level audit for the proposed automatic execution architecture. It
 does not add automatic execution, a scheduler, a notification API, or a new
 Rust/WASM contract. The architecture freeze remains blocked while the
 notification, non-destructive pending-observation, authoritative batch-state,
-and failure-recovery contracts are unresolved in the real stack. See
+and failure-recovery contracts are unresolved in the real stack. M5.1-R2 adds
+model coverage for paused-state preservation and fail-stop diagnostics plus an
+isolated Rust/WASM contract proof; these are validation evidence, not
+production APIs. A dedicated hosted CI job runs the registry, model, isolated
+proof, and real-stack probe. See
 [the M5.1 validation record](docs/m5.1-technical-validation.md),
 [the working registry](docs/M5_ARCHITECTURE_DECISIONS.md), and its
 [evidence manifest](docs/m5.1-evidence-manifest.json).

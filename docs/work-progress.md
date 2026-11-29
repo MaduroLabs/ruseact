@@ -649,6 +649,13 @@ and only then update `MaduroLabs/ruseact-example`.
   [docs/M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md); the
   completeness validator confirms 120 unique decision IDs and INV-01 through
   INV-15. G1 is a normalized reconstruction and G7 remains provisional.
+- [x] Hardened the validation model for paused manual steps, guarded error
+  delivery, post-guard teardown, structured continuation-budget diagnostics,
+  and bounded handler-triggered recovery loops.
+- [x] Added the isolated Rust/WASM/TypeScript-shaped contract proof at
+  [scripts/test_m5_1_experimental_contract.mjs](../scripts/test_m5_1_experimental_contract.mjs)
+  and a dedicated hosted `M5.1 architecture validation` job. The proof is
+  experimental only; it does not validate or modify the production ABI.
 - [ ] Architecture freeze remains blocked: notification, non-destructive
   observation, authoritative batch-state, and recovery contracts are not yet
   validated in the real stack. Do not begin M5.2 until the registry provenance

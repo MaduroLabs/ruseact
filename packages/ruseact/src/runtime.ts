@@ -7,7 +7,18 @@ import {
 import type {
   CoreError,
   CoreResult,
+  ReactiveBatchCompletionEvent,
+  ReactiveBatchCompletionObserver,
   ReactiveCore,
+  ReactiveInvalidationEvent,
+  ReactiveInvalidationObserver,
+  ReactiveNotificationSource,
+  ReactiveObserverError,
+  ReactiveObserverErrorObserver,
+  ReactiveObserverPhase,
+  ReactiveObserverSubscription,
+  ReactiveRuntime,
+  ReactiveWorkState,
   SignalUpdate,
   SupportedScalar,
   WasmModuleLoader,
@@ -79,10 +90,51 @@ function handleError(
   return failure(makeError(code, operation, { resource }));
 }
 
-class ReactiveCoreImpl implements ReactiveCore {
+type ObserverKind = "invalidation" | "batch-completion" | "observer-error";
+
+class ObserverSubscriptionImpl implements ReactiveObserverSubscription {
+  private active = true;
+
+  constructor(
+    private readonly owner: ReactiveCoreImpl,
+    readonly kind: ObserverKind,
+    private readonly callback: (event: unknown) => void,
+  ) {}
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  invalidate(): void {
+    this.active = false;
+  }
+
+  unsubscribe(): CoreResult<void> {
+    if (!this.active) {
+      return success(undefined);
+    }
+    if (this.owner.isDisposed()) {
+      this.active = false;
+      return failure(makeError("disposed_instance", "unsubscribe_observer"));
+    }
+    this.active = false;
+    this.owner.removeObserver(this);
+    return success(undefined);
+  }
+
+  notify(event: unknown): void {
+    if (this.active) {
+      this.callback(event);
+    }
+  }
+}
+
+class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   private readonly signalStates = new Set<SignalState>();
   private readonly computationStates = new Set<ComputationState>();
   private readonly computationsByIdentity = new Map<string, ComputationState>();
+  private readonly observers = new Set<ObserverSubscriptionImpl>();
+  private deliveringObserverErrors = false;
   private disposed = false;
 
   constructor(private readonly bridge: WasmCoreBinding) {}
@@ -142,7 +194,13 @@ class ReactiveCoreImpl implements ReactiveCore {
       return failure(makeError("type_mismatch", "set_signal", { resource: "signal" }));
     }
     const result = callBridge("set_signal", () => this.bridge.set_signal(state.value.raw, value));
-    return result.ok ? success(result.value ? "changed" : "unchanged") : result;
+    if (!result.ok) {
+      return result;
+    }
+    if (result.value) {
+      this.notifyObservers("invalidation", { kind: "changed-write" }, "invalidation");
+    }
+    return success(result.value ? "changed" : "unchanged");
   }
 
   disposeSignal<T extends SupportedScalar>(signal: SignalHandle<T>): CoreResult<void> {
@@ -316,7 +374,33 @@ class ReactiveCoreImpl implements ReactiveCore {
   }
 
   endBatch(): CoreResult<void> {
-    return this.callIfActive("end_batch", () => this.bridge.end_batch());
+    const result = this.callIfActive("end_batch", () => this.bridge.end_batch());
+    if (!result.ok) {
+      return result;
+    }
+
+    let state: CoreResult<ReactiveWorkState>;
+    try {
+      state = this.observeWorkState();
+    } catch (error) {
+      // The batch mutation has already committed. Keep that result successful
+      // while delivering an isolated diagnostic for the failed eligibility
+      // observation.
+      this.reportObserverFailure("batch-completion", error);
+      return success(undefined);
+    }
+    if (!state.ok) {
+      this.reportObserverFailure("batch-completion", state.error);
+      return success(undefined);
+    }
+    if (state.value.batchDepth === 0) {
+      this.notifyObservers(
+        "batch-completion",
+        { kind: "outermost-batch-completed" },
+        "batch-completion",
+      );
+    }
+    return success(undefined);
   }
 
   drainPendingComputations(): CoreResult<readonly ComputationHandle[]> {
@@ -345,6 +429,57 @@ class ReactiveCoreImpl implements ReactiveCore {
     return success(pending);
   }
 
+  observeWorkState(): CoreResult<ReactiveWorkState> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "observe_work_state"));
+    }
+    const result = callBridge("observe_work_state", () => this.bridge.observe_work_state());
+    if (!result.ok) {
+      return result;
+    }
+    if (
+      !isUint32Array(result.value) ||
+      result.value.length !== 2 ||
+      (result.value[0] !== 0 && result.value[0] !== 1)
+    ) {
+      return failure(makeError("internal_invariant", "observe_work_state", { kind: "internal" }));
+    }
+    return success({
+      hasPendingWork: result.value[0] === 1,
+      batchDepth: result.value[1],
+    });
+  }
+
+  onInvalidation(
+    observer: ReactiveInvalidationObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "invalidation",
+      observer as (event: unknown) => void,
+      "on_invalidation",
+    );
+  }
+
+  onBatchComplete(
+    observer: ReactiveBatchCompletionObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "batch-completion",
+      observer as (event: unknown) => void,
+      "on_batch_complete",
+    );
+  }
+
+  onObserverError(
+    observer: ReactiveObserverErrorObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "observer-error",
+      observer as (event: unknown) => void,
+      "on_observer_error",
+    );
+  }
+
   dispose(): CoreResult<void> {
     if (this.disposed) {
       return failure(makeError("disposed_instance", "dispose"));
@@ -365,8 +500,81 @@ class ReactiveCoreImpl implements ReactiveCore {
     this.signalStates.clear();
     this.computationStates.clear();
     this.computationsByIdentity.clear();
+    for (const observer of this.observers) {
+      observer.invalidate();
+    }
+    this.observers.clear();
     releaseWasmResource(this.bridge, "dispose.free");
     return success(undefined);
+  }
+
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  removeObserver(observer: ObserverSubscriptionImpl): void {
+    this.observers.delete(observer);
+  }
+
+  private registerObserver(
+    kind: ObserverKind,
+    observer: (event: unknown) => void,
+    operation: string,
+  ): CoreResult<ReactiveObserverSubscription> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", operation));
+    }
+    if (typeof observer !== "function") {
+      return failure(makeError("invalid_argument", operation));
+    }
+    const subscription = new ObserverSubscriptionImpl(this, kind, observer);
+    this.observers.add(subscription);
+    return success(subscription);
+  }
+
+  private notifyObservers(
+    kind: Exclude<ObserverKind, "observer-error">,
+    event: ReactiveInvalidationEvent | ReactiveBatchCompletionEvent,
+    phase: ReactiveObserverPhase,
+  ): void {
+    const snapshot = Array.from(this.observers);
+    for (const observer of snapshot) {
+      if (!observer.isActive() || observer.kind !== kind || !this.observers.has(observer)) {
+        continue;
+      }
+      try {
+        observer.notify(event);
+      } catch (error) {
+        this.reportObserverFailure(phase, error);
+      }
+    }
+  }
+
+  private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
+    if (this.deliveringObserverErrors) {
+      return;
+    }
+    this.deliveringObserverErrors = true;
+    const event: ReactiveObserverError = { phase, error };
+    try {
+      const snapshot = Array.from(this.observers);
+      for (const observer of snapshot) {
+        if (
+          !observer.isActive() ||
+          observer.kind !== "observer-error" ||
+          !this.observers.has(observer)
+        ) {
+          continue;
+        }
+        try {
+          observer.notify(event);
+        } catch {
+          // Error observers cannot recursively report their own failures.
+        }
+      }
+    } finally {
+      this.deliveringObserverErrors = false;
+    }
   }
 
   private callIfActive<T>(operation: string, callback: () => T): CoreResult<T> {
@@ -434,7 +642,7 @@ class ReactiveCoreImpl implements ReactiveCore {
 
 export async function createReactiveCore(
   loadWasm: WasmModuleLoader,
-): Promise<CoreResult<ReactiveCore>> {
+): Promise<CoreResult<ReactiveRuntime>> {
   let moduleValue: unknown;
   try {
     moduleValue = await loadWasm();

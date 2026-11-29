@@ -643,6 +643,25 @@ impl WasmCore {
     }
 
     #[allow(dead_code)]
+    fn work_state_pair(&self) -> Result<[u32; 2], BridgeError> {
+        self.ensure_active("observe_work_state")?;
+        let graph = self.graph.as_ref().ok_or(BridgeError::simple(
+            "disposed_instance",
+            "observe_work_state",
+        ))?;
+        Self::work_state_values(graph.has_pending_work(), graph.batch_depth())
+    }
+
+    fn work_state_values(
+        has_pending_work: bool,
+        batch_depth: usize,
+    ) -> Result<[u32; 2], BridgeError> {
+        let batch_depth = u32::try_from(batch_depth)
+            .map_err(|_| BridgeError::simple("resource_exhausted", "observe_work_state"))?;
+        Ok([u32::from(has_pending_work), batch_depth])
+    }
+
+    #[allow(dead_code)]
     fn drain_pending_pairs(&mut self) -> Result<Vec<u32>, BridgeError> {
         self.ensure_active("drain_pending_computations")?;
         let pending = self
@@ -840,6 +859,14 @@ impl WasmCore {
             .map_err(BridgeError::to_js)
     }
 
+    /// Returns `[has_pending_work, batch_depth]` without consuming or
+    /// reordering pending computations.
+    #[cfg(target_arch = "wasm32")]
+    pub fn observe_work_state(&self) -> Result<Uint32Array, JsValue> {
+        let pair = self.work_state_pair().map_err(BridgeError::to_js)?;
+        Ok(Uint32Array::from(pair.as_slice()))
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub fn drain_pending_computations(&mut self) -> Result<Uint32Array, JsValue> {
         let pairs = self.drain_pending_pairs().map_err(BridgeError::to_js)?;
@@ -994,6 +1021,51 @@ mod tests {
         assert!(core.drain_pending_pairs().unwrap().is_empty());
         core.end_batch().unwrap();
         assert_eq!(core.drain_pending_pairs().unwrap(), vec![0, 0]);
+    }
+
+    #[test]
+    fn work_state_observation_is_non_destructive_and_authoritative() {
+        let mut core = WasmCore::new_internal().unwrap();
+        let signal = number_signal(&mut core, 0.0);
+        let computation = core.create_computation_internal().unwrap();
+        core.subscribe_internal(&signal, &computation).unwrap();
+
+        assert_eq!(core.work_state_pair().unwrap(), [0, 0]);
+        core.begin_batch().unwrap();
+        core.begin_batch().unwrap();
+        core.set_scalar(&signal, ScalarValue::Number(1.0)).unwrap();
+        assert_eq!(core.work_state_pair().unwrap(), [1, 2]);
+        assert_eq!(core.work_state_pair().unwrap(), [1, 2]);
+        assert!(core.drain_pending_pairs().unwrap().is_empty());
+        assert_eq!(core.work_state_pair().unwrap(), [1, 2]);
+
+        core.end_batch().unwrap();
+        assert_eq!(core.work_state_pair().unwrap(), [1, 1]);
+        core.end_batch().unwrap();
+        assert_eq!(core.work_state_pair().unwrap(), [1, 0]);
+        assert_eq!(core.drain_pending_pairs().unwrap(), vec![0, 0]);
+        assert_eq!(core.work_state_pair().unwrap(), [0, 0]);
+    }
+
+    #[test]
+    fn work_state_observation_rejects_disposed_instances() {
+        let mut core = WasmCore::new_internal().unwrap();
+        core.dispose_internal().unwrap();
+        assert_eq!(
+            WasmCore::error_code(core.work_state_pair().map(|_| ())),
+            Some("disposed_instance")
+        );
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn work_state_observation_rejects_unrepresentable_batch_depth() {
+        assert_eq!(
+            WasmCore::error_code(
+                WasmCore::work_state_values(false, u32::MAX as usize + 1).map(|_| ()),
+            ),
+            Some("resource_exhausted")
+        );
     }
 
     #[test]

@@ -354,6 +354,22 @@ impl ReactiveGraph {
         self.active_nodes == 0
     }
 
+    /// Returns whether the authoritative pending queue contains work.
+    ///
+    /// This is a read-only observation. It does not consume pending
+    /// computations, clear dirty flags, or change their deterministic order.
+    pub const fn has_pending_work(&self) -> bool {
+        !self.pending_computations.is_empty()
+    }
+
+    /// Returns the authoritative nested batch depth.
+    ///
+    /// Hosts may use this value to determine whether execution is eligible;
+    /// the graph remains the only owner of batch state.
+    pub const fn batch_depth(&self) -> usize {
+        self.batch_depth
+    }
+
     /// Begins an explicit batch.
     ///
     /// Dirty propagation still occurs for each changed signal, but pending
@@ -1464,6 +1480,35 @@ mod tests {
 
         graph.end_batch().unwrap();
         assert_eq!(graph.drain_pending_computations(), vec![computation]);
+    }
+
+    #[test]
+    fn work_observation_is_read_only_and_batch_authoritative() {
+        let mut graph = ReactiveGraph::new();
+        let signal = graph.create_signal(0_u32).unwrap();
+        let computation = graph.create_computation().unwrap();
+        graph.subscribe(signal, computation).unwrap();
+
+        assert!(!graph.has_pending_work());
+        assert_eq!(graph.batch_depth(), 0);
+
+        graph.begin_batch().unwrap();
+        graph.begin_batch().unwrap();
+        assert_eq!(graph.set(signal, 1), Ok(SignalUpdate::Changed));
+        assert!(graph.has_pending_work());
+        assert_eq!(graph.batch_depth(), 2);
+        assert!(graph.drain_pending_computations().is_empty());
+        assert!(graph.has_pending_work());
+        assert_eq!(graph.batch_depth(), 2);
+
+        graph.end_batch().unwrap();
+        assert!(graph.has_pending_work());
+        assert_eq!(graph.batch_depth(), 1);
+        graph.end_batch().unwrap();
+        assert!(graph.has_pending_work());
+        assert_eq!(graph.batch_depth(), 0);
+        assert_eq!(graph.drain_pending_computations(), vec![computation]);
+        assert!(!graph.has_pending_work());
     }
 
     #[test]

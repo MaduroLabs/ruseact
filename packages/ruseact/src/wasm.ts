@@ -20,6 +20,7 @@ export interface WasmCoreBinding {
   dispose_computation(computation: WasmHandleBinding): void;
   dispose_signal(signal: WasmHandleBinding): void;
   drain_pending_computations(): unknown;
+  observe_work_state(): unknown;
   end_batch(): void;
   read_signal(signal: WasmHandleBinding): unknown;
   replace_dependencies(
@@ -68,6 +69,7 @@ const REQUIRED_CORE_METHODS = [
   "dispose_computation",
   "dispose_signal",
   "drain_pending_computations",
+  "observe_work_state",
   "end_batch",
   "read_signal",
   "replace_dependencies",

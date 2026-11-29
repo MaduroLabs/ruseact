@@ -160,7 +160,13 @@
     "packages/ruseact/src/wasm.ts",
     "packages/ruseact-dom/src/bindings.ts",
     "packages/ruseact-dom/src/root.ts",
-    "packages/ruseact-dom/src/renderer.ts:1237-1248"
+    "packages/ruseact-dom/src/renderer.ts:1237-1248",
+    "docs/m5.2-runtime-notification.md",
+    "scripts/test_m5_2_runtime_notifications.mjs",
+    "scripts/benchmark_m5_2_notifications.mjs",
+    "crates/ruseact-core/src/lib.rs:357-382",
+    "crates/ruseact-wasm/src/lib.rs:645-675",
+    "packages/ruseact/src/runtime.ts:490-615"
   ],
   "limitations": [
     "No production scheduler or notification API was implemented.",
@@ -200,5 +206,22 @@
     "verifiedHead": "ccff68f5539c0af64803848cb8525d5694e7642e",
     "verifiedRun": "46277983469",
     "currentHeadHostedResult": "passed-all-10-jobs"
+  },
+  "m5_2Migration": {
+    "status": "production-foundation-in-review",
+    "historicalM5_1Baseline": "6a7267816ff7cb12dbb9456e2398a808af214e70",
+    "historicalExperiment": "scripts/test_m5_1_actual_contract.mjs",
+    "productionProbe": "scripts/test_m5_1_real_stack_contract.mjs",
+    "productionProbeAlias": "scripts/test_m5_2_runtime_notifications.mjs",
+    "productionEvidence": [
+      "Rust read-only has_pending_work and batch_depth observation",
+      "WASM copied Uint32Array work-state observation",
+      "TypeScript changed-write and outermost-batch notifications",
+      "observer lifecycle and exception isolation",
+      "malformed observation and unknown pending identity fail-closed tests"
+    ],
+    "schedulerStatus": "not implemented; M5.3 remains pending",
+    "benchmark": "scripts/benchmark_m5_2_notifications.mjs",
+    "classification": "real-stack-integration-verified-without-scheduler-evidence"
   }
 }

@@ -1042,13 +1042,12 @@ promoted-main revision and record its own manifest, sizes, and checksums.
 
 ## M5.1 validation status: architecture frozen, production execution deferred
 
-The M5.1 validation branch audits the proposed automatic execution constraints
-without adding a scheduler or changing the Rust/WASM ABI. The current
-architecture verifies Rust-owned signal invalidation, deterministic pending
-work, explicit nested batches, root-owned manual flush, one-pass execution,
-and fail-closed renderer lifecycle behavior. It does not yet provide a
-root-scoped invalidation notification, non-destructive pending observation, or
-an externally observable authoritative batch boundary.
+The M5.1 validation branch audited the proposed automatic execution
+constraints without adding a scheduler. At that closure checkpoint the
+production stack did not yet provide a root-scoped invalidation notification,
+non-destructive pending observation, or an externally observable authoritative
+batch boundary. M5.2 now adds that foundation without changing manual flush or
+execution semantics.
 
 The supplied M5 working registry is now recorded in
 [M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 remains
@@ -1078,3 +1077,39 @@ M5-002 authoritative non-destructive work-state observation, M5-003
 Rust-authoritative batch state with outermost completion notification, and
 M5-004 PAUSED versus fail-stop FAULTED recovery without replay, retry, or
 rollback. REF-01 through REF-03 are recorded separately in the registry.
+
+## Decision 35: M5.2 adds the runtime notification foundation without scheduling
+
+M5.2 implements the production prerequisite for the future root-owned
+coordinator while keeping the runtime manual-only. `ReactiveGraph` exposes
+read-only `has_pending_work()` and `batch_depth()` observations. They are
+authoritative, non-destructive, and do not duplicate the pending queue or
+dependency graph. The existing explicit drain remains the only destructive
+operation and remains gated by the authoritative batch depth.
+
+`ruseact-wasm` exposes the minimal observation as a copied
+`Uint32Array([hasPendingWork, batchDepth])`, with checked `u32` conversion and
+structured disposed/resource errors. `packages/ruseact` maps this to
+`observeWorkState()` and provides runtime-local `onInvalidation`,
+`onBatchComplete`, and `onObserverError` subscriptions. Changed writes emit a
+hint only after the bridge reports a committed change; unchanged and failed
+writes do not. Successful outermost batch completion emits one eligibility
+hint. Notifications never drain work or execute a renderer flush.
+
+Observer delivery is snapshot-based, explicitly removable, instance-local,
+and exception-isolated. A committed operation remains successful if an
+observer throws; error observers receive the phase and original exception
+without recursive error delivery. The DOM renderer remains compatible with
+the structural `ReactiveCore` contract and its manual retained-write path;
+future coordinators can require the stronger `ReactiveRuntime` notification
+source at their own package boundary.
+
+Old generated WASM modules fail closed with `unsupported_abi` because the
+observation export is required by the loader. Existing structural manual
+renderer consumers remain compatible because the new TypeScript methods are
+optional on `ReactiveCore`; `createReactiveCore()` returns the stronger
+`ReactiveRuntime` type. See [the M5.2 contract record](m5.2-runtime-notification.md).
+
+M5.2 does not add automatic roots, scheduling, microtasks, host tasks,
+continuation budgets, convergence guards, priority, recovery, or execution
+callbacks. Those remain separately gated M5.3–M5.6 work.

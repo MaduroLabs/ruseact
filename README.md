@@ -70,6 +70,49 @@ real-stack probes. See
 [the working registry](docs/M5_ARCHITECTURE_DECISIONS.md), and its
 [evidence manifest](docs/m5.1-evidence-manifest.json).
 
+## M5.2 runtime notification foundation
+
+M5.2 adds the production prerequisite for a future root-owned execution
+coordinator while keeping execution manual and explicit. Rust remains the
+authoritative owner of the pending computation queue and nested batch state.
+`ReactiveGraph::has_pending_work()` and `ReactiveGraph::batch_depth()` are
+read-only observations: they do not consume work, clear dirty flags, reorder
+the FIFO queue, or execute computations.
+
+The WASM bridge exposes this state as a copied
+`Uint32Array([hasPendingWork, batchDepth])`. The TypeScript runtime provides
+`observeWorkState()`, `onInvalidation()`, `onBatchComplete()`, and
+`onObserverError()` on the stronger runtime returned by `createReactiveCore()`.
+Only successful changed writes emit invalidation hints; unchanged and failed
+writes do not. Changed writes without subscribers may still emit a hint.
+Successful completion of the outermost batch emits one batch-completion hint;
+inner and invalid batch boundaries do not. Observers are instance-local,
+explicitly removable, snapshot-delivered, and exception-isolated. Notification
+delivery never drains the queue or synchronously executes the renderer.
+
+The DOM renderer continues to use the existing manual binding and retained
+signal-write paths. Direct raw WASM mutation is outside the supported
+automatic-execution contract. Old generated WASM modules fail closed with
+`unsupported_abi` because the observation export is required; structural
+manual `ReactiveCore` consumers remain compatible, while future M5.3
+coordinators must require the notification source explicitly.
+
+After generating matching Node bindings, run:
+
+```bash
+RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
+  corepack pnpm test:m5.2:notifications
+RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
+  corepack pnpm benchmark:m5.2:notifications
+```
+
+The benchmark uses fixed changed-write workloads with zero, one, and two
+observers, and has no pass/fail threshold. It measures Rust/WASM/TypeScript
+runtime overhead only; it is not automatic scheduler or browser performance
+evidence. No automatic scheduling, root execution coordinator, priority,
+continuation, recovery, or new renderer API is included in M5.2. See
+[the M5.2 contract record](docs/m5.2-runtime-notification.md).
+
 ## Development status
 
 | Milestone                  | Status          |
@@ -102,7 +145,7 @@ real-stack probes. See
 | M4.4.5 — Owner-scoped structural identity hardening | Complete; promoted to main |
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
-| M5.2 — Runtime notification foundation | Next milestone; not started |
+| M5.2 — Runtime notification foundation | In review; production observation and notifications implemented; scheduler not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

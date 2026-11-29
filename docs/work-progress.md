@@ -674,7 +674,23 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Architecture design is frozen and M5.1 is approved for closure. The
   production notification, observation, batch-state, and automatic execution
   surfaces remain unimplemented obligations for M5.2–M5.6.
-- [ ] M5.2 runtime notification foundation has not started; begin only through
-  its own approved feature branch and review checkpoint.
-- [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
-  or production execution path was added by this validation milestone.
+- [x] M5.2 added read-only authoritative `has_pending_work()` and
+  `batch_depth()` observations to RustReactiveCore without duplicating the
+  pending queue or changing destructive drain behavior.
+- [x] Exposed the checked WASM `observe_work_state()` contract as copied
+  `[hasPendingWork, batchDepth]` data; disposed instances and unrepresentable
+  batch depths fail with structured errors.
+- [x] Added the TypeScript `ReactiveRuntime` observation contract,
+  changed-write invalidation hints, outermost batch-completion hints, explicit
+  observer subscriptions, snapshot delivery, and observer-error isolation.
+- [x] Added real generated Node/WASM production contract scenarios for
+  observation, deduplication, nested/asynchronous batches, lifecycle,
+  malformed responses, unknown identities, reentrancy, and independent
+  instances.
+- [x] Migrated the M5.1 actual-source experiment to the historical M5.1
+  merge baseline `6a7267816ff7cb12dbb9456e2398a808af214e70`; its test-only
+  evidence remains reproducible and is not presented as production evidence.
+- [x] Added the M5.2 notification-overhead benchmark with fixed workloads and
+  no performance threshold, and added the production contract to hosted CI.
+- [ ] M5.3 root execution coordination, automatic scheduling, continuation,
+  convergence guards, and execution-state recovery have not started.

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,10 +11,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // M5.1 F08 deliberately builds a temporary copy of the reviewed Ruseact
-// sources. The copy receives only test-only observation exports and a
-// test-only TypeScript notification adapter. No production source or ABI is
-// changed by this probe. The resulting checks exercise the actual
-// ReactiveGraph, ruseact-wasm bridge, and packages/ruseact runtime together.
+// sources. Once M5.2 production observation exists, the historical experiment
+// remains pinned to the M5.1 merge baseline so its evidence stays reproducible.
+// The copy receives only test-only observation exports and a test-only
+// TypeScript notification adapter. No production source or ABI is changed by
+// this probe.
 
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const targetRoot = join(repositoryRoot, "target");
@@ -23,6 +23,32 @@ mkdirSync(targetRoot, { recursive: true });
 const workDir = mkdtempSync(join(targetRoot, "m5.1-actual-contract-"));
 const bindgenDirectory = join(workDir, "bindgen");
 const runtimeDirectory = join(workDir, "runtime");
+const historicalBaseline = process.env.RUSEACT_M5_1_HISTORICAL_BASELINE ??
+  "6a7267816ff7cb12dbb9456e2398a808af214e70";
+
+function gitShow(relativePath) {
+  return execFileSync("git", ["show", `${historicalBaseline}:${relativePath}`], {
+    cwd: repositoryRoot,
+  });
+}
+
+function copyBaselineFile(relativePath) {
+  const destination = join(workDir, relativePath);
+  mkdirSync(resolve(destination, ".."), { recursive: true });
+  writeFileSync(destination, gitShow(relativePath));
+}
+
+function copyBaselineDirectory(directory) {
+  const paths = execFileSync(
+    "git",
+    ["ls-tree", "-r", "--name-only", historicalBaseline, "--", directory],
+    { cwd: repositoryRoot, encoding: "utf8" },
+  ).trim();
+  if (paths.length === 0) throw new Error(`historical baseline has no ${directory} files`);
+  for (const relativePath of paths.split("\n")) {
+    copyBaselineFile(relativePath);
+  }
+}
 
 function patchOnce(relativePath, marker, replacement) {
   const file = join(workDir, relativePath);
@@ -41,10 +67,10 @@ function prepareWorkspace() {
     "pnpm-workspace.yaml",
     "tsconfig.json",
   ]) {
-    cpSync(join(repositoryRoot, entry), join(workDir, entry));
+    copyBaselineFile(entry);
   }
   for (const directory of ["crates", "packages"]) {
-    cpSync(join(repositoryRoot, directory), join(workDir, directory), { recursive: true });
+    copyBaselineDirectory(directory);
   }
 
   patchOnce(
@@ -325,7 +351,8 @@ try {
     status: failed.length === 0 ? "passed" : "failed",
     kind: "m5.1-actual-ruseact-rust-wasm-typescript-contract",
     productionChanges: false,
-    source: "temporary copy of actual repository core, bridge, and TypeScript runtime",
+    historicalBaseline,
+    source: "temporary copy of the actual M5.1 merge baseline core, bridge, and TypeScript runtime",
     experimentalChanges: [
       "ReactiveGraph read-only has_pending_work and batch_depth methods in the temporary copy",
       "WasmCore experimental_work_state() export in the temporary copy",
@@ -335,9 +362,9 @@ try {
     scenarioCount: scenarios.length,
     scenarios,
     limitations: [
-      "The observation export and notification adapter are isolated validation code, not production API decisions.",
-      "The production bridge still exposes destructive pending drain and no notification observer.",
-      "This probe does not implement an automatic scheduler or claim architecture approval for M5.2.",
+      "The copied sources are intentionally pinned to the M5.1 merge baseline, not the current M5.2 production tree.",
+      "The observation export and notification adapter are isolated historical validation code, not production APIs.",
+      "This probe does not implement an automatic scheduler or claim M5.2 scheduler integration.",
     ],
   };
   console.log(JSON.stringify(report, null, 2));

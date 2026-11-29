@@ -1039,3 +1039,21 @@ public package boundaries remain unchanged.
 Alpha.1 artifacts generated on a dirty feature tree are development artifacts.
 The authoritative consumer handoff must rebuild from a verified clean
 promoted-main revision and record its own manifest, sizes, and checksums.
+
+## M5.1 validation status: automatic execution is not yet architecture-frozen
+
+The M5.1 validation branch audits the proposed automatic execution constraints
+without adding a scheduler or changing the Rust/WASM ABI. The current
+architecture verifies Rust-owned signal invalidation, deterministic pending
+work, explicit nested batches, root-owned manual flush, one-pass execution,
+and fail-closed renderer lifecycle behavior. It does not yet provide a
+root-scoped invalidation notification, non-destructive pending observation, or
+an externally observable authoritative batch boundary.
+
+No approved M5 decision registry or M5 ADR is present in this repository. The
+M5.1 result is therefore **blocked**, not a new architecture decision. Before
+M5.2 implementation, an approved registry must define notification coverage,
+non-destructive pending observation, batch-state ownership, and failure/recovery
+semantics. The source audit, validation matrix, isolated PoC, risk registry,
+and evidence record are in
+[docs/m5.1-technical-validation.md](m5.1-technical-validation.md).

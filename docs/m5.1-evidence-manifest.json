@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "milestone": "M5.1",
+  "status": "blocked",
+  "baseline": {
+    "repository": "MaduroLabs/ruseact",
+    "branch": "main",
+    "sha": "dd9fcfe4ad3d1d4f58967c5035928138a513eaaf"
+  },
+  "blockers": [
+    {
+      "id": "M5-R1",
+      "description": "No checked-in approved M5 architecture decision registry or M5 ADR was found.",
+      "impact": "Automatic execution cannot be architecture-frozen or implemented from an auditable approved contract."
+    }
+  ],
+  "toolchain": {
+    "rustc": "1.99.0",
+    "cargo": "1.99.0",
+    "node": "22.23.3 (repository pin: 24.22.3)",
+    "pnpm": "12.16.1",
+    "wasmBindgen": "0.2.130",
+    "chromium": "154.0.8037.57"
+  },
+  "commands": [
+    {
+      "command": "git fetch origin --prune && git switch main && git pull --ff-only origin main",
+      "outcome": "passed",
+      "evidence": "main matched origin/main at the expected baseline before branch creation"
+    },
+    {
+      "command": "cargo fmt --all -- --check",
+      "outcome": "passed",
+      "scope": "baseline"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "outcome": "passed",
+      "scope": "baseline"
+    },
+    {
+      "command": "cargo test --workspace --locked",
+      "outcome": "passed",
+      "evidence": "35 core tests and 10 WASM tests passed"
+    },
+    {
+      "command": "cargo check --workspace --target wasm32-unknown-unknown --locked",
+      "outcome": "passed",
+      "scope": "baseline"
+    },
+    {
+      "command": "corepack pnpm typecheck",
+      "outcome": "passed",
+      "scope": "baseline"
+    },
+    {
+      "command": "corepack pnpm test:m5.1",
+      "outcome": "passed",
+      "evidence": "isolated validation-only model with 10 bounded scenarios"
+    },
+    {
+      "command": "corepack pnpm test:compiler",
+      "outcome": "passed",
+      "evidence": "compiler regression suite passed"
+    },
+    {
+      "command": "RUSEACT_WASM_BINDGEN_OUT=target/m5.1-node-bindgen corepack pnpm test:runtime",
+      "outcome": "passed",
+      "evidence": "real Node/WASM TypeScript runtime integration passed"
+    },
+    {
+      "command": "corepack pnpm test:packages",
+      "outcome": "passed-after-sandbox-retry",
+      "evidence": "isolated installed-package consumer passed 53 Chromium checks and runtime-only consumer checks; first normal attempt was blocked by the sandbox pnpm lock restriction"
+    },
+    {
+      "command": "corepack pnpm benchmark:validate -- target/m5.1-node-results.json",
+      "outcome": "passed",
+      "evidence": "263 measured Node/WASM rows passed integrity validation"
+    }
+  ],
+  "sourceReferences": [
+    "crates/ruseact-core/src/lib.rs:357-382",
+    "crates/ruseact-core/src/lib.rs:615-676",
+    "crates/ruseact-core/src/lib.rs:770-807",
+    "crates/ruseact-wasm/src/lib.rs:486-506",
+    "crates/ruseact-wasm/src/lib.rs:646-668",
+    "crates/ruseact-wasm/src/lib.rs:819-850",
+    "packages/ruseact/src/runtime.ts",
+    "packages/ruseact/src/wasm.ts",
+    "packages/ruseact-dom/src/bindings.ts",
+    "packages/ruseact-dom/src/root.ts",
+    "packages/ruseact-dom/src/renderer.ts:1237-1248"
+  ],
+  "limitations": [
+    "No production scheduler or notification API was implemented.",
+    "The PoC is a deterministic state-machine model, not browser evidence.",
+    "No M5 decision registry was available to validate as an approved source.",
+    "Local Node differs from the repository Node pin; hosted CI remains authoritative for pinned benchmarks.",
+    "No automatic execution timing or browser scheduler measurement is claimed."
+  ]
+}

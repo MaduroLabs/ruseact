@@ -47,6 +47,17 @@ Ruseact explores a different separation of responsibilities:
 The project is an architectural experiment. No performance advantage or React
 API compatibility is claimed.
 
+## M5.1 technical validation
+
+M5.1 currently contains an isolated validation model and source-level audit for
+the proposed automatic execution architecture. It does not add automatic
+execution, a scheduler, a notification API, or a new Rust/WASM contract. The
+architecture freeze is blocked until an approved M5 decision registry and the
+associated notification, non-destructive pending-observation, batch-state,
+and failure-recovery decisions are checked into the repository. See
+[the M5.1 validation record](docs/m5.1-technical-validation.md) and its
+[evidence manifest](docs/m5.1-evidence-manifest.json).
+
 ## Development status
 
 | Milestone                  | Status          |
@@ -78,6 +89,7 @@ API compatibility is claimed.
 | M4.4.4 — Keyed lists and stable DOM identity | Complete; hosted Chromium and benchmark verification passed |
 | M4.4.5 — Owner-scoped structural identity hardening | Complete; promoted to main |
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
+| M5.1 — Technical validation and architecture freeze | Blocked; approved M5 decision registry is not present |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

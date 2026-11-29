@@ -633,3 +633,21 @@ The alpha.1 files above are dirty feature-branch development artifacts, not
 the final promoted-main consumer handoff. After review, merge, and promotion,
 rebuild the matching set from clean main, validate its manifest and checksums,
 and only then update `MaduroLabs/ruseact-example`.
+
+## M5.1 technical validation and architecture freeze
+
+- [x] Audited the existing Rust core, WASM bridge, TypeScript runtime, and DOM
+  renderer pending-work and lifecycle paths without changing production code.
+- [x] Added a dependency-free validation-only PoC covering bootstrap
+  microtasks, generated host-task continuations, quiescence, nested and
+  asynchronous batches, stale callbacks, cross-root isolation, partial
+  snapshot failure, lifecycle reentrancy, and cleanup failure.
+- [x] Recorded the invalidation-source inventory, validation matrix,
+  performance methodology, risks, proposed ADRs, and evidence manifest in
+  [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
+- [ ] Architecture freeze is blocked: no approved M5 architecture decision
+  registry or M5 ADR is present in the repository. Do not begin M5.2 until the
+  registry is checked in and the notification, non-destructive observation,
+  authoritative batch-state, and recovery contracts are explicitly approved.
+- [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
+  or production execution path was added by this validation milestone.

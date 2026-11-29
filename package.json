@@ -24,6 +24,7 @@
     "test:browser:compiler": "node scripts/test_browser_compiler.mjs",
     "test:browser:conditional": "node scripts/test_browser_conditional.mjs",
     "test:browser:keyed": "node scripts/test_browser_keyed.mjs",
+    "test:m5.1": "node scripts/test_m5_1_automatic_execution.mjs",
     "test:compiler": "node scripts/test_compiler.mjs",
     "test:browser:e2e": "node scripts/test_browser_e2e.mjs",
     "test:benchmark:calibration": "node scripts/test_benchmark_calibration.mjs",

@@ -633,3 +633,43 @@ The alpha.1 files above are dirty feature-branch development artifacts, not
 the final promoted-main consumer handoff. After review, merge, and promotion,
 rebuild the matching set from clean main, validate its manifest and checksums,
 and only then update `MaduroLabs/ruseact-example`.
+
+## M5.1 technical validation and architecture freeze
+
+- [x] Audited the existing Rust core, WASM bridge, TypeScript runtime, and DOM
+  renderer pending-work and lifecycle paths without changing production code.
+- [x] Added a dependency-free validation-only PoC covering bootstrap
+  microtasks, generated host-task continuations, quiescence, nested and
+  asynchronous batches, stale callbacks, cross-root isolation, partial
+  snapshot failure, lifecycle reentrancy, and cleanup failure.
+- [x] Recorded the invalidation-source inventory, validation matrix,
+  performance methodology, risks, proposed ADRs, and evidence manifest in
+  [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
+- [x] Recorded the supplied M5 architecture registry in
+  [docs/M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md); the
+  completeness validator confirms 120 unique decision IDs and INV-01 through
+  INV-15. G1 is a normalized reconstruction and G7 remains provisional.
+- [x] Hardened the validation model for paused manual steps, guarded error
+  delivery, post-guard teardown, structured continuation-budget diagnostics,
+  and bounded handler-triggered recovery loops.
+- [x] Added the isolated Rust/WASM/TypeScript-shaped contract proof at
+  [scripts/test_m5_1_experimental_contract.mjs](../scripts/test_m5_1_experimental_contract.mjs)
+  and a dedicated hosted `M5.1 architecture validation` job. The proof is
+  experimental only; it does not validate or modify the production ABI.
+- [x] Hardened the validation model for synchronous safety-diagnostic recovery
+  rejection, caught-callback assertion integrity, and distinct manual versus
+  automatic error delivery paths.
+- [x] Added the actual-source contract experiment at
+  [scripts/test_m5_1_actual_contract.mjs](../scripts/test_m5_1_actual_contract.mjs).
+  It builds a temporary copy of the real Rust core, WASM bridge, and
+  TypeScript runtime with test-only observation and notification extensions;
+  the temporary changes are deleted after the run and are not production API
+  or ABI changes.
+- [x] Added the actual-source experiment to the hosted M5.1 validation job.
+- [ ] Architecture freeze remains blocked: notification, non-destructive
+  observation, authoritative batch-state, and recovery contracts are not yet
+  approved for production. Feasibility is now demonstrated on the actual
+  source stack, but the registry provenance and production contracts still
+  require explicit human approval. Do not begin M5.2.
+- [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
+  or production execution path was added by this validation milestone.

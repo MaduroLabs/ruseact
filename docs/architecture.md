@@ -1039,3 +1039,37 @@ public package boundaries remain unchanged.
 Alpha.1 artifacts generated on a dirty feature tree are development artifacts.
 The authoritative consumer handoff must rebuild from a verified clean
 promoted-main revision and record its own manifest, sizes, and checksums.
+
+## M5.1 validation status: automatic execution is not yet architecture-frozen
+
+The M5.1 validation branch audits the proposed automatic execution constraints
+without adding a scheduler or changing the Rust/WASM ABI. The current
+architecture verifies Rust-owned signal invalidation, deterministic pending
+work, explicit nested batches, root-owned manual flush, one-pass execution,
+and fail-closed renderer lifecycle behavior. It does not yet provide a
+root-scoped invalidation notification, non-destructive pending observation, or
+an externally observable authoritative batch boundary.
+
+The supplied M5 working registry is now recorded in
+[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 is explicitly
+a normalized reconstruction rather than a verified transcript, and G7 remains
+a working governance process pending formal confirmation. The M5.1 result is
+therefore **blocked**, not a new production implementation decision. Before
+M5.2 implementation, notification coverage, non-destructive pending
+observation, batch-state ownership, and failure/recovery semantics must be
+validated against the real stack. The source audit, validation matrix,
+isolated PoC, risk registry, and evidence record are in
+[docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
+
+The M5.1-R3 validation hardening adds a 22-scenario automatic-execution model,
+including synchronous safety-diagnostic recovery rejection, caught-callback
+assertion checks, and separate manual/automatic error-delivery paths. It also
+adds an isolated temporary-copy experiment that compiles the actual
+`ruseact-core`, `ruseact-wasm`, and TypeScript runtime sources with test-only
+observation and notification extensions. The experiment verifies candidate
+`hasPendingWork`/`batchDepth` observation, changed-write notification,
+outermost-batch notification, disposal, deduplication, and instance isolation
+on the real stack without modifying production sources. It does not add a
+scheduler, public API, or production ABI change. Production notification and
+authoritative observation remain unimplemented and require an approved M5.2
+design.

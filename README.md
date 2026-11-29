@@ -49,18 +49,23 @@ API compatibility is claimed.
 
 ## M5.1 technical validation
 
-M5.1 contains the supplied working registry, an isolated validation model, and
-a source-level audit for the proposed automatic execution architecture. It
-does not add automatic execution, a scheduler, a notification API, or a new
-Rust/WASM contract. The architecture freeze remains blocked while the
-notification, non-destructive pending-observation, authoritative batch-state,
-and failure-recovery contracts are unresolved in the production stack. M5.1-R3
-adds model coverage for paused-state preservation, safety-diagnostic recovery
-guards, caught-callback assertion integrity, and manual-versus-automatic error
-delivery. It also runs a temporary-copy experiment against the actual Rust
-core, WASM bridge, and TypeScript runtime; this is feasibility evidence only
-and adds no production API. A dedicated hosted CI job runs the registry,
-model, isolated proofs, and real-stack probes. See
+M5.1 contains the canonical 120-entry architecture registry, an isolated
+validation model, and a source-level audit for the proposed automatic
+execution architecture. Human review has accepted the registry, M5-001 through
+M5-004, REF-01 through REF-03, and findings F01–F10. The architecture design
+is frozen and M5.1 is approved for closure.
+
+M5.1 does not add automatic execution, a scheduler, a notification API, or a
+new Rust/WASM contract. Production notification, non-destructive
+pending-observation, authoritative batch-state exposure, and automatic
+coordination remain unimplemented obligations for M5.2–M5.6; they must not be
+read as completed features. M5.1-R3 adds model coverage for paused-state
+preservation, safety-diagnostic recovery guards, caught-callback assertion
+integrity, and manual-versus-automatic error delivery. It also runs a
+temporary-copy experiment against the actual Rust core, WASM bridge, and
+TypeScript runtime; this is feasibility evidence only and adds no production
+API. A dedicated hosted CI job runs the registry, model, isolated proofs, and
+real-stack probes. See
 [the M5.1 validation record](docs/m5.1-technical-validation.md),
 [the working registry](docs/M5_ARCHITECTURE_DECISIONS.md), and its
 [evidence manifest](docs/m5.1-evidence-manifest.json).
@@ -96,7 +101,8 @@ model, isolated proofs, and real-stack probes. See
 | M4.4.4 — Keyed lists and stable DOM identity | Complete; hosted Chromium and benchmark verification passed |
 | M4.4.5 — Owner-scoped structural identity hardening | Complete; promoted to main |
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
-| M5.1 — Technical validation and architecture freeze | Blocked; registry recorded, critical runtime contracts remain unverified |
+| M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
+| M5.2 — Runtime notification foundation | Next milestone; not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

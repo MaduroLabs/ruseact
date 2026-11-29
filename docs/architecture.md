@@ -1040,7 +1040,7 @@ Alpha.1 artifacts generated on a dirty feature tree are development artifacts.
 The authoritative consumer handoff must rebuild from a verified clean
 promoted-main revision and record its own manifest, sizes, and checksums.
 
-## M5.1 validation status: automatic execution is not yet architecture-frozen
+## M5.1 validation status: architecture frozen, production execution deferred
 
 The M5.1 validation branch audits the proposed automatic execution constraints
 without adding a scheduler or changing the Rust/WASM ABI. The current
@@ -1051,14 +1051,12 @@ root-scoped invalidation notification, non-destructive pending observation, or
 an externally observable authoritative batch boundary.
 
 The supplied M5 working registry is now recorded in
-[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 is explicitly
-a normalized reconstruction rather than a verified transcript, and G7 remains
-a working governance process pending formal confirmation. The M5.1 result is
-therefore **blocked**, not a new production implementation decision. Before
-M5.2 implementation, notification coverage, non-destructive pending
-observation, batch-state ownership, and failure/recovery semantics must be
-validated against the real stack. The source audit, validation matrix,
-isolated PoC, risk registry, and evidence record are in
+[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 remains
+identified as a normalized historical reconstruction and G7 retains its
+working-process provenance, both of which are accepted as the canonical
+baseline by the formal M5.1 approval. The M5.1 result is **approved for
+closure** and the architecture design is **frozen**. The source audit,
+validation matrix, isolated PoC, risk registry, and evidence record are in
 [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
 
 The M5.1-R3 validation hardening adds a 22-scenario automatic-execution model,
@@ -1070,6 +1068,13 @@ observation and notification extensions. The experiment verifies candidate
 `hasPendingWork`/`batchDepth` observation, changed-write notification,
 outermost-batch notification, disposal, deduplication, and instance isolation
 on the real stack without modifying production sources. It does not add a
-scheduler, public API, or production ABI change. Production notification and
-authoritative observation remain unimplemented and require an approved M5.2
-design.
+scheduler, public API, or production ABI change. Production notification,
+authoritative observation, batch-state exposure, and automatic coordination
+remain unimplemented obligations for M5.2–M5.6; this closure does not mark
+those features complete.
+
+The accepted M5 ADRs are M5-001 runtime-level invalidation notification,
+M5-002 authoritative non-destructive work-state observation, M5-003
+Rust-authoritative batch state with outermost completion notification, and
+M5-004 PAUSED versus fail-stop FAULTED recovery without replay, retry, or
+rollback. REF-01 through REF-03 are recorded separately in the registry.

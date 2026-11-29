@@ -648,7 +648,9 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded the supplied M5 architecture registry in
   [docs/M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md); the
   completeness validator confirms 120 unique decision IDs and INV-01 through
-  INV-15. G1 is a normalized reconstruction and G7 remains provisional.
+  INV-15. G1 remains a normalized historical reconstruction and G7 retains
+  its working-process provenance; both are now formally accepted as the
+  canonical architecture baseline.
 - [x] Hardened the validation model for paused manual steps, guarded error
   delivery, post-guard teardown, structured continuation-budget diagnostics,
   and bounded handler-triggered recovery loops.
@@ -666,10 +668,13 @@ and only then update `MaduroLabs/ruseact-example`.
   the temporary changes are deleted after the run and are not production API
   or ABI changes.
 - [x] Added the actual-source experiment to the hosted M5.1 validation job.
-- [ ] Architecture freeze remains blocked: notification, non-destructive
-  observation, authoritative batch-state, and recovery contracts are not yet
-  approved for production. Feasibility is now demonstrated on the actual
-  source stack, but the registry provenance and production contracts still
-  require explicit human approval. Do not begin M5.2.
+- [x] Human architecture approval accepted all 120 G1–G7 decisions,
+  INV-01 through INV-15, ADRs M5-001 through M5-004, refinements REF-01
+  through REF-03, and findings F01–F10 within the M5.1 validation scope.
+- [x] Architecture design is frozen and M5.1 is approved for closure. The
+  production notification, observation, batch-state, and automatic execution
+  surfaces remain unimplemented obligations for M5.2–M5.6.
+- [ ] M5.2 runtime notification foundation has not started; begin only through
+  its own approved feature branch and review checkpoint.
 - [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
   or production execution path was added by this validation milestone.

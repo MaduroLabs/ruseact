@@ -1050,10 +1050,13 @@ and fail-closed renderer lifecycle behavior. It does not yet provide a
 root-scoped invalidation notification, non-destructive pending observation, or
 an externally observable authoritative batch boundary.
 
-No approved M5 decision registry or M5 ADR is present in this repository. The
-M5.1 result is therefore **blocked**, not a new architecture decision. Before
-M5.2 implementation, an approved registry must define notification coverage,
-non-destructive pending observation, batch-state ownership, and failure/recovery
-semantics. The source audit, validation matrix, isolated PoC, risk registry,
-and evidence record are in
+The supplied M5 working registry is now recorded in
+[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 is explicitly
+a normalized reconstruction rather than a verified transcript, and G7 remains
+a working governance process pending formal confirmation. The M5.1 result is
+therefore **blocked**, not a new production implementation decision. Before
+M5.2 implementation, notification coverage, non-destructive pending
+observation, batch-state ownership, and failure/recovery semantics must be
+validated against the real stack. The source audit, validation matrix,
+isolated PoC, risk registry, and evidence record are in
 [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).

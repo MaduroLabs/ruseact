@@ -645,9 +645,13 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded the invalidation-source inventory, validation matrix,
   performance methodology, risks, proposed ADRs, and evidence manifest in
   [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
-- [ ] Architecture freeze is blocked: no approved M5 architecture decision
-  registry or M5 ADR is present in the repository. Do not begin M5.2 until the
-  registry is checked in and the notification, non-destructive observation,
-  authoritative batch-state, and recovery contracts are explicitly approved.
+- [x] Recorded the supplied M5 architecture registry in
+  [docs/M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md); the
+  completeness validator confirms 120 unique decision IDs and INV-01 through
+  INV-15. G1 is a normalized reconstruction and G7 remains provisional.
+- [ ] Architecture freeze remains blocked: notification, non-destructive
+  observation, authoritative batch-state, and recovery contracts are not yet
+  validated in the real stack. Do not begin M5.2 until the registry provenance
+  and critical runtime contracts are explicitly approved.
 - [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
   or production execution path was added by this validation milestone.

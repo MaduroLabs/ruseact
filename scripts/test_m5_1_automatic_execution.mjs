@@ -3,26 +3,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 // M5.1 validation-only model. This is deliberately not imported by any
-// runtime package and does not claim to implement the production scheduler.
-// It exercises the proposed ownership, task ordering, interruption, and
-// fail-stop contracts before an M5.2 implementation exists.
+// runtime package and does not implement the production scheduler. It models
+// the supplied G1-G6 contracts so their state transitions can be tested before
+// M5.2 implementation.
 
 class TaskLoop {
   microtasks = [];
   hostTasks = [];
 
-  queueMicrotask(callback) {
-    this.microtasks.push(callback);
-  }
+  queueMicrotask(callback) { this.microtasks.push(callback); }
+  queueHostTask(callback) { this.hostTasks.push(callback); }
 
-  queueHostTask(callback) {
-    this.hostTasks.push(callback);
-  }
-
-  runMicrotasks() {
-    while (this.microtasks.length > 0) {
-      const current = this.microtasks.shift();
-      current();
+  runMicrotasks(limit = 100) {
+    for (let count = 0; this.microtasks.length > 0; count += 1) {
+      if (count >= limit) throw new Error("microtask loop exceeded its bound");
+      this.microtasks.shift()();
     }
   }
 
@@ -44,26 +39,37 @@ class TaskLoop {
     throw new Error("task loop did not become idle within the bound");
   }
 
-  get idle() {
-    return this.microtasks.length === 0 && this.hostTasks.length === 0;
-  }
+  get idle() { return this.microtasks.length === 0 && this.hostTasks.length === 0; }
 }
 
 class ValidationRoot {
-  constructor(id, loop) {
+  constructor(id, loop, mode, { continuationBudget = 3 } = {}) {
+    assert.ok(mode === "manual" || mode === "automatic");
     this.id = id;
     this.loop = loop;
-    this.state = "created";
-    this.automatic = false;
+    this.mode = mode;
+    this.lifecycle = "created";
+    this.executionState = "inactive";
+    this.automaticActive = false;
     this.executing = false;
+    this.notifying = false;
     this.batchDepth = 0;
     this.pending = [];
     this.bindings = new Map();
+    this.observers = [];
+    this.observerErrors = [];
+    this.errorEvents = [];
     this.token = 0;
-    this.microtaskQueued = false;
-    this.hostTaskQueued = false;
+    this.nextRequestId = 0;
+    this.requestEpoch = 0;
+    this.scheduledRequest = undefined;
     this.failStopError = undefined;
+    this.continuationBudget = continuationBudget;
+    this.continuationCount = 0;
   }
+
+  get state() { return this.lifecycle; }
+  get status() { return this.executionState; }
 
   register(id, update) {
     assert.equal(typeof update, "function");
@@ -71,120 +77,212 @@ class ValidationRoot {
     this.bindings.set(id, update);
   }
 
-  mount(bootstrapId) {
-    assert.equal(this.state, "created");
+  addObserver(observer) {
+    assert.equal(typeof observer, "function");
+    this.observers.push(observer);
+  }
+
+  mount(bootstrapId, { failed = false } = {}) {
+    assert.equal(this.lifecycle, "created");
+    if (failed) {
+      this.lifecycle = "disposed";
+      this.executionState = "inactive";
+      return { ok: false, code: "mount_failed" };
+    }
     assert.equal(this.bindings.has(bootstrapId), true);
-    this.state = "mounted";
+    this.lifecycle = "mounted";
     this.enqueue(bootstrapId);
+    this.executionState = this.pending.length > 0 ? "pending" : "idle";
+    // G5.11: automatic coordination is activated only after mount succeeds.
+    return { ok: true };
+  }
+
+  activateAutomatic() {
+    if (this.mode !== "automatic" || this.lifecycle !== "mounted" || this.automaticActive) {
+      return { ok: false, code: "invalid_execution_activation" };
+    }
+    this.automaticActive = true;
     this.requestMicrotask();
+    return { ok: true };
   }
 
   enableAutomatic() {
-    assert.equal(this.state, "mounted");
-    this.automatic = true;
-    this.requestMicrotask();
+    throw new Error("execution mode is immutable; select it at root creation");
   }
 
   enqueue(id) {
     if (!this.pending.includes(id)) this.pending.push(id);
+    if (this.lifecycle === "mounted" && this.executionState === "idle") this.executionState = "pending";
   }
 
-  write(id) {
-    assert.equal(this.state, "mounted");
+  notifyInvalidation() {
+    if (this.notifying) return;
+    this.notifying = true;
+    try {
+      for (const observer of this.observers) {
+        try { observer(this); } catch (error) { this.observerErrors.push(error); }
+      }
+    } finally {
+      this.notifying = false;
+    }
+  }
+
+  write(id, sourceRoot = undefined) {
+    assert.equal(this.lifecycle, "mounted");
     this.enqueue(id);
-    this.requestMicrotask();
+    this.notifyInvalidation();
+    // G4.15: a synchronous cross-root write yields through a host task.
+    if (sourceRoot !== undefined && sourceRoot !== this && sourceRoot.executing) {
+      this.requestHostContinuation();
+    } else {
+      this.requestMicrotask();
+    }
+    return { ok: true, value: "changed" };
   }
 
   beginBatch() {
-    assert.equal(this.state, "mounted");
+    assert.equal(this.lifecycle, "mounted");
     this.batchDepth += 1;
-  }
-
-  endBatch() {
-    if (this.state !== "mounted" || this.batchDepth === 0) {
-      return { ok: false, code: "batch_not_active" };
-    }
-    this.batchDepth -= 1;
-    if (this.batchDepth === 0 && this.pending.length > 0) this.requestMicrotask();
     return { ok: true };
   }
 
-  requestMicrotask() {
-    if (!this.automatic || this.executing || this.batchDepth > 0 || this.microtaskQueued) return;
-    if (this.state !== "mounted" || this.failStopError !== undefined) return;
-    this.microtaskQueued = true;
-    const token = this.token;
-    this.loop.queueMicrotask(() => {
-      this.microtaskQueued = false;
-      if (token !== this.token || this.state !== "mounted") return;
-      if (this.batchDepth > 0) return;
-      this.flush("microtask");
-    });
+  endBatch() {
+    if (this.lifecycle !== "mounted" || this.batchDepth === 0) {
+      return { ok: false, code: "batch_not_active" };
+    }
+    this.batchDepth -= 1;
+    if (this.batchDepth === 0 && this.pending.length > 0) {
+      this.notifyInvalidation();
+      this.requestMicrotask();
+    }
+    return { ok: true };
   }
 
-  requestHostContinuation() {
-    if (!this.automatic || this.hostTaskQueued || this.state !== "mounted" || this.failStopError !== undefined) return;
-    this.hostTaskQueued = true;
-    const token = this.token;
-    this.loop.queueHostTask(() => {
-      this.hostTaskQueued = false;
-      if (token !== this.token || this.state !== "mounted") return;
+  invalidateScheduling() {
+    this.requestEpoch += 1;
+    this.scheduledRequest = undefined;
+  }
+
+  request(kind) {
+    if (this.mode !== "automatic" || !this.automaticActive || this.executing || this.batchDepth > 0) return false;
+    if (this.lifecycle !== "mounted" || this.failStopError !== undefined || this.pending.length === 0) return false;
+    if (this.scheduledRequest !== undefined) return false;
+    const request = { id: ++this.nextRequestId, epoch: this.requestEpoch, token: this.token, kind };
+    this.scheduledRequest = request;
+    const callback = () => {
+      // A stale callback must not clear a newer request.
+      if (this.scheduledRequest?.id === request.id) this.scheduledRequest = undefined;
+      if (request.epoch !== this.requestEpoch || request.token !== this.token || this.lifecycle !== "mounted") return;
       if (this.batchDepth > 0) return;
-      this.flush("continuation");
-    });
+      this.flush(kind === "microtask" ? "microtask" : "continuation");
+    };
+    if (kind === "microtask") this.loop.queueMicrotask(callback);
+    else this.loop.queueHostTask(callback);
+    return true;
+  }
+
+  requestMicrotask() { return this.request("microtask"); }
+  requestHostContinuation() { return this.request("host"); }
+
+  reportError(error, trigger) {
+    const event = { rootId: this.id, trigger, error };
+    this.errorEvents.push(event);
+    // G5.20: an error handler cannot recursively deliver another error.
+    if (typeof this.onExecutionError === "function" && this.errorEvents.length === 1) {
+      try { this.onExecutionError(event); } catch (handlerError) { this.observerErrors.push(handlerError); }
+    }
   }
 
   flush(trigger = "manual") {
-    if (this.state !== "mounted") return { ok: false, code: "invalid_root_state" };
-    if (this.failStopError !== undefined) return { ok: false, code: "automatic_execution_stopped" };
+    if (this.lifecycle !== "mounted") return { ok: false, code: "invalid_root_state" };
+    if (this.executionState === "faulted") return { ok: false, code: "faulted_root" };
     if (this.executing) return { ok: false, code: "reentrant_flush" };
     if (this.batchDepth > 0) return { ok: true, drained: 0, gated: true };
 
-    // The snapshot is validated before pending work is consumed. This is the
-    // non-destructive safety boundary the current runtime does not expose.
+    if (trigger === "manual") {
+      this.invalidateScheduling();
+      this.continuationCount = 0;
+    } else if (trigger === "continuation" && this.continuationCount >= this.continuationBudget) {
+      // G4.12/G4.13: PAUSED preserves pending work and requires recovery.
+      this.automaticActive = false;
+      this.executionState = "paused";
+      return { ok: false, code: "continuation_budget_exhausted", pending: this.pending.length };
+    } else if (trigger === "continuation") {
+      this.continuationCount += 1;
+    }
+
+    // Validate before consuming. The real bridge does not currently expose
+    // this non-destructive boundary; this model makes the required contract
+    // explicit without changing production behavior.
     const snapshot = [...this.pending];
     const invalid = snapshot.find((id) => !this.bindings.has(id));
     if (invalid !== undefined) {
       this.failStopError = { code: "unknown_pending_binding", id: invalid, trigger };
-      this.automatic = false;
+      this.executionState = "faulted";
+      this.automaticActive = false;
+      this.reportError(this.failStopError, trigger);
       return { ok: false, code: "unknown_pending_binding" };
     }
 
     this.pending = [];
+    this.executionState = "running";
     this.executing = true;
     let processed = 0;
     try {
       for (const id of snapshot) {
         processed += 1;
-        const result = this.bindings.get(id)(this);
+        let result;
+        try { result = this.bindings.get(id)(this); }
+        catch (error) {
+          this.failStopError = { code: "binding_update_threw", id, message: String(error) };
+          this.executionState = "faulted";
+          this.automaticActive = false;
+          this.reportError(this.failStopError, trigger);
+          return { ok: false, code: "binding_update_threw", processed };
+        }
         if (result?.ok === false) {
-          for (const remaining of snapshot.slice(processed)) this.enqueue(remaining);
-          this.failStopError = result.error ?? { code: "binding_update_failed" };
-          this.automatic = false;
-          return { ok: false, code: this.failStopError.code };
+          this.failStopError = result.error ?? { code: "binding_update_failed", id };
+          this.executionState = "faulted";
+          this.automaticActive = false;
+          this.reportError(this.failStopError, trigger);
+          // G5.3/G5.4/G5.9: do not requeue or replay the failed snapshot.
+          return { ok: false, code: this.failStopError.code, processed };
         }
       }
     } finally {
       this.executing = false;
     }
 
-    // Work generated by an update is deliberately not flushed recursively.
-    // It is a future host task, so one-pass semantics remain observable.
-    if (this.pending.length > 0) this.requestHostContinuation();
+    if (this.pending.length > 0) {
+      this.executionState = "pending";
+      this.requestHostContinuation();
+    } else {
+      this.executionState = "idle";
+      this.continuationCount = 0;
+    }
     return { ok: true, drained: snapshot.length, trigger };
+  }
+
+  resume() {
+    if (this.executionState !== "paused") return { ok: false, code: "resume_not_allowed" };
+    this.continuationCount = 0;
+    this.automaticActive = true;
+    this.executionState = this.pending.length > 0 ? "pending" : "idle";
+    this.requestMicrotask();
+    return { ok: true };
   }
 
   dispose({ cleanupFailure = false } = {}) {
     if (this.executing) return { ok: false, code: "root_busy" };
+    this.invalidateScheduling();
+    this.automaticActive = false;
+    this.token += 1;
     if (cleanupFailure) {
-      this.state = "cleanup_failed";
-      this.automatic = false;
-      this.token += 1;
+      this.lifecycle = "cleanup_failed";
       return { ok: false, code: "root_cleanup_failed" };
     }
-    this.state = "disposed";
-    this.automatic = false;
-    this.token += 1;
+    this.lifecycle = "disposed";
+    this.executionState = "inactive";
     return { ok: true };
   }
 }
@@ -195,35 +293,43 @@ function scenario(name, run) {
     run();
     scenarios.push({ name, status: "passed" });
   } catch (error) {
-    scenarios.push({
-      name,
-      status: "failed",
-      error: error instanceof Error ? error.message : String(error),
-    });
+    scenarios.push({ name, status: "failed", error: error instanceof Error ? error.message : String(error) });
   }
 }
 
-scenario("bootstrap work runs in an opt-in microtask", () => {
+scenario("automatic mode is immutable and bootstrap activates after mount", () => {
   const loop = new TaskLoop();
+  const root = new ValidationRoot("root-a", loop, "automatic");
   const events = [];
-  const root = new ValidationRoot("root-a", loop);
   root.register("bootstrap", () => { events.push("bootstrap"); });
-  root.mount("bootstrap");
+  assert.deepEqual(root.mount("bootstrap"), { ok: true });
   assert.deepEqual(events, []);
-  root.enableAutomatic();
+  assert.throws(() => root.enableAutomatic(), /immutable/);
+  assert.deepEqual(root.activateAutomatic(), { ok: true });
   loop.runMicrotasks();
   assert.deepEqual(events, ["bootstrap"]);
+});
+
+scenario("manual roots do not activate automatically", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("manual", loop, "manual");
+  let runs = 0;
+  root.register("bootstrap", () => { runs += 1; });
+  root.mount("bootstrap");
+  loop.runUntilIdle();
+  assert.equal(runs, 0);
+  assert.deepEqual(root.flush(), { ok: true, drained: 1, trigger: "manual" });
+  assert.equal(runs, 1);
 });
 
 scenario("generated work is deferred to a future host task", () => {
   const loop = new TaskLoop();
   const events = [];
-  const root = new ValidationRoot("root-a", loop);
-  root.register("bootstrap", () => { events.push("bootstrap"); });
+  const root = new ValidationRoot("root-a", loop, "automatic");
+  root.register("bootstrap", () => { events.push("bootstrap"); root.write("generated"); });
   root.register("generated", () => { events.push("generated"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
-  root.bindings.set("bootstrap", () => { events.push("bootstrap"); root.write("generated"); });
+  root.activateAutomatic();
   loop.runMicrotasks();
   assert.deepEqual(events, ["bootstrap"]);
   assert.deepEqual(root.pending, ["generated"]);
@@ -235,28 +341,28 @@ scenario("generated work is deferred to a future host task", () => {
 
 scenario("automatic execution reaches quiescence without recursive flush", () => {
   const loop = new TaskLoop();
-  const root = new ValidationRoot("root-a", loop);
+  const root = new ValidationRoot("root-a", loop, "automatic");
   let runs = 0;
   root.register("bootstrap", () => { runs += 1; });
   root.register("work", () => { runs += 1; });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   loop.runUntilIdle();
   root.write("work");
   loop.runUntilIdle();
   assert.equal(runs, 2);
-  assert.equal(root.pending.length, 0);
+  assert.equal(root.status, "idle");
   assert.equal(loop.idle, true);
 });
 
-scenario("nested batches gate automatic execution until the outer boundary", () => {
+scenario("nested batches and callbacks encountering open batches are gated", () => {
   const loop = new TaskLoop();
   const events = [];
-  const root = new ValidationRoot("root-a", loop);
+  const root = new ValidationRoot("root-a", loop, "automatic");
   root.register("bootstrap", () => {});
   root.register("work", () => { events.push("work"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   loop.runUntilIdle();
   root.beginBatch();
   root.write("work");
@@ -275,11 +381,11 @@ scenario("nested batches gate automatic execution until the outer boundary", () 
 scenario("an asynchronous batch boundary does not expose partial work", () => {
   const loop = new TaskLoop();
   const events = [];
-  const root = new ValidationRoot("root-a", loop);
+  const root = new ValidationRoot("root-a", loop, "automatic");
   root.register("bootstrap", () => {});
   root.register("work", () => { events.push("work"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   loop.runUntilIdle();
   root.beginBatch();
   root.write("work");
@@ -290,90 +396,206 @@ scenario("an asynchronous batch boundary does not expose partial work", () => {
   assert.deepEqual(events, ["work"]);
 });
 
+scenario("one outstanding request spans microtask and host scheduling", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("root-a", loop, "automatic");
+  root.register("bootstrap", () => {});
+  root.register("work", () => {});
+  root.mount("bootstrap");
+  root.activateAutomatic();
+  root.write("work");
+  assert.equal(loop.microtasks.length, 1);
+  root.write("work");
+  assert.equal(loop.microtasks.length, 1);
+  loop.runUntilIdle();
+  assert.equal(root.scheduledRequest, undefined);
+});
+
+scenario("explicit flush invalidates an older callback without clearing a newer one", () => {
+  const loop = new TaskLoop();
+  const events = [];
+  const root = new ValidationRoot("root-a", loop, "automatic");
+  root.register("bootstrap", () => { events.push("bootstrap"); root.write("generated"); });
+  root.register("generated", () => { events.push("generated"); });
+  root.mount("bootstrap");
+  root.activateAutomatic();
+  assert.deepEqual(root.flush(), { ok: true, drained: 1, trigger: "manual" });
+  assert.equal(root.scheduledRequest?.kind, "host");
+  loop.runMicrotasks();
+  assert.equal(root.scheduledRequest?.kind, "host");
+  loop.runUntilIdle();
+  assert.deepEqual(events, ["bootstrap", "generated"]);
+});
+
 scenario("stale callbacks are ignored after root disposal", () => {
   const loop = new TaskLoop();
   const events = [];
-  const root = new ValidationRoot("root-a", loop);
+  const root = new ValidationRoot("root-a", loop, "automatic");
   root.register("bootstrap", () => { events.push("unexpected"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   assert.deepEqual(root.dispose(), { ok: true });
   loop.runUntilIdle();
   assert.deepEqual(events, []);
 });
 
-scenario("cross-root invalidations stay isolated", () => {
+scenario("cross-root generated writes use host-task continuation", () => {
   const loop = new TaskLoop();
   const events = [];
-  const first = new ValidationRoot("root-a", loop);
-  const second = new ValidationRoot("root-b", loop);
-  for (const root of [first, second]) {
-    root.register("bootstrap", () => {});
-    root.register("work", () => { events.push(root.id); });
-    root.mount("bootstrap");
-    root.enableAutomatic();
-  }
+  const first = new ValidationRoot("root-a", loop, "automatic");
+  const second = new ValidationRoot("root-b", loop, "automatic");
+  first.register("bootstrap", () => {});
+  second.register("bootstrap", () => {});
+  first.register("work", (current) => { events.push("root-a-work"); second.write("work", current); });
+  second.register("work", (current) => { events.push("root-b-work"); first.write("ack", current); });
+  first.register("ack", () => { events.push("root-a-ack"); });
+  first.mount("bootstrap");
+  second.mount("bootstrap");
+  first.activateAutomatic();
+  second.activateAutomatic();
   loop.runUntilIdle();
   first.write("work");
+  loop.runMicrotasks();
+  assert.deepEqual(events, ["root-a-work"]);
+  loop.runOneHostTask();
+  assert.deepEqual(events, ["root-a-work", "root-b-work"]);
+  assert.equal(loop.hostTasks.length, 1);
   loop.runUntilIdle();
-  assert.deepEqual(events, ["root-a"]);
-  assert.equal(second.pending.length, 0);
+  assert.deepEqual(events, ["root-a-work", "root-b-work", "root-a-ack"]);
 });
 
-scenario("partial snapshot failure preserves pending work and stops", () => {
+scenario("partial snapshot failure faults after successful execution without replay", () => {
   const loop = new TaskLoop();
-  const root = new ValidationRoot("root-a", loop);
+  const events = [];
+  const root = new ValidationRoot("root-a", loop, "automatic");
   root.register("bootstrap", () => {});
+  root.register("first", (current) => { events.push("first"); current.write("generated"); });
+  root.register("second", () => { events.push("second"); throw new Error("evaluator failure"); });
+  root.register("third", () => { events.push("third"); });
+  root.register("generated", () => { events.push("generated"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   loop.runUntilIdle();
-  root.enqueue("unknown");
-  const result = root.flush("manual-validation");
-  assert.deepEqual(result, { ok: false, code: "unknown_pending_binding" });
-  assert.deepEqual(root.pending, ["unknown"]);
-  assert.equal(root.automatic, false);
-  assert.deepEqual(root.flush(), { ok: false, code: "automatic_execution_stopped" });
+  root.enqueue("first");
+  root.enqueue("second");
+  root.enqueue("third");
+  const result = root.flush("manual");
+  assert.deepEqual(result, { ok: false, code: "binding_update_threw", processed: 2 });
+  assert.deepEqual(events, ["first", "second"]);
+  assert.deepEqual(root.pending, ["generated"]);
+  assert.equal(root.status, "faulted");
+  assert.deepEqual(root.flush(), { ok: false, code: "faulted_root" });
+  assert.deepEqual(root.resume(), { ok: false, code: "resume_not_allowed" });
 });
 
-scenario("lifecycle reentrancy is rejected without recursive execution", () => {
+scenario("convergence budget pauses automatic work without hanging the task loop", () => {
   const loop = new TaskLoop();
-  const root = new ValidationRoot("root-a", loop);
-  let reentrantFlush;
-  let reentrantDispose;
+  const root = new ValidationRoot("root-a", loop, "automatic", { continuationBudget: 2 });
   root.register("bootstrap", () => {});
-  root.register("work", (current) => {
-    reentrantFlush = current.flush();
-    reentrantDispose = current.dispose();
-  });
+  root.register("loop", (current) => { current.write("loop"); });
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
+  loop.runUntilIdle();
+  root.write("loop");
+  assert.doesNotThrow(() => loop.runUntilIdle(20));
+  assert.equal(root.status, "paused");
+  assert.deepEqual(root.pending, ["loop"]);
+  assert.equal(root.flush().ok, true);
+  assert.equal(root.status, "pending");
+  assert.equal(root.automaticActive, false);
+});
+
+scenario("PAUSED permits one explicit manual step but not automatic resume", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("root-a", loop, "automatic", { continuationBudget: 0 });
+  let runs = 0;
+  root.register("bootstrap", () => {});
+  root.register("work", () => { runs += 1; });
+  root.mount("bootstrap");
+  root.activateAutomatic();
+  loop.runUntilIdle();
+  root.enqueue("work");
+  root.requestHostContinuation();
+  loop.runUntilIdle();
+  assert.equal(root.status, "paused");
+  assert.equal(runs, 0);
+  assert.deepEqual(root.flush(), { ok: true, drained: 1, trigger: "manual" });
+  assert.equal(runs, 1);
+  assert.equal(root.status, "idle");
+  assert.equal(root.automaticActive, false);
+});
+
+scenario("observer errors are isolated and observer-generated work is deferred", () => {
+  const loop = new TaskLoop();
+  const events = [];
+  const first = new ValidationRoot("root-a", loop, "automatic");
+  const second = new ValidationRoot("root-b", loop, "automatic");
+  first.register("bootstrap", () => {});
+  second.register("bootstrap", () => {});
+  first.register("work", () => { events.push("work"); });
+  second.register("observer-work", () => { events.push("observer-work"); });
+  first.mount("bootstrap");
+  second.mount("bootstrap");
+  first.activateAutomatic();
+  second.activateAutomatic();
+  loop.runUntilIdle();
+  first.addObserver((current) => { second.write("observer-work", current); throw new Error("observer failure"); });
+  assert.deepEqual(first.write("work"), { ok: true, value: "changed" });
+  loop.runUntilIdle();
+  assert.deepEqual(events, ["observer-work", "work"]);
+  assert.equal(first.observerErrors.length, 1);
+});
+
+scenario("error handlers cannot recover a FAULTED root recursively", () => {
+  const loop = new TaskLoop();
+  const root = new ValidationRoot("root-a", loop, "automatic");
+  root.register("bootstrap", () => {});
+  root.register("work", () => { throw new Error("failure"); });
+  root.onExecutionError = () => { assert.deepEqual(root.resume(), { ok: false, code: "resume_not_allowed" }); };
+  root.mount("bootstrap");
+  root.activateAutomatic();
   loop.runUntilIdle();
   root.write("work");
   loop.runUntilIdle();
-  assert.deepEqual(reentrantFlush, { ok: false, code: "reentrant_flush" });
-  assert.deepEqual(reentrantDispose, { ok: false, code: "root_busy" });
-  assert.equal(root.state, "mounted");
+  assert.equal(root.status, "faulted");
+  assert.equal(root.errorEvents.length, 1);
 });
 
-scenario("cleanup failure establishes a non-retrying recovery boundary", () => {
+scenario("cleanup failure disables coordination and leaves controlled teardown", () => {
   const loop = new TaskLoop();
-  const root = new ValidationRoot("root-a", loop);
+  const root = new ValidationRoot("root-a", loop, "automatic");
   root.register("bootstrap", () => {});
   root.register("work", () => {});
   root.mount("bootstrap");
-  root.enableAutomatic();
+  root.activateAutomatic();
   loop.runUntilIdle();
   root.write("work");
   const result = root.dispose({ cleanupFailure: true });
   assert.deepEqual(result, { ok: false, code: "root_cleanup_failed" });
   assert.equal(root.state, "cleanup_failed");
-  assert.deepEqual(root.pending, ["work"]);
-  assert.equal(root.automatic, false);
+  assert.equal(root.automaticActive, false);
+  assert.equal(root.scheduledRequest, undefined);
+});
+
+scenario("manual and automatic roots remain independent", () => {
+  const loop = new TaskLoop();
+  const manual = new ValidationRoot("manual", loop, "manual");
+  const automatic = new ValidationRoot("automatic", loop, "automatic");
+  const events = [];
+  manual.register("bootstrap", () => { events.push("manual"); });
+  automatic.register("bootstrap", () => { events.push("automatic"); });
+  manual.mount("bootstrap");
+  automatic.mount("bootstrap");
+  automatic.activateAutomatic();
+  loop.runUntilIdle();
+  assert.deepEqual(events, ["automatic"]);
+  assert.deepEqual(manual.flush(), { ok: true, drained: 1, trigger: "manual" });
+  assert.deepEqual(events, ["automatic", "manual"]);
 });
 
 const failed = scenarios.filter((entry) => entry.status === "failed");
 const report = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   status: failed.length === 0 ? "passed" : "failed",
   model: "isolated validation-only scheduler model; not production code",
   scenarioCount: scenarios.length,
@@ -381,7 +603,8 @@ const report = {
   limitations: [
     "This model does not prove the current Rust/WASM/TypeScript stack emits notifications.",
     "It does not measure browser task ordering or host-specific microtask timing.",
-    "It deliberately does not implement a production scheduler or public API.",
+    "It deliberately does not implement a production scheduler, public API, or ABI extension.",
+    "The model's non-destructive preflight boundary is a required contract, not current bridge behavior.",
   ],
 };
 

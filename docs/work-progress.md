@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.3-root-execution-coordinator`
+- Branch: `feature/m5.4-lifecycle-failure-integration`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `9af2460be6ede9a86dc5c18467625c1e90b76971`
-- Last verified on: Linux x86_64, 2026-11-30 for M5.3 coordinator
+- Baseline: `origin/main` at `c8a102ea15d08a7ad2c0d74d6e27c3ebe9b70e63`
+- Last verified on: Linux x86_64, 2026-11-30 for M5.4 lifecycle/failure integration
   distribution;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
@@ -757,5 +757,43 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded M5.3 commands, evidence, risk treatment, and limitations in
   [docs/m5.3-evidence-manifest.json](m5.3-evidence-manifest.json) and
   [docs/m5.3-root-execution-coordinator.md](m5.3-root-execution-coordinator.md).
-- [ ] M5.4 lifecycle/failure integration and M5.5 public automatic-root API
-  remain future milestones; M5.3 is awaiting human review.
+- [ ] M5.4 lifecycle/failure integration is under implementation review;
+  M5.5 public automatic-root API remains future work.
+
+## M5.4 implementation checkpoint
+
+- [x] Created `feature/m5.4-lifecycle-failure-integration` from merged M5.3
+  main at `c8a102ea15d08a7ad2c0d74d6e27c3ebe9b70e63`.
+- [x] Added independent root and coordinator execution guards. Recursive
+  flush, unmount, and disposal are rejected before lifecycle or cleanup side
+  effects; automatic activation remains after successful synchronous mount.
+- [x] Preserved PAUSED explicit one-pass flush semantics and made failed
+  paused flushes and automatic binding failures terminal `faulted` states.
+  Later notification/observation diagnostics cannot downgrade a faulted root.
+- [x] Added automatic error delivery after guard release, with observer
+  isolation and a host `reportError`/console fallback; manual failures remain
+  structured results without automatic duplicate delivery.
+- [x] Extended the generated-WASM Chromium coordinator harness with M5.4
+  lifecycle, reentrancy, paused/faulted, overflow, and destructive snapshot
+  failure scenarios. Hosted Chromium remains authoritative because InstaBox
+  may reject local loopback binding with `listen EPERM`.
+- [x] M5.4-R1 preserves `running` during synchronous generated-work
+  notifications in both coordinator eligibility paths. Added real generated-
+  WASM regressions for manual and explicit nested flush rejection, automatic
+  partial-snapshot failure/no-replay behavior, independently generated Rust
+  pending work, terminal fault handling, and cleanup failure injection with
+  retained ownership and stale-callback cancellation.
+- [x] M2.5 investigation isolated the hosted failure to
+  `typescript-runtime/stale_handle_validation/256`: direct WASM remained
+  valid, while the TypeScript row exhausted its unchanged calibration limit
+  with quantized samples. Local Node and Chromium reruns each passed 263/263
+  rows with the existing validator and thresholds unchanged.
+- [x] Local validation passed Rust formatting, Clippy, 36 core tests, 13 WASM
+  tests, wasm32 checking, TypeScript checking, Node/WASM runtime and M5.2
+  notification suites, Chromium coordinator/lifecycle 411 checks, existing
+  Chromium regressions, and installed alpha.1 package consumers. The frozen
+  pnpm install was blocked by the read-only store lock; the preinstalled
+  dependency set was used for the passing checks.
+- [ ] Hosted Chromium, current-head CI, and the final M5.4 PR checkpoint remain
+  pending; local Rust, package, generated-WASM, browser, and consumer checks
+  are complete.

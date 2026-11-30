@@ -1195,3 +1195,31 @@ work. The harness also verifies that unsubscribed changed writes cannot reset
 the continuation guard during an active snapshot, and that stale host-task
 callbacks remain inert after authoritative quiescence and a new external
 request. See [the M5.3 coordinator record](m5.3-root-execution-coordinator.md).
+
+## Decision 37: M5.4 integrates lifecycle and fail-stop execution boundaries
+
+M5.4 keeps root lifecycle state independent from coordinator execution state.
+The existing `RootContext` wraps the one-pass binding flush in a synchronous
+execution guard. Manual and automatic roots reject recursive flushes and root
+teardown during active execution before lifecycle mutation, coordinator
+deactivation, or cleanup side effects. Automatic coordinator activation still
+follows successful synchronous mount; a mount failure is cleaned up without
+activating observers or scheduling. Teardown invalidates requests and removes
+notification subscriptions before the existing renderer-owned cleanup path.
+
+`PAUSED` permits an eligible explicit one-pass flush but a successful step
+does not implicitly recover automatic scheduling. A failed explicit step enters
+`FAULTED`. Automatic binding failures also enter `FAULTED`, release the
+execution guard, and then deliver the structured internal execution error.
+Faulted roots reject further flush and resume but permit controlled teardown.
+Later notification overflow or observation diagnostics cannot downgrade a
+faulted root to paused. No snapshot entry is replayed, requeued, rolled back,
+or retried after destructive consumption; progress metadata remains the
+failure evidence boundary.
+
+When an automatic execution error has no internal observer, the coordinator
+uses the host `reportError` hook when available and a non-throwing console
+fallback otherwise. Explicit manual failures remain structured return values
+and are not delivered through the automatic error path. Public automatic-root
+options, public status snapshots, and the final recovery surface remain M5.5
+obligations. See [the M5.4 lifecycle record](m5.4-lifecycle-failure-integration.md).

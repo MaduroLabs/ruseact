@@ -179,6 +179,8 @@ renderer API is included in M5.2. See
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
 | M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
+| M5.3 — Root execution coordinator | Implemented internally; manual public root remains compatible; lifecycle/failure integration under review |
+| M5.4 — Lifecycle and failure integration | In implementation review; public automatic-root API remains deferred to M5.5 |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -926,6 +928,51 @@ The hosted Chromium job is authoritative where InstaBox loopback binding is
 restricted. This milestone adds no computation execution, priority system,
 time slicing, DOM renderer redesign, public scheduler customization, or React
 compatibility claim.
+
+## M5.4 lifecycle and failure integration
+
+M5.4 integrates the internal automatic-root coordinator with the existing root
+lifecycle and one-pass DOM binding engine. Root execution is guarded across
+manual and automatic flushes: recursive flush, unmount, and disposal are
+rejected before lifecycle or cleanup side effects. Automatic coordination starts
+only after a successful synchronous mount, and teardown invalidates scheduled
+requests and removes notification subscriptions before renderer-owned cleanup.
+
+Safety interruptions remain distinct from execution integrity failures. A
+paused root preserves authoritative Rust work and permits an explicit one-pass
+flush without implicitly resuming automatic execution. A failed paused flush,
+or an automatic binding failure, enters fail-stop `faulted` state; later flush
+and resume calls are rejected while controlled teardown remains available.
+Destructively consumed binding snapshots are not replayed or rolled back, and
+their progress metadata remains the failure evidence boundary. Automatic
+errors are delivered after fault state and guard settlement, with a host error
+fallback when no internal observer is supplied. The public automatic-root API
+and final status/error surface remain M5.5 work.
+
+The generated-WASM Chromium lifecycle and coordinator proof is run by the
+hosted browser job with:
+
+```bash
+RUSEACT_BROWSER_BINDGEN_OUT="$PWD/target/m5.4-browser-bindgen" \
+  corepack pnpm test:browser:coordinator
+```
+
+InstaBox may reject the local loopback server with `listen EPERM`; hosted
+Chromium is the authoritative browser result in that environment. See
+[the M5.4 lifecycle record](docs/m5.4-lifecycle-failure-integration.md) and
+[its evidence manifest](docs/m5.4-evidence-manifest.json). No scheduler,
+priority system, time slicing, rollback, replay, or React compatibility claim
+is added.
+
+M5.4-R1 review hardening preserves `running` during synchronous generated-work
+notifications and adds real generated-WASM coverage for nested explicit flush
+rejection, automatic partial-snapshot failure, and cleanup failure injection.
+The R1 browser proof checks committed partial progress, no snapshot replay,
+pending Rust work preservation, terminal `faulted` behavior, stale callback
+invalidation, fail-closed ownership retention, and genuine cleanup diagnostics.
+The local Chromium proof passed 411 checks. A local Node and Chromium M2.5
+rerun each produced 263 valid rows; the benchmark validator and dispersion
+thresholds were not changed.
 
 ## Manual-approval main-only workflow
 

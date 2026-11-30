@@ -56,7 +56,7 @@ export interface RootExecutionCoordinator {
   readonly scheduledRequest: CoordinatorRequestKind | undefined;
   readonly diagnostics: readonly CoordinatorDiagnostic[];
   activate(): CoreResult<void>;
-  beforeManualFlush(): void;
+  beforeManualFlush(): CoreResult<void>;
   afterManualFlush(result: CoreResult<BindingFlushReport>): void;
   deactivate(): CoreResult<void>;
   resume(): CoreResult<void>;
@@ -269,7 +269,10 @@ export function createRootExecutionCoordinator(
   function stopScheduling(nextState: "paused" | "faulted"): void {
     schedulingEnabled = false;
     invalidateScheduled();
-    executionState = nextState;
+    // Execution integrity failure is terminal for this coordinator. Later
+    // notification/observation diagnostics may be useful, but they must not
+    // downgrade a faulted root into a recoverable paused state.
+    executionState = executionState === "faulted" ? "faulted" : nextState;
   }
 
   function observeWorkState(operation: string): CoreResult<ReactiveWorkState> {
@@ -377,7 +380,12 @@ export function createRootExecutionCoordinator(
       } else {
         deferredRequestKind = undefined;
       }
-      if (state.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
+      if (
+        state.hasPendingWork &&
+        executionState !== "paused" &&
+        executionState !== "faulted" &&
+        executionState !== "running"
+      ) {
         executionState = "pending";
       }
       return { eligible: false };
@@ -501,7 +509,11 @@ export function createRootExecutionCoordinator(
       settleAuthoritativeQuiescence(state.value);
       return success(undefined);
     }
-    if (executionState !== "paused" && executionState !== "faulted") {
+    if (
+      executionState !== "paused" &&
+      executionState !== "faulted" &&
+      executionState !== "running"
+    ) {
       executionState = "pending";
       return request(eligibility.requestKind ?? kind);
     }
@@ -596,12 +608,30 @@ export function createRootExecutionCoordinator(
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
-    if (deliveringExecutionError || options.onExecutionError === undefined) {
+    if (deliveringExecutionError) {
       return;
     }
     deliveringExecutionError = true;
     try {
-      runInHostExecutionContext(() => options.onExecutionError!(event));
+      runInHostExecutionContext(() => {
+        if (options.onExecutionError !== undefined) {
+          options.onExecutionError(event);
+          return;
+        }
+        // M5.4 keeps the public error callback surface deferred, but an
+        // automatic failure must still reach the host by default. Prefer the
+        // standard reportError hook when available and use console.error as
+        // the non-throwing fallback so delivery cannot create a second
+        // uncaught failure or recursive execution turn.
+        const hostGlobal = globalThis as typeof globalThis & {
+          reportError?: (error: unknown) => void;
+        };
+        if (typeof hostGlobal.reportError === "function") {
+          hostGlobal.reportError(event.error);
+        } else if (typeof hostGlobal.console?.error === "function") {
+          hostGlobal.console.error("Ruseact automatic execution failed", event);
+        }
+      });
     } catch (error) {
       addDiagnostic({
         kind: "delivery",
@@ -739,16 +769,31 @@ export function createRootExecutionCoordinator(
     }
   }
 
-  function beforeManualFlush(): void {
-    if (!lifecycleActive || executing) {
-      return;
+  function beforeManualFlush(): CoreResult<void> {
+    if (!lifecycleActive) {
+      return success(undefined);
+    }
+    if (executing) {
+      return failure(coordinatorError(
+        "reentrant_flush",
+        "flush",
+        "flush cannot be called reentrantly",
+      ));
+    }
+    if (executionState === "faulted") {
+      return failure(coordinatorError(
+        "faulted_root",
+        "flush",
+        "faulted roots reject further explicit flushes",
+      ));
     }
     invalidateScheduled();
     manualExecution = true;
     executing = true;
-    if (executionState !== "paused" && executionState !== "faulted") {
+    if (executionState !== "paused") {
       executionState = "running";
     }
+    return success(undefined);
   }
 
   function afterManualFlush(result: CoreResult<BindingFlushReport>): void {
@@ -766,6 +811,13 @@ export function createRootExecutionCoordinator(
   }
 
   function deactivate(): CoreResult<void> {
+    if (executing) {
+      return failure(coordinatorError(
+        "coordinator_busy",
+        "deactivate_coordinator",
+        "coordinator cannot deactivate during execution",
+      ));
+    }
     if (!lifecycleActive) {
       executionState = "inactive";
       return success(undefined);
@@ -782,6 +834,9 @@ export function createRootExecutionCoordinator(
   function resume(): CoreResult<void> {
     if (!lifecycleActive) {
       return failure(coordinatorError("coordinator_inactive", "resume_coordinator", "coordinator is inactive"));
+    }
+    if (executionState === "faulted") {
+      return failure(coordinatorError("faulted_root", "resume_coordinator", "faulted roots cannot resume"));
     }
     if (executionState !== "paused") {
       return failure(coordinatorError("resume_not_allowed", "resume_coordinator", "coordinator is not paused"));

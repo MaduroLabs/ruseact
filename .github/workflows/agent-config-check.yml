@@ -140,7 +140,7 @@ jobs:
         env:
           RUSEACT_BROWSER_BINDGEN_OUT: ${{ github.workspace }}/target/m2.4-browser-bindgen
         run: pnpm test:browser:e2e
-      - name: Run real Chromium M5.3 coordinator tests
+      - name: Run real Chromium M5.3 coordinator and M5.4 lifecycle tests
         env:
           RUSEACT_BROWSER_BINDGEN_OUT: ${{ github.workspace }}/target/m2.4-browser-bindgen
         run: pnpm test:browser:coordinator

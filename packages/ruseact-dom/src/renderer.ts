@@ -14,6 +14,7 @@ import {
 } from "./root.js";
 import { HTML_NAMESPACE } from "./host.js";
 import { createRootOwner, type ComponentOwner } from "./ownership.js";
+import type { BindingHandle, StructuralHandle } from "./bindings.js";
 import {
   createRootExecutionCoordinator,
   runInHostExecutionContext,
@@ -348,6 +349,32 @@ function normalizeThrown(thrown: unknown, code: string, operation: string): Rend
 function normalizeResult<T>(value: unknown, operation: string): RendererResult<T> {
   if (!isCoreResult(value)) return failure(rendererError("invalid_renderer_result", operation, "renderer operation returned a malformed CoreResult"));
   return value as RendererResult<T>;
+}
+
+function disposeOwnedBinding(
+  scope: RootMountScope,
+  binding: BindingHandle,
+): CoreResult<void> {
+  const result = scope.disposeBinding(binding);
+  // A binding can clean itself up while a destructive snapshot is failing.
+  // The component owner still holds its original cleanup token; treating
+  // that token as completed keeps teardown idempotent without weakening the
+  // direct BindingContext disposal contract.
+  if (!result.ok && result.error.code === "invalid_binding" && result.error.operation === "dispose_binding") {
+    return success(undefined);
+  }
+  return result;
+}
+
+function disposeOwnedStructural(
+  scope: RootMountScope,
+  structural: StructuralHandle,
+): CoreResult<void> {
+  const result = scope.disposeStructural(structural);
+  if (!result.ok && result.error.code === "invalid_binding" && result.error.operation === "dispose_structural") {
+    return success(undefined);
+  }
+  return result;
 }
 
 function validIdentifier(value: unknown): value is string { return typeof value === "string" && value.trim().length > 0; }
@@ -1090,7 +1117,7 @@ function mountConditional(
     const cleaned = owner.dispose();
     return cleaned.ok ? structural : failure(rendererError("child_cleanup_failed", "mount_conditional", "structural registration failed and cleanup also failed", { cleanupCode: cleaned.error.code, cleanupOperation: cleaned.error.operation }));
   }
-  const structuralCleanup = owner.trackResource(() => scope.disposeStructural(structural.value));
+  const structuralCleanup = owner.trackResource(() => disposeOwnedStructural(scope, structural.value));
   if (!structuralCleanup.ok) {
     const cleaned = owner.dispose();
     return cleaned.ok ? structuralCleanup : failure(rendererError("child_cleanup_failed", "mount_conditional", "structural ownership failed and cleanup also failed", { cleanupCode: cleaned.error.code, cleanupOperation: cleaned.error.operation }));
@@ -1424,7 +1451,7 @@ function mountKeyedList(
     const cleaned = cleanupKeyedOwner(scope, parentOwner, owner);
     return cleaned.ok ? structural : failure(rendererError("item_cleanup_failed", "mount_keyed_list", "keyed-list registration failed and cleanup also failed", { cleanupCode: cleaned.error.code, cleanupOperation: cleaned.error.operation }));
   }
-  const structuralCleanup = owner.trackResource(() => scope.disposeStructural(structural.value));
+  const structuralCleanup = owner.trackResource(() => disposeOwnedStructural(scope, structural.value));
   if (!structuralCleanup.ok) {
     const cleaned = cleanupKeyedOwner(scope, parentOwner, owner);
     return cleaned.ok ? structuralCleanup : failure(rendererError("item_cleanup_failed", "mount_keyed_list", "keyed-list ownership failed and cleanup also failed", { cleanupCode: cleaned.error.code, cleanupOperation: cleaned.error.operation }));
@@ -1525,7 +1552,7 @@ function executePlan(
     for (const binding of plan.plan.bindings) {
       const registered = scope.registerBinding({ target: nodes.get(binding.targetId)!, dependencies: binding.dependencies, key: binding.slot, update: () => updateBinding(scope, runtime, binding, nodes) });
       if (!registered.ok) return registered;
-      const owned = owner.trackBinding(registered.value, () => scope.disposeBinding(registered.value));
+      const owned = owner.trackBinding(registered.value, () => disposeOwnedBinding(scope, registered.value));
       if (!owned.ok) {
         scope.disposeBinding(registered.value);
         return owned;
@@ -1680,19 +1707,28 @@ function createRendererRoot(
     },
     flush(): RendererResult<FlushReport> {
       return runInHostExecutionContext(() => {
-        coordinator.beforeManualFlush();
+        const started = coordinator.beforeManualFlush();
+        if (!started.ok) {
+          return normalizeResult<FlushReport>(started, "flush");
+        }
         const result = context.flush();
         coordinator.afterManualFlush(result);
         return normalizeResult<FlushReport>(result, "flush");
       });
     },
     unmount(): RendererResult<void> {
+      if (coordinator.isExecuting()) {
+        return failure(rendererError("root_busy", "unmount", "root cannot unmount during execution"));
+      }
       const deactivated = coordinator.deactivate();
       const unmounted = context.unmount();
       if (!unmounted.ok) return normalizeResult<void>(unmounted, "unmount");
       return normalizeResult<void>(deactivated, "deactivate_coordinator");
     },
     dispose(): RendererResult<void> {
+      if (coordinator.isExecuting()) {
+        return failure(rendererError("root_busy", "dispose", "root cannot dispose during execution"));
+      }
       const deactivated = coordinator.deactivate();
       const disposed = context.dispose();
       if (!disposed.ok) return normalizeResult<void>(disposed, "dispose");

@@ -82,7 +82,7 @@ function browserPage() {
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Ruseact M5.3 coordinator</title>
+    <title>Ruseact M5.3/M5.4 coordinator lifecycle</title>
     <script type="importmap">{"imports":{"ruseact":"./ruseact/src/index.js"}}</script>
   </head>
   <body data-status="pending">
@@ -92,8 +92,8 @@ function browserPage() {
         document.body.dataset.status = result.ok ? "passed" : "failed";
         document.body.dataset.testResult = encodeURIComponent(JSON.stringify(result));
         document.body.textContent = result.ok
-          ? "Ruseact M5.3 coordinator tests passed"
-          : "Ruseact M5.3 coordinator tests failed";
+          ? "Ruseact M5.3/M5.4 coordinator lifecycle tests passed"
+          : "Ruseact M5.3/M5.4 coordinator lifecycle tests failed";
       };
       const publishFailure = (message) => {
         if (document.body.dataset.status === "pending") {
@@ -713,6 +713,156 @@ function browserPage() {
 
         value(root.dispose(), "primary root disposes");
 
+        const mountFailureRuntime = value(await createReactiveCore(() => wasm), "mount-failure runtime initializes");
+        const mountFailureSignal = value(mountFailureRuntime.createSignal(0), "mount-failure signal creates");
+        const mountFailureContainer = document.createElement("section");
+        document.body.appendChild(mountFailureContainer);
+        const mountFailureRoot = value(createAutomaticRoot(mountFailureContainer, mountFailureRuntime), "mount-failure automatic root creates");
+        const mountFailure = mountFailureRoot.mount(viewFor([{
+          id: "mount-failure",
+          signal: mountFailureSignal,
+          evaluations: 0,
+          onEvaluate: () => ({
+            ok: false,
+            error: { kind: "internal", code: "mount_binding_failure", operation: "mount_binding", resource: "computation" },
+          }),
+        }]));
+        expectError(mountFailure, "mount_binding_failure", "mount failure is returned without activation");
+        check(mountFailureRoot.state === "unmounted", "mount failure performs synchronous cleanup");
+        check(mountFailureRoot.executionStatus === "inactive", "mount failure never activates automatic scheduling");
+        value(mountFailureRoot.dispose(), "mount-failure root disposes");
+        value(mountFailureRuntime.dispose(), "mount-failure runtime disposes");
+
+        const reentrantRuntime = value(await createReactiveCore(() => wasm), "reentrant lifecycle runtime initializes");
+        const reentrantSignal = value(reentrantRuntime.createSignal(0), "reentrant lifecycle signal creates");
+        const reentrantContainer = document.createElement("section");
+        document.body.appendChild(reentrantContainer);
+        let reentrantLifecycleRoot;
+        let reentrantUnmount;
+        let reentrantDispose;
+        let reentrantStatus;
+        const reentrantLifecycleBinding = {
+          id: "reentrant-lifecycle",
+          signal: reentrantSignal,
+          evaluations: 0,
+          onEvaluate: () => {
+            if (reentrantLifecycleBinding.evaluations > 1) {
+              reentrantStatus = reentrantLifecycleRoot.executionStatus;
+              reentrantUnmount = reentrantLifecycleRoot.unmount();
+              reentrantDispose = reentrantLifecycleRoot.dispose();
+            }
+            return undefined;
+          },
+        };
+        reentrantLifecycleRoot = value(createAutomaticRoot(reentrantContainer, reentrantRuntime), "reentrant lifecycle root creates");
+        value(reentrantLifecycleRoot.mount(viewFor([reentrantLifecycleBinding])), "reentrant lifecycle root mounts");
+        value(reentrantRuntime.set(reentrantSignal, 1), "reentrant lifecycle write succeeds");
+        await microtask();
+        check(reentrantStatus === "running", "execution status remains running during notification and binding delivery");
+        expectError(reentrantUnmount, "root_busy", "reentrant unmount is rejected before lifecycle side effects");
+        expectError(reentrantDispose, "root_busy", "reentrant dispose is rejected before lifecycle side effects");
+        check(reentrantLifecycleRoot.state === "mounted", "reentrant lifecycle leaves root mounted");
+        value(reentrantLifecycleRoot.dispose(), "reentrant lifecycle root disposes");
+        value(reentrantRuntime.dispose(), "reentrant lifecycle runtime disposes");
+
+        const manualNestedRuntime = value(await createReactiveCore(() => wasm), "manual nested-flush runtime initializes");
+        const manualNestedSignal = value(manualNestedRuntime.createSignal(0), "manual nested-flush signal creates");
+        const manualNestedContainer = document.createElement("section");
+        document.body.appendChild(manualNestedContainer);
+        let manualNestedRoot;
+        let manualNestedFlush;
+        let manualNestedDispose;
+        const manualNestedBinding = {
+          id: "manual-nested-flush",
+          signal: manualNestedSignal,
+          evaluations: 0,
+          onEvaluate: () => {
+            if (manualNestedBinding.evaluations > 1) {
+              manualNestedFlush = manualNestedRoot.flush();
+              manualNestedDispose = manualNestedRoot.dispose();
+            }
+          },
+        };
+        manualNestedRoot = value(createRoot(manualNestedContainer, manualNestedRuntime), "manual nested-flush root creates");
+        value(manualNestedRoot.mount(viewFor([manualNestedBinding])), "manual nested-flush root mounts");
+        value(manualNestedRuntime.set(manualNestedSignal, 1), "manual nested-flush write succeeds");
+        const manualNestedOuter = manualNestedRoot.flush();
+        value(manualNestedOuter, "manual outer flush succeeds after nested rejection");
+        expectError(manualNestedFlush, "reentrant_flush", "manual nested flush is rejected");
+        expectError(manualNestedDispose, "root_busy", "manual nested dispose is rejected");
+        value(manualNestedRoot.dispose(), "manual nested-flush root disposes");
+        value(manualNestedRuntime.dispose(), "manual nested-flush runtime disposes");
+        document.body.removeChild(manualNestedContainer);
+
+        const explicitNestedRuntime = value(await createReactiveCore(() => wasm), "explicit nested-flush runtime initializes");
+        const explicitNestedSignal = value(explicitNestedRuntime.createSignal(0), "explicit nested-flush signal creates");
+        const explicitNestedGenerated = value(explicitNestedRuntime.createSignal(0), "explicit nested-flush generated signal creates");
+        const explicitNestedContainer = document.createElement("section");
+        document.body.appendChild(explicitNestedContainer);
+        let explicitNestedRoot;
+        let explicitNestedFlush;
+        let explicitNestedDispose;
+        let explicitNestedRunning;
+        const explicitNestedBindings = [
+          {
+            id: "explicit-nested-flush",
+            signal: explicitNestedSignal,
+            evaluations: 0,
+            onEvaluate: (current, activeRuntime) => {
+              if (explicitNestedBindings[0].evaluations > 1) {
+                const generated = activeRuntime.set(explicitNestedGenerated, current);
+                if (!generated.ok) return generated;
+                explicitNestedRunning = explicitNestedRoot.executionStatus;
+                explicitNestedFlush = explicitNestedRoot.flush();
+                explicitNestedDispose = explicitNestedRoot.dispose();
+              }
+              return undefined;
+            },
+          },
+          { id: "explicit-nested-generated", signal: explicitNestedGenerated, evaluations: 0 },
+        ];
+        explicitNestedRoot = value(createAutomaticRoot(explicitNestedContainer, explicitNestedRuntime), "explicit nested-flush root creates");
+        value(explicitNestedRoot.mount(viewFor(explicitNestedBindings)), "explicit nested-flush root mounts");
+        value(explicitNestedRuntime.set(explicitNestedSignal, 1), "explicit nested-flush write succeeds");
+        value(explicitNestedRoot.flush(), "explicit outer flush succeeds after nested rejection");
+        check(explicitNestedRunning === "running", "explicit generated-work notification preserves running status");
+        expectError(explicitNestedFlush, "reentrant_flush", "explicit nested flush is rejected");
+        expectError(explicitNestedDispose, "root_busy", "explicit nested dispose is rejected");
+        value(explicitNestedRoot.dispose(), "explicit nested-flush root disposes");
+        value(explicitNestedRuntime.dispose(), "explicit nested-flush runtime disposes");
+        document.body.removeChild(explicitNestedContainer);
+
+        const automaticRunningRuntime = value(await createReactiveCore(() => wasm), "automatic running-state runtime initializes");
+        const automaticRunningTrigger = value(automaticRunningRuntime.createSignal(0), "automatic running-state trigger creates");
+        const automaticRunningGenerated = value(automaticRunningRuntime.createSignal(0), "automatic running-state generated signal creates");
+        const automaticRunningContainer = document.createElement("section");
+        document.body.appendChild(automaticRunningContainer);
+        let automaticRunningRoot;
+        let automaticRunningStatus;
+        const automaticRunningBindings = [
+          {
+            id: "automatic-running-trigger",
+            signal: automaticRunningTrigger,
+            evaluations: 0,
+            onEvaluate: (current, activeRuntime) => {
+              const generated = activeRuntime.set(automaticRunningGenerated, current);
+              if (!generated.ok) return generated;
+              automaticRunningStatus = automaticRunningRoot.executionStatus;
+              return undefined;
+            },
+          },
+          { id: "automatic-running-generated", signal: automaticRunningGenerated, evaluations: 0 },
+        ];
+        automaticRunningRoot = value(createAutomaticRoot(automaticRunningContainer, automaticRunningRuntime), "automatic running-state root creates");
+        value(automaticRunningRoot.mount(viewFor(automaticRunningBindings)), "automatic running-state root mounts");
+        value(automaticRunningRuntime.set(automaticRunningTrigger, 1), "automatic running-state write succeeds");
+        await microtask();
+        check(automaticRunningStatus === "running", "automatic generated-work notification preserves running status");
+        await tick();
+        value(automaticRunningRoot.dispose(), "automatic running-state root disposes");
+        value(automaticRunningRuntime.dispose(), "automatic running-state runtime disposes");
+        document.body.removeChild(automaticRunningContainer);
+
         const scenarioRuntime = value(await createReactiveCore(() => wasm), "scenario runtime initializes");
         const staleSignal = value(scenarioRuntime.createSignal(10), "stale callback signal creates");
         const staleBinding = { id: "stale", signal: staleSignal, evaluations: 0 };
@@ -801,8 +951,206 @@ function browserPage() {
         check(chainRoot.executionStatus === "paused", "unsubscribed changed write cannot bypass the continuation budget");
         check(chainDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "quiescence-chain budget exhaustion is diagnosed");
         check(value(chainRuntime.observeWorkState(), "quiescence-chain pending state").hasPendingWork, "quiescence-chain safety boundary preserves pending work");
+        value(chainRoot.flush(), "paused root permits one explicit flush");
+        check(chainRoot.executionStatus === "paused", "successful paused flush does not implicitly recover automatic execution");
+        value(chainRoot.resume(), "paused root resumes only after explicit recovery");
+        check(chainRoot.executionStatus === "idle", "paused root reaches idle after explicit recovery");
         value(chainRoot.dispose(), "quiescence-chain root disposes");
         value(chainRuntime.dispose(), "quiescence-chain runtime disposes");
+
+        const explicitFailureRuntime = value(await createReactiveCore(() => wasm), "explicit-failure runtime initializes");
+        const explicitTrigger = value(explicitFailureRuntime.createSignal(0), "explicit-failure trigger creates");
+        const explicitGenerated = value(explicitFailureRuntime.createSignal(0), "explicit-failure generated signal creates");
+        let explicitShouldFail = false;
+        const explicitFailureContainer = document.createElement("section");
+        document.body.appendChild(explicitFailureContainer);
+        const explicitFailureRoot = value(createAutomaticRoot(explicitFailureContainer, explicitFailureRuntime, {
+          continuationBudget: 0,
+        }), "explicit-failure root creates");
+        const explicitFailureBindings = [
+          { id: "explicit-trigger", signal: explicitTrigger, evaluations: 0, onEvaluate: (current, activeRuntime) => activeRuntime.set(explicitGenerated, Number(current) + 2) },
+          { id: "explicit-generated", signal: explicitGenerated, evaluations: 0, onEvaluate: () => explicitShouldFail
+            ? { ok: false, error: { kind: "internal", code: "explicit_binding_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined },
+        ];
+        value(explicitFailureRoot.mount(viewFor(explicitFailureBindings)), "explicit-failure root mounts");
+        value(explicitFailureRuntime.set(explicitTrigger, 1), "explicit-failure trigger writes");
+        await microtask();
+        explicitShouldFail = true;
+        await tick();
+        check(explicitFailureRoot.executionStatus === "paused", "failed explicit flush starts from paused state (actual=" + explicitFailureRoot.executionStatus + ")");
+        expectError(explicitFailureRoot.flush(), "explicit_binding_failure", "paused flush failure is returned");
+        check(explicitFailureRoot.executionStatus === "faulted", "failed paused flush transitions to faulted");
+        expectError(explicitFailureRoot.flush(), "faulted_root", "faulted root rejects further flush");
+        expectError(explicitFailureRoot.resume(), "faulted_root", "faulted root rejects recovery");
+        value(explicitFailureRoot.dispose(), "faulted root permits controlled teardown");
+        value(explicitFailureRuntime.dispose(), "explicit-failure runtime disposes");
+
+        const automaticFailureRuntime = value(await createReactiveCore(() => wasm), "automatic-failure runtime initializes");
+        const automaticFailureSignal = value(automaticFailureRuntime.createSignal(0), "automatic-failure signal creates");
+        let automaticShouldFail = false;
+        let automaticFailureRoot;
+        let automaticErrorStatus;
+        let automaticErrorCalls = 0;
+        const automaticFailureContainer = document.createElement("section");
+        document.body.appendChild(automaticFailureContainer);
+        automaticFailureRoot = value(createAutomaticRoot(automaticFailureContainer, automaticFailureRuntime, {
+          onExecutionError: () => {
+            automaticErrorCalls += 1;
+            automaticErrorStatus = automaticFailureRoot.executionStatus;
+            throw new Error("error observer isolation probe");
+          },
+        }), "automatic-failure root creates");
+        value(automaticFailureRoot.mount(viewFor([{
+          id: "automatic-failure",
+          signal: automaticFailureSignal,
+          evaluations: 0,
+          onEvaluate: () => automaticShouldFail
+            ? { ok: false, error: { kind: "internal", code: "automatic_binding_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined,
+        }])), "automatic-failure root mounts");
+        automaticShouldFail = true;
+        value(automaticFailureRuntime.set(automaticFailureSignal, 1), "automatic failure write commits");
+        await microtask();
+        check(automaticErrorCalls === 1 && automaticErrorStatus === "faulted", "automatic failure delivers after fault state is established");
+        expectError(automaticFailureRoot.flush(), "faulted_root", "automatic failure rejects later explicit flush");
+        expectError(automaticFailureRoot.resume(), "faulted_root", "automatic failure rejects later recovery");
+        const faultOverflow = value(automaticFailureRuntime.onInvalidation(() => {
+          const current = automaticFailureRuntime.get(automaticFailureSignal);
+          if (current.ok) automaticFailureRuntime.set(automaticFailureSignal, Number(current.value) + 1);
+        }), "faulted overflow observer registers");
+        value(automaticFailureRuntime.set(automaticFailureSignal, 2), "faulted overflow write commits");
+        check(automaticFailureRoot.executionStatus === "faulted", "notification overflow cannot downgrade a faulted root");
+        value(faultOverflow.unsubscribe(), "faulted overflow observer removes");
+        value(automaticFailureRoot.dispose(), "automatic-failure root disposes");
+        value(automaticFailureRuntime.dispose(), "automatic-failure runtime disposes");
+
+        const fallbackRuntime = value(await createReactiveCore(() => wasm), "host-error fallback runtime initializes");
+        const fallbackSignal = value(fallbackRuntime.createSignal(0), "host-error fallback signal creates");
+        let fallbackShouldFail = false;
+        let reportedHostError;
+        const previousReportError = globalThis.reportError;
+        globalThis.reportError = (error) => { reportedHostError = error; };
+        const fallbackContainer = document.createElement("section");
+        document.body.appendChild(fallbackContainer);
+        const fallbackRoot = value(createAutomaticRoot(fallbackContainer, fallbackRuntime), "host-error fallback root creates");
+        value(fallbackRoot.mount(viewFor([{
+          id: "host-error-fallback",
+          signal: fallbackSignal,
+          evaluations: 0,
+          onEvaluate: () => fallbackShouldFail
+            ? { ok: false, error: { kind: "internal", code: "fallback_binding_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined,
+        }])), "host-error fallback root mounts");
+        fallbackShouldFail = true;
+        value(fallbackRuntime.set(fallbackSignal, 1), "host-error fallback write commits");
+        await microtask();
+        check(reportedHostError?.code === "fallback_binding_failure", "automatic failure uses the host reportError fallback");
+        globalThis.reportError = previousReportError;
+        value(fallbackRoot.dispose(), "host-error fallback root disposes");
+        value(fallbackRuntime.dispose(), "host-error fallback runtime disposes");
+
+        const manualFailureRuntime = value(await createReactiveCore(() => wasm), "manual-failure runtime initializes");
+        const manualFailureSignal = value(manualFailureRuntime.createSignal(0), "manual-failure signal creates");
+        let manualShouldFail = false;
+        let manualErrorCalls = 0;
+        const manualFailureContainer = document.createElement("section");
+        document.body.appendChild(manualFailureContainer);
+        const manualFailureRoot = value(createRoot(manualFailureContainer, manualFailureRuntime), "manual-failure root creates");
+        value(manualFailureRoot.mount(viewFor([{
+          id: "manual-failure",
+          signal: manualFailureSignal,
+          evaluations: 0,
+          onEvaluate: () => manualShouldFail
+            ? { ok: false, error: { kind: "internal", code: "manual_binding_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined,
+        }])), "manual-failure root mounts");
+        manualShouldFail = true;
+        value(manualFailureRuntime.set(manualFailureSignal, 1), "manual failure write commits");
+        expectError(manualFailureRoot.flush(), "manual_binding_failure", "manual failure returns structured result");
+        check(manualErrorCalls === 0, "manual failure has no automatic error delivery");
+        value(manualFailureRoot.dispose(), "manual-failure root disposes");
+        value(manualFailureRuntime.dispose(), "manual-failure runtime disposes");
+
+        const partialRuntime = value(await createReactiveCore(() => wasm), "partial-snapshot runtime initializes");
+        const partialSignals = [
+          value(partialRuntime.createSignal(0), "partial first signal creates"),
+          value(partialRuntime.createSignal(0), "partial second signal creates"),
+          value(partialRuntime.createSignal(0), "partial third signal creates"),
+        ];
+        let partialShouldFail = false;
+        const partialEvaluations = [0, 0, 0];
+        const partialContainer = document.createElement("section");
+        document.body.appendChild(partialContainer);
+        const partialRoot = value(createRoot(partialContainer, partialRuntime), "partial-snapshot root creates");
+        value(partialRoot.mount(viewFor(partialSignals.map((signal, index) => ({
+          id: "partial-" + index,
+          signal,
+          evaluations: partialEvaluations[index],
+          onEvaluate: () => {
+            partialEvaluations[index] += 1;
+            return index === 1 && partialShouldFail
+              ? { ok: false, error: { kind: "internal", code: "partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              : undefined;
+          },
+        })))), "partial-snapshot root mounts");
+        partialShouldFail = true;
+        for (const signal of partialSignals) value(partialRuntime.set(signal, 1), "partial snapshot write commits");
+        const partialResult = partialRoot.flush();
+        expectError(partialResult, "partial_snapshot_failure", "partial snapshot failure is returned");
+        check(partialResult.error.processedCount === 1 && partialResult.error.remainingCount === 1, "partial snapshot reports consumed progress without replay claims");
+        check(partialEvaluations[0] === 2 && partialEvaluations[1] === 2 && partialEvaluations[2] === 1, "partial snapshot does not replay destructively consumed work");
+        check(value(partialRoot.flush(), "partial snapshot follow-up flush").drainedCount === 0, "partial snapshot follow-up has no implicit retry");
+        value(partialRoot.dispose(), "partial-snapshot root disposes");
+        value(partialRuntime.dispose(), "partial-snapshot runtime disposes");
+
+        const automaticPartialRuntime = value(await createReactiveCore(() => wasm), "automatic partial-snapshot runtime initializes");
+        const automaticPartialSignals = [
+          value(automaticPartialRuntime.createSignal(0), "automatic partial first signal creates"),
+          value(automaticPartialRuntime.createSignal(0), "automatic partial second signal creates"),
+          value(automaticPartialRuntime.createSignal(0), "automatic partial third signal creates"),
+          value(automaticPartialRuntime.createSignal(0), "automatic partial generated signal creates"),
+        ];
+        let automaticPartialShouldFail = false;
+        const automaticPartialEvaluations = [0, 0, 0, 0];
+        let automaticPartialError;
+        const automaticPartialContainer = document.createElement("section");
+        document.body.appendChild(automaticPartialContainer);
+        const automaticPartialRoot = value(createAutomaticRoot(automaticPartialContainer, automaticPartialRuntime, {
+          onExecutionError: (event) => { automaticPartialError = event.error; },
+        }), "automatic partial-snapshot root creates");
+        const automaticPartialBindings = automaticPartialSignals.map((signal, index) => ({
+          id: "automatic-partial-" + index,
+          signal,
+          evaluations: automaticPartialEvaluations[index],
+          onEvaluate: (current, activeRuntime) => {
+            automaticPartialEvaluations[index] += 1;
+            if (index === 0 && automaticPartialShouldFail) {
+              const generated = activeRuntime.set(automaticPartialSignals[3], 1);
+              if (!generated.ok) return generated;
+            }
+            return index === 1 && automaticPartialShouldFail
+              ? { ok: false, error: { kind: "internal", code: "automatic_partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              : undefined;
+          },
+        }));
+        value(automaticPartialRoot.mount(viewFor(automaticPartialBindings)), "automatic partial-snapshot root mounts");
+        automaticPartialShouldFail = true;
+        for (const signal of automaticPartialSignals.slice(0, 3)) {
+          value(automaticPartialRuntime.set(signal, 1), "automatic partial snapshot write commits");
+        }
+        await microtask();
+        expectError({ ok: automaticPartialError === undefined, error: automaticPartialError }, "automatic_partial_snapshot_failure", "automatic partial snapshot failure is delivered");
+        check(automaticPartialRoot.executionStatus === "faulted", "automatic partial snapshot enters faulted state");
+        check(automaticPartialContainer.textContent === "1000", "successful earlier partial mutation remains committed");
+        check(automaticPartialEvaluations[0] === 2 && automaticPartialEvaluations[1] === 2 && automaticPartialEvaluations[2] === 1 && automaticPartialEvaluations[3] === 1, "automatic partial snapshot does not replay or requeue unexecuted entries");
+        check(value(automaticPartialRuntime.get(automaticPartialSignals[3]), "automatic partial generated value remains committed") === 1, "independently generated Rust work remains committed");
+        check(value(automaticPartialRuntime.observeWorkState(), "automatic partial pending state").hasPendingWork, "independently generated Rust work remains pending");
+        expectError(automaticPartialRoot.flush(), "faulted_root", "automatic partial fault rejects explicit flush");
+        expectError(automaticPartialRoot.resume(), "faulted_root", "automatic partial fault rejects resume");
+        value(automaticPartialRoot.dispose(), "automatic partial fault permits teardown");
+        value(automaticPartialRuntime.dispose(), "automatic partial-snapshot runtime disposes");
+        document.body.removeChild(automaticPartialContainer);
 
         const obsoleteRuntime = value(await createReactiveCore(() => wasm), "obsolete-request runtime initializes");
         const obsoleteSignal = value(obsoleteRuntime.createSignal(0), "obsolete-request signal creates");
@@ -859,6 +1207,33 @@ function browserPage() {
         await microtask();
         check(disposalBinding.evaluations === disposalEvaluations, "disposed root rejects pending scheduled callback");
         value(disposalRuntime.dispose(), "disposal runtime disposes");
+
+        const cleanupFailureRuntime = value(await createReactiveCore(() => wasm), "cleanup-failure runtime initializes");
+        const cleanupFailureSignal = value(cleanupFailureRuntime.createSignal(0), "cleanup-failure signal creates");
+        const cleanupFailureContainer = document.createElement("section");
+        document.body.appendChild(cleanupFailureContainer);
+        const cleanupFailureBinding = { id: "cleanup-failure", signal: cleanupFailureSignal, evaluations: 0 };
+        const cleanupFailureRoot = value(createAutomaticRoot(cleanupFailureContainer, cleanupFailureRuntime), "cleanup-failure root creates");
+        value(cleanupFailureRoot.mount(viewFor([cleanupFailureBinding])), "cleanup-failure root mounts");
+        value(cleanupFailureRuntime.set(cleanupFailureSignal, 1), "cleanup-failure pending write succeeds");
+        const cleanupFailureEvaluations = cleanupFailureBinding.evaluations;
+        const originalCleanupUnsubscribe = cleanupFailureRuntime.unsubscribe;
+        cleanupFailureRuntime.unsubscribe = () => ({
+          ok: false,
+          error: { kind: "internal", code: "injected_cleanup_failure", operation: "unsubscribe", resource: "computation" },
+        });
+        const cleanupFailure = cleanupFailureRoot.dispose();
+        expectError(cleanupFailure, "root_cleanup_failed", "cleanup failure is returned without suppression");
+        check(cleanupFailure.error.cleanupCode === "binding_cleanup_failed", "genuine binding cleanup failure remains visible");
+        check(cleanupFailureRoot.state === "cleanup_failed", "cleanup failure retains root cleanup_failed state");
+        check(cleanupFailureRoot.executionStatus === "inactive", "cleanup failure cancels automatic coordination");
+        cleanupFailureRuntime.unsubscribe = originalCleanupUnsubscribe;
+        await microtask();
+        check(cleanupFailureBinding.evaluations === cleanupFailureEvaluations, "cleanup failure invalidates stale scheduled callbacks");
+        expectError(cleanupFailureRoot.dispose(), "root_cleanup_failed", "cleanup_failed root rejects unsafe reuse");
+        expectError(createAutomaticRoot(cleanupFailureContainer, cleanupFailureRuntime), "duplicate_root", "cleanup_failed root retains container ownership");
+        value(cleanupFailureRuntime.dispose(), "cleanup-failure runtime disposes");
+        document.body.removeChild(cleanupFailureContainer);
 
         let looping = false;
         const loopSignal = value(scenarioRuntime.createSignal(0), "loop signal creates");
@@ -1003,7 +1378,7 @@ function browserPage() {
 }
 
 const browser = findBrowser();
-const temporaryRoot = mkdtempSync(path.join(tmpdir(), "ruseact-m5.3-browser-"));
+const temporaryRoot = mkdtempSync(path.join(tmpdir(), "ruseact-m5.4-browser-"));
 cpSync(bindingDirectory, path.join(temporaryRoot, "generated"), { recursive: true });
 let server;
 const requests = [];
@@ -1060,11 +1435,11 @@ try {
   }
   const encodedResult = result.stdout.match(/data-test-result="([^"]+)"/)?.[1];
   if (encodedResult === undefined) {
-    throw new Error(`M5.3 browser page did not publish a result; stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+    throw new Error(`M5.3/M5.4 browser page did not publish a result; stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
   }
   const testResult = JSON.parse(decodeURIComponent(encodedResult));
-  if (!testResult.ok) throw new Error(`M5.3 browser tests failed after ${testResult.checks.length} checks: ${testResult.error}`);
-  console.log(`${browser.version} Ruseact M5.3 coordinator tests passed ${testResult.checks.length} checks`);
+  if (!testResult.ok) throw new Error(`M5.3/M5.4 browser tests failed after ${testResult.checks.length} checks: ${testResult.error}`);
+  console.log(`${browser.version} Ruseact M5.3/M5.4 coordinator lifecycle tests passed ${testResult.checks.length} checks`);
 } finally {
   if (server !== undefined) await new Promise((resolve) => server.close(resolve));
   rmSync(temporaryRoot, { recursive: true, force: true });

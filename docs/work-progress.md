@@ -705,5 +705,12 @@ and only then update `MaduroLabs/ruseact-example`.
   probe covers 1,025- and 2,048-event chains, fanout, repeated overflow,
   mixed-source diagnostics, observer correction, disposal, and Rust pending
   work preservation. The original R2 limitation evidence remains historical.
+- [x] M5.2-R4 resolved the final notification review findings: post-commit
+  observation failures remain reportable during error delivery, and the real
+  generated-WASM acceptance evidence separately verifies exact 1,025/2,048
+  finite completion, multi-write fanout, subscribed pending work, and open
+  authoritative batch depth. The M3.5 benchmark artifact investigation found
+  one unrelated native-DOM timer-calibration variance; its integrity gate and
+  thresholds were not changed, and hosted rerun evidence remains required.
 - [ ] M5.3 root execution coordination, automatic scheduling, continuation,
   convergence guards, and execution-state recovery have not started.

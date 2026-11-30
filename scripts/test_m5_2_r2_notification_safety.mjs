@@ -41,11 +41,50 @@ async function createRuntime(runtimeModule, wasmModule) {
   );
 }
 
+async function runFiniteChain(runtimeModule, wasmModule, limit) {
+  const runtime = await createRuntime(runtimeModule, wasmModule);
+  try {
+    const signal = value(runtime.createSignal(0), `finite ${limit} signal`);
+    let calls = 0;
+    value(runtime.onInvalidation(() => {
+      calls += 1;
+      if (calls < limit) {
+        value(runtime.set(signal, calls + 1), `finite ${limit} chained write`);
+      }
+    }), `finite ${limit} observer`);
+    value(runtime.set(signal, 1), `finite ${limit} root write`);
+    assert.equal(calls, DELIVERY_BUDGET, `finite ${limit} first bounded turn`);
+    assert.equal(value(runtime.observeNotificationStatus(), `finite ${limit} overflow`).state, "overflowed");
+    value(runtime.resumeNotificationDelivery(), `finite ${limit} explicit recovery`);
+    assert.equal(calls, limit, `finite ${limit} natural completion`);
+    assert.equal(value(runtime.observeNotificationStatus(), `finite ${limit} recovered`).state, "ready");
+    return calls;
+  } finally {
+    if (!runtime.isDisposed()) value(runtime.dispose(), `finite ${limit} cleanup`);
+  }
+}
+
 try {
   compileRuntime();
   const runtimeModule = await import(pathToFileURL(path.join(outputDirectory, "index.js")).href);
   const wasmModule = await import(pathToFileURL(wasmModulePath).href);
   const scenarios = [];
+
+  const finite1025Calls = await runFiniteChain(runtimeModule, wasmModule, 1025);
+  scenarios.push({
+    name: "finite chain completes naturally at exactly 1,025 events through explicit recovery",
+    status: "passed",
+    callbacks: finite1025Calls,
+    recovery_turns: 1,
+  });
+
+  const finite2048Calls = await runFiniteChain(runtimeModule, wasmModule, 2048);
+  scenarios.push({
+    name: "finite chain completes naturally at exactly 2,048 events through explicit recovery",
+    status: "passed",
+    callbacks: finite2048Calls,
+    recovery_turns: 1,
+  });
 
   const recoveryRuntime = await createRuntime(runtimeModule, wasmModule);
   try {
@@ -54,7 +93,7 @@ try {
     let runawaySubscription;
     runawaySubscription = value(recoveryRuntime.onInvalidation(() => {
       calls += 1;
-      if (calls < 4096) value(recoveryRuntime.set(signal, calls + 1), "runaway write");
+      value(recoveryRuntime.set(signal, calls + 1), "non-convergent write");
     }), "runaway observer");
     value(recoveryRuntime.set(signal, 1), "runaway root write");
     assert.equal(calls, DELIVERY_BUDGET);
@@ -81,10 +120,11 @@ try {
     assert.equal(value(recoveryRuntime.observeNotificationStatus(), "recovered status").state, "ready");
     value(recoveryRuntime.dispose(), "runaway disposal");
     scenarios.push({
-      name: "finite chains at 1,025 and 2,048 events require explicit bounded recovery",
+      name: "active non-convergent observer requires multiple explicit recovery attempts",
       status: "passed",
       total_callbacks: calls,
       delivery_budget: DELIVERY_BUDGET,
+      recovery_attempts: 2,
     });
   } finally {
     if (!recoveryRuntime.isDisposed()) value(recoveryRuntime.dispose(), "recovery cleanup");
@@ -120,25 +160,36 @@ try {
 
   const fanoutRuntime = await createRuntime(runtimeModule, wasmModule);
   try {
-    const signal = value(fanoutRuntime.createSignal(0), "fanout signal");
+    const signals = [
+      value(fanoutRuntime.createSignal(0), "fanout first signal"),
+      value(fanoutRuntime.createSignal(0), "fanout second signal"),
+      value(fanoutRuntime.createSignal(0), "fanout third signal"),
+    ];
     let writerCalls = 0;
+    let committedWrites = 0;
     let firstPassiveCalls = 0;
     let secondPassiveCalls = 0;
     let writerSubscription;
     writerSubscription = value(fanoutRuntime.onInvalidation(() => {
       writerCalls += 1;
-      if (writerCalls < 4096) value(fanoutRuntime.set(signal, writerCalls + 1), "fanout writer");
+      if (writerCalls < 4096) {
+        value(fanoutRuntime.set(signals[0], writerCalls + 1), "fanout first writer");
+        value(fanoutRuntime.set(signals[1], writerCalls + 10001), "fanout second writer");
+        value(fanoutRuntime.set(signals[2], writerCalls + 20001), "fanout third writer");
+        committedWrites += 3;
+      }
     }), "fanout writer observer");
     value(fanoutRuntime.onInvalidation(() => { firstPassiveCalls += 1; }), "fanout first passive observer");
     value(fanoutRuntime.onInvalidation(() => { secondPassiveCalls += 1; }), "fanout second passive observer");
-    value(fanoutRuntime.set(signal, 1), "fanout root write");
+    value(fanoutRuntime.set(signals[0], 1), "fanout root write");
     assert.equal(writerCalls, DELIVERY_BUDGET);
+    assert.equal(committedWrites, DELIVERY_BUDGET * 3);
     assert.equal(firstPassiveCalls, DELIVERY_BUDGET);
     assert.equal(secondPassiveCalls, DELIVERY_BUDGET);
     const firstOverflow = value(fanoutRuntime.observeNotificationStatus(), "fanout overflow");
     assert.equal(firstOverflow.state, "overflowed");
     assert.equal(firstOverflow.hasPendingInvalidation, true);
-    value(fanoutRuntime.set(signal, 9000), "fanout write while overflowed");
+    value(fanoutRuntime.set(signals[0], 9000), "fanout write while overflowed");
     const retained = value(fanoutRuntime.observeNotificationStatus(), "fanout retained overflow");
     assert.equal(retained.state, "overflowed");
     assert.equal(retained.hasPendingInvalidation, true);
@@ -273,6 +324,67 @@ try {
     scenarios.push({ name: "Rust pending work and authoritative batch state remain independent of notification delivery", status: "passed" });
   } finally {
     if (!pendingRuntime.isDisposed()) value(pendingRuntime.dispose(), "pending cleanup");
+  }
+
+  const openBatchRuntime = await createRuntime(runtimeModule, wasmModule);
+  try {
+    const signal = value(openBatchRuntime.createSignal(0), "open-batch signal");
+    const computation = value(openBatchRuntime.createComputation(), "open-batch computation");
+    value(openBatchRuntime.subscribe(signal, computation), "open-batch subscription");
+    const errors = [];
+    const recoveredInvalidations = [];
+    const recoveredBatches = [];
+    value(openBatchRuntime.onObserverError((event) => errors.push(event)), "open-batch error observer");
+    value(openBatchRuntime.onInvalidation((event) => recoveredInvalidations.push(event.kind)), "open-batch passive invalidation");
+    value(openBatchRuntime.onBatchComplete((event) => recoveredBatches.push(event.kind)), "open-batch passive batch observer");
+    let calls = 0;
+    let openedBatch = false;
+    const runaway = value(openBatchRuntime.onInvalidation(() => {
+      calls += 1;
+      if (!openedBatch) {
+        openedBatch = true;
+        value(openBatchRuntime.beginBatch(), "open-batch nested begin");
+      }
+      value(openBatchRuntime.set(signal, calls + 1), "open-batch reentrant write");
+    }), "open-batch runaway observer");
+    value(openBatchRuntime.set(signal, 1), "open-batch root write");
+    assert.equal(calls, DELIVERY_BUDGET);
+    const overflowState = value(openBatchRuntime.observeNotificationStatus(), "open-batch overflow status");
+    assert.equal(overflowState.state, "overflowed");
+    assert.equal(overflowState.hasPendingInvalidation, true);
+    assert.deepEqual(value(openBatchRuntime.observeWorkState(), "open-batch authoritative state"), {
+      hasPendingWork: true,
+      batchDepth: 1,
+    });
+
+    value(runaway.unsubscribe(), "open-batch runaway removal");
+    value(openBatchRuntime.endBatch(), "open-batch committed close");
+    assert.deepEqual(value(openBatchRuntime.observeWorkState(), "open-batch closed state"), {
+      hasPendingWork: true,
+      batchDepth: 0,
+    });
+    const retainedState = value(openBatchRuntime.observeNotificationStatus(), "open-batch retained intents");
+    assert.equal(retainedState.state, "overflowed");
+    assert.equal(retainedState.hasPendingBatchCompletion, true);
+    value(openBatchRuntime.resumeNotificationDelivery(), "open-batch corrected recovery");
+    assert.equal(value(openBatchRuntime.observeNotificationStatus(), "open-batch recovered").state, "ready");
+    assert.equal(recoveredInvalidations.length, DELIVERY_BUDGET + 1);
+    assert.equal(recoveredInvalidations.every((kind) => kind === "changed-write"), true);
+    assert.deepEqual(recoveredBatches, ["outermost-batch-completed"]);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].phase, "notification-overflow");
+    assert.equal(errors[0].error.source, "invalidation");
+    assert.deepEqual(value(openBatchRuntime.drainPendingComputations(), "open-batch pending drain"), [computation]);
+    value(openBatchRuntime.dispose(), "open-batch overflowed disposal");
+    scenarios.push({
+      name: "subscribed Rust work and authoritative open batch depth survive notification overflow",
+      status: "passed",
+      callbacks_before_recovery: calls,
+      batch_depth_during_overflow: 1,
+      pending_work_preserved: true,
+    });
+  } finally {
+    if (!openBatchRuntime.isDisposed()) value(openBatchRuntime.dispose(), "open-batch cleanup");
   }
 
   const disposedRuntime = await createRuntime(runtimeModule, wasmModule);

@@ -293,6 +293,34 @@ try {
     assert.equal(malformed.dispose().ok, true);
   }
 
+  const postCommitObservation = await makeRuntime(runtimeModule, malformedModule);
+  try {
+    const postCommitErrors = [];
+    let postCommitOperation;
+    value(postCommitObservation.onObserverError((event) => {
+      postCommitErrors.push(event);
+      if (event.phase === "invalidation") {
+        postCommitOperation = {
+          begin: postCommitObservation.beginBatch(),
+          end: postCommitObservation.endBatch(),
+        };
+      }
+    }), "post-commit error observer");
+    value(postCommitObservation.onInvalidation(() => {
+      throw new Error("initial observer failure");
+    }), "post-commit failing invalidation observer");
+    const postCommitSignal = value(postCommitObservation.createSignal(0), "post-commit trigger signal");
+    assert.equal(value(postCommitObservation.set(postCommitSignal, 1), "post-commit trigger write"), "changed");
+    assert.equal(postCommitOperation.begin.ok, true);
+    assert.equal(postCommitOperation.end.ok, true, "committed end_batch remains successful");
+    assert.deepEqual(postCommitErrors.map((event) => event.phase), ["invalidation", "batch-completion"]);
+    assert.equal(postCommitErrors[1].error.code, "internal_invariant");
+    assert.equal(value(postCommitObservation.observeNotificationStatus(), "post-commit status").hasPendingObserverError, false);
+    scenarios.push({ name: "post-commit observation failures inside error delivery are retained", status: "passed" });
+  } finally {
+    assert.equal(postCommitObservation.dispose().ok, true);
+  }
+
   class UnknownPendingCore extends wasmModule.WasmCore {
     drain_pending_computations() { return new Uint32Array([0xfffffffe, 0]); }
   }

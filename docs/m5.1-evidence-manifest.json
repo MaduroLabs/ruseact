@@ -195,6 +195,11 @@
     { "id": "F09", "status": "resolved", "classification": "model-verified" },
     { "id": "F10", "status": "resolved", "classification": "model-verified" }
   ],
+  "r4Findings": [
+    { "id": "F12", "status": "resolved", "classification": "real-generated-wasm-post-commit-error-delivery" },
+    { "id": "F13", "status": "resolved", "classification": "real-generated-wasm-acceptance-evidence-integrity" },
+    { "id": "F14", "status": "investigated-unrelated-benchmark-variance; hosted-rerun-pending", "classification": "hosted-artifact-source-verified" }
+  ],
   "ci": {
     "workflow": ".github/workflows/agent-config-check.yml",
     "job": "M5.1 architecture validation",
@@ -246,6 +251,11 @@
       { "id": "F10", "status": "resolved", "classification": "real-wasm-finite-nonconvergent-batch-mixed-and-disposal-coverage" },
       { "id": "F11", "status": "resolved", "classification": "real-wasm-callback-assertion-integrity" }
     ],
+      "r4Findings": [
+        { "id": "F12", "status": "resolved", "classification": "real-generated-wasm-post-commit-error-delivery" },
+        { "id": "F13", "status": "resolved", "classification": "real-generated-wasm-acceptance-evidence-integrity" },
+        { "id": "F14", "status": "investigated-unrelated-benchmark-variance; hosted-rerun-pending", "classification": "hosted-artifact-source-verified" }
+      ],
     "acceptedNotificationRefinements": ["N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9", "N10", "N11", "N12"],
     "overflowContract": "approved-and-implemented-hybrid-of-coalesced-hints-and-explicit-bounded-overflow-recovery",
     "recoveryApi": "resumeNotificationDelivery(): CoreResult<void>",
@@ -255,6 +265,30 @@
     "benchmark": "scripts/benchmark_m5_2_notifications.mjs",
     "benchmarkMethod": "10,000 checked changed writes; two warmups; five interleaved trials for zero, one, and two observers; current direct-WASM boundary baseline; no threshold",
     "benchmarkSourceSha": "c8d874ba035c25aaff3c72fa7041e3873c8b44ca",
-    "classification": "real-stack-integration-verified-without-scheduler-evidence"
+    "classification": "real-stack-integration-verified-without-scheduler-evidence",
+    "r4BenchmarkInvestigation": {
+      "failedRun": "46349845909",
+      "failedJob": "141620610165",
+      "artifact": "15345922515",
+      "artifactSourceSha": "6b5d1d1ad44487a29168dfddd2414a38c927eafa",
+      "totalRows": 56,
+      "validRows": 55,
+      "unresolvedRows": 1,
+      "unresolvedRow": {
+        "layer": "native-dom-reference",
+        "operation": "native_dom_attribute_property",
+        "size": 1,
+        "phase": "host-mutation-reference",
+        "timedOperations": 16384,
+        "calibrationBatches": 64,
+        "recalibrationCount": 2,
+        "dispersionLimitNs": 20000.999552965164,
+        "finalIqrNs": 24999.999906867743,
+        "reason": "excessive_dispersion_after_recalibration_limit"
+      },
+      "cause": "timer-quantized native-DOM calibration variance; unrelated to M5.2 notification code",
+      "validatorChanged": false,
+      "hostedRerun": "pending-after-R4-push"
+    }
   }
 }

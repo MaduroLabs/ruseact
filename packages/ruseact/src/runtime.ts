@@ -641,7 +641,12 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   }
 
   private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
-    if (!this.hasActiveObserver("observer-error") || this.deliveringObserverErrors) {
+    // Errors thrown by error observers themselves are intentionally isolated in
+    // deliverObserverError(). A committed operation performed by an error
+    // observer is different: if its post-commit observation fails, retain that
+    // diagnostic for the current bounded delivery turn instead of dropping it
+    // solely because the error observer is still being notified.
+    if (!this.deliveringObserverErrors && !this.hasActiveObserver("observer-error")) {
       return;
     }
     if (this.pendingObserverError === undefined) {
@@ -650,7 +655,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
     } else {
       this.suppressedObserverErrors += 1;
     }
-    if (!this.notificationOverflowed) {
+    if (!this.notificationOverflowed && !this.deliveringObserverErrors) {
       this.drainNotificationQueue();
     }
   }

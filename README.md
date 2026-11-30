@@ -109,6 +109,14 @@ limitation. Its approved R3 hybrid contract is documented in the
 by the real-WASM `test:m5.2:r3` acceptance probe. This is not automatic
 scheduling or a claim of global application convergence.
 
+The final M5.2-R4 review also verifies post-commit observation diagnostics
+during error delivery and real generated-WASM overflow evidence for exact
+1,025- and 2,048-event finite chains, multi-write observer fanout, subscribed
+pending work, and authoritative batch depth during overflow. An investigated
+M3.5 benchmark artifact had one unrelated native-DOM calibration row unresolved
+because timer-quantized samples exceeded the existing dispersion gate; no
+benchmark thresholds or scenarios were weakened. M5.3 remains unstarted.
+
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported
 automatic-execution contract. Old generated WASM modules fail closed with

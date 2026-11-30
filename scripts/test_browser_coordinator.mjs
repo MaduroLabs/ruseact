@@ -124,6 +124,338 @@ function browserPage() {
       const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
       const microtask = () => Promise.resolve();
 
+      class DeterministicHost {
+        constructor() {
+          this.microtasks = [];
+          this.hostTasks = [];
+          this.failNextMicrotask = false;
+          this.failNextHostTask = false;
+        }
+
+        queueMicrotask(callback) {
+          if (this.failNextMicrotask) {
+            this.failNextMicrotask = false;
+            throw new Error("deterministic microtask scheduling failure");
+          }
+          this.microtasks.push(callback);
+        }
+
+        queueHostTask(callback) {
+          if (this.failNextHostTask) {
+            this.failNextHostTask = false;
+            throw new Error("deterministic host-task scheduling failure");
+          }
+          this.hostTasks.push(callback);
+        }
+
+        runMicrotasks(limit = 64) {
+          let count = 0;
+          while (this.microtasks.length > 0) {
+            if (count++ >= limit) throw new Error("deterministic microtask loop exceeded limit");
+            this.microtasks.shift()();
+          }
+        }
+
+        runOneHostTask() {
+          this.runMicrotasks();
+          const callback = this.hostTasks.shift();
+          if (callback === undefined) return false;
+          callback();
+          this.runMicrotasks();
+          return true;
+        }
+      }
+
+      function fakeRuntime() {
+        let state = { hasPendingWork: false, batchDepth: 0 };
+        let status = {
+          state: "ready",
+          hasPendingInvalidation: false,
+          hasPendingBatchCompletion: false,
+          hasPendingObserverError: false,
+        };
+        const observers = {
+          invalidation: new Set(),
+          batch: new Set(),
+          error: new Set(),
+        };
+        const failures = { work: undefined, status: undefined };
+        const result = (value) => ({ ok: true, value });
+        const error = (code, operation) => ({
+          ok: false,
+          error: { kind: "internal", code, operation, resource: "root" },
+        });
+        const subscription = (set, callback) => ({
+          ok: true,
+          value: {
+            unsubscribe: () => {
+              set.delete(callback);
+              return result(undefined);
+            },
+          },
+        });
+        return {
+          setState(next) { state = { ...next }; },
+          getState() { return { ...state }; },
+          setStatus(next) { status = { ...status, ...next }; },
+          failWork(code = "work_observation_failed") { failures.work = code; },
+          failStatus(code = "status_observation_failed") { failures.status = code; },
+          emitInvalidation() {
+            for (const observer of [...observers.invalidation]) observer({ kind: "changed-write" });
+          },
+          emitBatch() {
+            for (const observer of [...observers.batch]) observer({ kind: "outermost-batch-completed" });
+          },
+          emitError(event) {
+            for (const observer of [...observers.error]) observer(event);
+          },
+          observeWorkState() {
+            if (failures.work !== undefined) return error(failures.work, "observe_work_state");
+            return result({ ...state });
+          },
+          observeNotificationStatus() {
+            if (failures.status !== undefined) return error(failures.status, "observe_notification_status");
+            return result({ ...status });
+          },
+          resumeNotificationDelivery() { return result(undefined); },
+          onInvalidation(callback) { observers.invalidation.add(callback); return subscription(observers.invalidation, callback); },
+          onBatchComplete(callback) { observers.batch.add(callback); return subscription(observers.batch, callback); },
+          onObserverError(callback) { observers.error.add(callback); return subscription(observers.error, callback); },
+        };
+      }
+
+      function deterministicCoordinatorChecks(coordinatorModule) {
+        const { createRootExecutionCoordinator } = coordinatorModule;
+        const failures = [];
+        const expect = (condition, name) => {
+          if (!condition) failures.push(name);
+        };
+        const make = (runtime, host, flush, options = {}) => createRootExecutionCoordinator(
+          runtime,
+          flush,
+          () => true,
+          { host, ...options },
+        );
+
+        const bootstrapHost = new DeterministicHost();
+        const bootstrapRuntime = fakeRuntime();
+        bootstrapRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let bootstrapFlushes = 0;
+        const bootstrap = make(bootstrapRuntime, bootstrapHost, () => {
+          bootstrapFlushes += 1;
+          bootstrapRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        });
+        expect(bootstrap.activate().ok, "deterministic bootstrap activates");
+        expect(bootstrapHost.microtasks.length === 1, "bootstrap schedules existing work");
+        bootstrapHost.runMicrotasks();
+        expect(bootstrapFlushes === 1 && bootstrap.status === "idle", "bootstrap executes one snapshot");
+
+        const deferredHost = new DeterministicHost();
+        const deferredRuntime = fakeRuntime();
+        deferredRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let deferredFlushes = 0;
+        const deferred = make(deferredRuntime, deferredHost, () => {
+          deferredFlushes += 1;
+          deferredRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        });
+        expect(deferred.activate().ok, "deferred coordinator activates");
+        deferredHost.runMicrotasks();
+        expect(deferredFlushes === 1 && deferredHost.hostTasks.length === 0, "generated work remains gated in a batch");
+        deferredRuntime.setState({ hasPendingWork: true, batchDepth: 2 });
+        deferredRuntime.emitBatch();
+        expect(deferredHost.hostTasks.length === 0, "inner batch completion does not wake work");
+        deferredRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        deferredRuntime.emitBatch();
+        expect(deferredHost.hostTasks.length === 1 && deferredHost.microtasks.length === 0, "outer completion preserves host-task intent");
+        deferredRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+        deferredHost.runOneHostTask();
+        expect(deferredFlushes === 1 && deferred.continuationCount === 0, "empty host callback consumes no continuation budget (flushes=" + deferredFlushes + ", count=" + deferred.continuationCount + ")");
+        deferred.deactivate();
+
+        const budgetHost = new DeterministicHost();
+        const budgetRuntime = fakeRuntime();
+        budgetRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        const budgetDiagnostics = [];
+        let budgetFlushes = 0;
+        const budget = make(budgetRuntime, budgetHost, () => {
+          budgetFlushes += 1;
+          budgetRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        }, { continuationBudget: 0, onDiagnostic: (diagnostic) => budgetDiagnostics.push(diagnostic) });
+        expect(budget.activate().ok, "budget coordinator activates");
+        budgetHost.runMicrotasks();
+        budgetRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        budgetRuntime.emitBatch();
+        expect(budgetHost.hostTasks.length === 1, "eligible continuation is queued (hostTasks=" + budgetHost.hostTasks.length + ", status=" + budget.status + ")");
+        budgetHost.runOneHostTask();
+        expect(budget.status === "paused", "budget exhaustion pauses coordinator");
+        expect(budgetFlushes === 1, "budget exhaustion does not execute an extra snapshot (flushes=" + budgetFlushes + ")");
+        expect(budgetDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted" && diagnostic.pendingWork === true), "budget diagnostic reports authoritative pending work");
+        expect(budgetRuntime.getState().hasPendingWork, "budget exhaustion preserves authoritative work");
+
+        const resetHost = new DeterministicHost();
+        const resetRuntime = fakeRuntime();
+        resetRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let resetFlushes = 0;
+        const reset = make(resetRuntime, resetHost, () => {
+          resetFlushes += 1;
+          if (resetFlushes === 1) {
+            resetRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+          } else {
+            resetRuntime.setState({ hasPendingWork: false, batchDepth: 1 });
+          }
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        });
+        expect(reset.activate().ok, "reset-boundary coordinator activates");
+        resetHost.runMicrotasks();
+        resetRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        resetRuntime.emitBatch();
+        resetHost.runOneHostTask();
+        expect(resetFlushes === 2 && reset.continuationCount === 1, "generated continuation increments the guard");
+        resetRuntime.setState({ hasPendingWork: false, batchDepth: 1 });
+        reset.beforeManualFlush();
+        reset.afterManualFlush({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } });
+        expect(reset.continuationCount === 1, "batch-gated manual no-op does not reset the guard");
+        reset.deactivate();
+
+        const failureHost = new DeterministicHost();
+        const failureRuntime = fakeRuntime();
+        failureRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        const failureDiagnostics = [];
+        const failure = make(failureRuntime, failureHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: (diagnostic) => failureDiagnostics.push({ diagnostic, status: failure.status }),
+        });
+        failureHost.failNextMicrotask = true;
+        const failedActivation = failure.activate();
+        expect(failedActivation.ok && failure.status === "paused", "host scheduling failure pauses activation");
+        expect(failureDiagnostics.length > 0 && failureDiagnostics[0].status === "paused", "diagnostic sees settled paused state");
+        failureHost.failNextMicrotask = true;
+        const recovery = failure.resume();
+        expect(recovery.ok === false && recovery.error.code === "coordinator_schedule_failed", "resume reports scheduling failure");
+
+        const hostFailureHost = new DeterministicHost();
+        const hostFailureRuntime = fakeRuntime();
+        hostFailureRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        const hostFailureDiagnostics = [];
+        let hostFailureFlushes = 0;
+        const hostFailure = make(hostFailureRuntime, hostFailureHost, () => {
+          hostFailureFlushes += 1;
+          hostFailureRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        }, { onDiagnostic: (diagnostic) => hostFailureDiagnostics.push(diagnostic) });
+        expect(hostFailure.activate().ok, "host-failure coordinator activates");
+        hostFailureHost.runMicrotasks();
+        hostFailureRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        hostFailureHost.failNextHostTask = true;
+        hostFailureRuntime.emitBatch();
+        expect(hostFailureFlushes === 1 && hostFailure.status === "paused" && hostFailureDiagnostics.some((diagnostic) => diagnostic.code === "coordinator_schedule_failed"), "host-task scheduling failure pauses safely");
+
+        const activeOverflowHost = new DeterministicHost();
+        const activeOverflowRuntime = fakeRuntime();
+        const activeOverflowDiagnostics = [];
+        const activeOverflow = make(activeOverflowRuntime, activeOverflowHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: (diagnostic) => activeOverflowDiagnostics.push(diagnostic),
+        });
+        expect(activeOverflow.activate().ok, "active-overflow coordinator activates");
+        activeOverflowRuntime.setStatus({ state: "overflowed" });
+        activeOverflowRuntime.emitError({ phase: "notification-overflow", error: { code: "notification_overflow", source: "mixed" } });
+        expect(activeOverflow.status === "paused" && activeOverflowDiagnostics.some((diagnostic) => diagnostic.code === "notification_overflow"), "active notification overflow pauses coordination");
+
+        const statusHost = new DeterministicHost();
+        const statusRuntime = fakeRuntime();
+        const statusDiagnostics = [];
+        const status = make(statusRuntime, statusHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: (diagnostic) => statusDiagnostics.push({ diagnostic, status: status.status }),
+        });
+        statusRuntime.failStatus();
+        const failedStatusActivation = status.activate();
+        expect(failedStatusActivation.ok === false && statusDiagnostics[0]?.status === "paused", "notification-status failure settles before diagnosis");
+
+        const reentrantHost = new DeterministicHost();
+        const reentrantRuntime = fakeRuntime();
+        let reentrantCoordinator;
+        let reentrantResume;
+        const reentrant = make(reentrantRuntime, reentrantHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: () => {
+            reentrantResume = reentrantCoordinator.resume();
+          },
+        });
+        reentrantCoordinator = reentrant;
+        expect(reentrant.activate().ok, "diagnostic-reentrancy coordinator activates");
+        reentrantHost.failNextMicrotask = true;
+        reentrantRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        reentrantRuntime.emitInvalidation();
+        expect(reentrant.status === "paused" && reentrantResume?.ok === false && reentrantResume.error.code === "resume_reentrant", "diagnostic recovery is rejected reentrantly");
+
+        const observationHost = new DeterministicHost();
+        const observationRuntime = fakeRuntime();
+        const observationDiagnostics = [];
+        const observation = make(observationRuntime, observationHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: (diagnostic) => observationDiagnostics.push(diagnostic),
+        });
+        expect(observation.activate().ok, "observation coordinator activates");
+        observationRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        observationRuntime.failWork();
+        observationRuntime.emitInvalidation();
+        expect(observation.status === "paused" && observationDiagnostics.length === 1, "work-state failure pauses before diagnosis");
+
+        const staleHost = new DeterministicHost();
+        const staleRuntime = fakeRuntime();
+        staleRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let staleFlushes = 0;
+        const stale = make(staleRuntime, staleHost, () => {
+          staleFlushes += 1;
+          staleRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        });
+        expect(stale.activate().ok, "stale-callback coordinator activates");
+        const oldCallback = staleHost.microtasks[0];
+        stale.beforeManualFlush();
+        staleRuntime.emitInvalidation();
+        const currentCallback = staleHost.microtasks[1];
+        oldCallback();
+        oldCallback();
+        currentCallback();
+        expect(staleFlushes === 1, "stale callbacks cannot execute or clear a newer request");
+        stale.deactivate();
+        oldCallback();
+        currentCallback();
+        expect(staleFlushes === 1, "deactivated callbacks remain inert");
+
+        const batchHost = new DeterministicHost();
+        const batchRuntime = fakeRuntime();
+        const batch = make(batchRuntime, batchHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }));
+        expect(batch.activate().ok, "batch coordinator activates");
+        batchRuntime.setState({ hasPendingWork: true, batchDepth: 2 });
+        batchRuntime.emitInvalidation();
+        expect(batchHost.microtasks.length === 0, "nested batch defers scheduling");
+        batchRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+        batchRuntime.emitBatch();
+        expect(batchHost.microtasks.length === 0, "asynchronous inner completion remains deferred");
+        batchRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        batchRuntime.emitBatch();
+        expect(batchHost.microtasks.length === 1, "asynchronous outer completion schedules deferred work");
+        batch.deactivate();
+
+        const overflowHost = new DeterministicHost();
+        const overflowRuntime = fakeRuntime();
+        overflowRuntime.setStatus({ state: "overflowed" });
+        const overflowDiagnostics = [];
+        const overflow = make(overflowRuntime, overflowHost, () => ({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } }), {
+          onDiagnostic: (diagnostic) => overflowDiagnostics.push(diagnostic),
+        });
+        expect(overflow.activate().ok, "overflowed runtime activation is contained");
+        expect(overflow.status === "paused" && overflowDiagnostics.length === 1, "pre-existing notification overflow is diagnosed");
+        overflowRuntime.setStatus({ state: "ready" });
+        expect(overflow.resume().ok, "notification recovery permits explicit coordinator recovery");
+        overflow.deactivate();
+
+        expect(failures.length === 0, "deterministic coordinator checks: " + failures.join(", "));
+        return failures;
+      }
+
       function viewFor(bindings) {
         return {
           protocol: "ruseact.template",
@@ -153,14 +485,20 @@ function browserPage() {
       }
 
       try {
-        const [{ default: initializeWasm, ...wasm }, runtimeModule, rendererModule] = await Promise.all([
+        const [{ default: initializeWasm, ...wasm }, runtimeModule, rendererModule, coordinatorModule] = await Promise.all([
           import("./generated/ruseact_wasm.js"),
           import("./ruseact/src/index.js"),
           import("./ruseact-dom/src/renderer.js"),
+          import("./ruseact-dom/src/coordinator.js"),
         ]);
         await initializeWasm();
         const { createReactiveCore } = runtimeModule;
-        const { createAutomaticRoot } = rendererModule;
+        const { createAutomaticRoot, createRoot } = rendererModule;
+        const deterministicFailures = deterministicCoordinatorChecks(coordinatorModule);
+        if (deterministicFailures.length !== 0) {
+          throw new Error("deterministic CoordinatorHost checks failed: " + deterministicFailures.join(", "));
+        }
+        checks.push("deterministic CoordinatorHost checks pass");
 
         const runtime = value(await createReactiveCore(() => wasm), "runtime initializes");
         const signal = value(runtime.createSignal(0), "signal creates");
@@ -326,6 +664,39 @@ function browserPage() {
         value(crossTargetRoot.dispose(), "cross-root target disposes");
         value(crossRuntimeA.dispose(), "cross-root source runtime disposes");
         value(crossRuntimeB.dispose(), "cross-root target runtime disposes");
+
+        const manualCrossRuntimeA = value(await createReactiveCore(() => wasm), "manual cross-root source runtime initializes");
+        const manualCrossRuntimeB = value(await createReactiveCore(() => wasm), "manual cross-root target runtime initializes");
+        const manualCrossSource = value(manualCrossRuntimeA.createSignal(0), "manual cross-root source signal creates");
+        const manualCrossTarget = value(manualCrossRuntimeB.createSignal(0), "manual cross-root target signal creates");
+        let manualCrossEnabled = false;
+        const manualCrossSourceBinding = {
+          id: "manual-source",
+          signal: manualCrossSource,
+          evaluations: 0,
+          onEvaluate: (current) => manualCrossEnabled
+            ? manualCrossRuntimeB.set(manualCrossTarget, Number(current) + 200)
+            : undefined,
+        };
+        const manualCrossTargetBinding = { id: "manual-target", signal: manualCrossTarget, evaluations: 0 };
+        const manualCrossSourceContainer = document.createElement("section");
+        const manualCrossTargetContainer = document.createElement("section");
+        document.body.append(manualCrossSourceContainer, manualCrossTargetContainer);
+        const manualCrossTargetRoot = value(createAutomaticRoot(manualCrossTargetContainer, manualCrossRuntimeB), "manual cross-root target creates");
+        const manualCrossSourceRoot = value(createRoot(manualCrossSourceContainer, manualCrossRuntimeA), "manual cross-root source creates");
+        value(manualCrossTargetRoot.mount(viewFor([manualCrossTargetBinding])), "manual cross-root target mounts");
+        value(manualCrossSourceRoot.mount(viewFor([manualCrossSourceBinding])), "manual cross-root source mounts");
+        manualCrossEnabled = true;
+        value(manualCrossRuntimeA.set(manualCrossSource, 1), "manual cross-root source write succeeds");
+        value(manualCrossSourceRoot.flush(), "manual cross-root source flush succeeds");
+        await microtask();
+        check(manualCrossTargetContainer.textContent === "0", "manual cross-root generated work is not recursive");
+        await tick();
+        check(manualCrossTargetContainer.textContent === "201", "manual cross-root generated work uses a future host task");
+        value(manualCrossSourceRoot.dispose(), "manual cross-root source disposes");
+        value(manualCrossTargetRoot.dispose(), "manual cross-root target disposes");
+        value(manualCrossRuntimeA.dispose(), "manual cross-root source runtime disposes");
+        value(manualCrossRuntimeB.dispose(), "manual cross-root target runtime disposes");
 
         value(runtime.dispose(), "first runtime disposal succeeds");
         value(otherRuntime.dispose(), "second runtime disposal succeeds");

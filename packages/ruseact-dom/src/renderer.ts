@@ -16,6 +16,7 @@ import { HTML_NAMESPACE } from "./host.js";
 import { createRootOwner, type ComponentOwner } from "./ownership.js";
 import {
   createRootExecutionCoordinator,
+  runInHostExecutionContext,
   type CoordinatorExecutionState,
   type CoordinatorOptions,
   type RootExecutionCoordinator,
@@ -1631,7 +1632,9 @@ function createRendererRoot(
       });
       return normalizeResult<void>(mounted, "mount");
     },
-    flush(): RendererResult<FlushReport> { return normalizeResult<FlushReport>(context.flush(), "flush"); },
+    flush(): RendererResult<FlushReport> {
+      return normalizeResult<FlushReport>(runInHostExecutionContext(() => context.flush()), "flush");
+    },
     unmount(): RendererResult<void> { return normalizeResult<void>(context.unmount(), "unmount"); },
     dispose(): RendererResult<void> { return normalizeResult<void>(context.dispose(), "dispose"); },
       }
@@ -1676,10 +1679,12 @@ function createRendererRoot(
       return success(undefined);
     },
     flush(): RendererResult<FlushReport> {
-      coordinator.beforeManualFlush();
-      const result = context.flush();
-      coordinator.afterManualFlush(result);
-      return normalizeResult<FlushReport>(result, "flush");
+      return runInHostExecutionContext(() => {
+        coordinator.beforeManualFlush();
+        const result = context.flush();
+        coordinator.afterManualFlush(result);
+        return normalizeResult<FlushReport>(result, "flush");
+      });
     },
     unmount(): RendererResult<void> {
       const deactivated = coordinator.deactivate();

@@ -47,7 +47,7 @@
       "id": "M5.3-BROWSER-01",
       "command": "RUSEACT_BROWSER_BINDGEN_OUT=target/m5.3-browser-bindgen corepack pnpm test:browser:coordinator",
       "status": "passed",
-      "evidence": "real Chromium passed 88 coordinator checks, including pre-existing notification overflow and explicit recovery"
+      "evidence": "real Chromium passed 105 coordinator checks, including deterministic CoordinatorHost coverage, pre-existing notification overflow and explicit recovery"
     },
     {
       "id": "M5.3-BROWSER-02",

@@ -116,14 +116,16 @@ pending work, and authoritative batch depth during overflow. An investigated
 M3.5 benchmark artifact had one unrelated native-DOM calibration row unresolved
 because timer-quantized samples exceeded the existing dispersion gate; no
 benchmark thresholds or scenarios were weakened. The unchanged hosted rerun
-passed the complete benchmark job on the R4 head. M5.3 remains unstarted.
+passed the complete benchmark job on the R4 head. M5.3 now provides an
+internal root-local coordinator for review; its public automatic-root API and
+lifecycle recovery remain future work.
 
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported
 automatic-execution contract. Old generated WASM modules fail closed with
 `unsupported_abi` because the observation export is required; structural
-manual `ReactiveCore` consumers remain compatible, while future M5.3
-coordinators must require the notification source explicitly.
+manual `ReactiveCore` consumers remain compatible. The internal M5.3
+coordinator requires the stronger notification source explicitly.
 
 After generating matching Node bindings, run:
 
@@ -882,18 +884,21 @@ deferred to M5.5.
 The coordinator observes authoritative Rust work state before activation and
 before every flush. It requests one initial microtask for eligible work and
 uses a future host task for work generated during a binding snapshot. It
-coalesces repeated hints, invalidates stale callbacks when an explicit flush
-runs, respects the authoritative outermost batch boundary, and never drains
-Rust work for inspection or recursively flushes generated work. Each root owns
-its own scheduling metadata and continuation budget; there is no global
-scheduler or second reactive queue.
+coalesces repeated hints, preserves deferred request kind across open batches,
+invalidates stale callbacks when an explicit flush runs, respects the
+authoritative outermost batch boundary, and never drains Rust work for
+inspection or recursively flushes generated work. Each root owns its own
+scheduling metadata and continuation budget; there is no global scheduler or
+second reactive queue.
 
-When a continuation budget or work-state observation safety boundary is hit,
-the coordinator pauses automatic execution, records structured diagnostics,
-and preserves authoritative pending work. Runtime notification overflow is
-diagnosed separately and is never recovered implicitly. PAUSED/FAULTED public
-lifecycle recovery, automatic-root overloads, and error-reporting API details
-remain M5.4–M5.5 work.
+Every callback performs authoritative work-state preflight before continuation
+budget accounting, so empty callbacks, open batches, and observation failures
+do not consume the budget. When a continuation budget or work-state observation
+safety boundary is hit, the coordinator settles the paused state before
+delivering diagnostics and preserves authoritative pending work. Runtime
+notification overflow is diagnosed separately and is never recovered
+implicitly. PAUSED/FAULTED public lifecycle recovery, automatic-root overloads,
+and error-reporting API details remain M5.4–M5.5 work.
 
 The real generated-WASM browser proof is reproducible with:
 

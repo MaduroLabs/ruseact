@@ -724,17 +724,26 @@ and only then update `MaduroLabs/ruseact-example`.
   keeping notification overflow separate from coordinator exhaustion. No
   scheduler, priority system, time slicing, computation execution, rollback,
   or public automatic-root recovery API was added.
+- [x] M5.3-R1 preserves deferred request kind across open batches, performs
+  authoritative work-state preflight before continuation accounting, keeps
+  manual flushes in the host-local execution context, and settles paused state
+  before diagnostic delivery. The deterministic `CoordinatorHost` coverage
+  includes stale callbacks, host/observation failures, nested and asynchronous
+  batch gating, budget preservation, overflow state, and manual-to-automatic
+  cross-root generated work.
 - [x] Added the real generated-WASM Chromium coordinator harness at
   [scripts/test_browser_coordinator.mjs](../scripts/test_browser_coordinator.mjs)
   and the hosted browser CI step. The harness covers bootstrap, coalescing,
   batch gating, explicit-flush cancellation, generated host-task continuation,
   pause/resume, pre-existing notification overflow recovery, independent
-  runtimes, cross-runtime isolation, and cross-root generated work.
+  runtimes, cross-runtime isolation, and cross-root generated work. The latest
+  real Chromium run passed 105 coordinator checks; callback assertion failures
+  are collected outside intentionally isolated observer callbacks.
 - [x] M5.3 validation passed for strict TypeScript compilation, Rust formatting,
   Clippy, 36 core tests, 13 WASM tests, the wasm32 check, generated web and
   Node bindings, the real Node/WASM runtime suite, the M5.2 production
   notification suite, and the installed alpha.1 package consumer. Real
-  Chromium passed 88 new coordinator checks and the existing browser regression
+  Chromium passed 105 new coordinator checks and the existing browser regression
   suite passed 1,099 reported checks. The host used Node 22.23.3 while the
   repository pin is Node 24.22.3; the pinned hosted job remains authoritative.
 - [x] Recorded M5.3 commands, evidence, risk treatment, and limitations in

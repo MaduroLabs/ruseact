@@ -76,6 +76,20 @@ const defaultHost: CoordinatorHost = {
 // task when it targets another root, without creating global scheduling state.
 const HOST_EXECUTION_CONTEXT: { depth: number } = { depth: 0 };
 
+/**
+ * Marks any binding execution path, including explicit manual flushes, as a
+ * host-local execution turn. Notification observers use this marker to keep
+ * synchronously generated cross-root work on a future host task.
+ */
+export function runInHostExecutionContext<T>(callback: () => T): T {
+  HOST_EXECUTION_CONTEXT.depth += 1;
+  try {
+    return callback();
+  } finally {
+    HOST_EXECUTION_CONTEXT.depth -= 1;
+  }
+}
+
 function success<T>(value: T): CoreResult<T> {
   return { ok: true, value };
 }
@@ -209,7 +223,7 @@ export function createRootExecutionCoordinator(
   let nextRequestId = 0;
   let requestEpoch = 0;
   let continuationCount = 0;
-  let deferredEligibility = false;
+  let deferredRequestKind: CoordinatorRequestKind | undefined;
   let notificationOverflowed = false;
   let subscriptions: ReactiveObserverSubscription[] = [];
   const diagnosticLog: CoordinatorDiagnostic[] = [];
@@ -274,6 +288,10 @@ export function createRootExecutionCoordinator(
     const error = result.ok
       ? coordinatorError("internal_invariant", "observe_work_state", "observation failed without an error")
       : result.error;
+    // Settle coordinator state before invoking diagnostic observers. A
+    // diagnostic callback must observe the paused boundary and cannot race a
+    // stale scheduled request.
+    stopScheduling("paused");
     addDiagnostic({
       kind: "observation",
       code: error.code,
@@ -284,7 +302,6 @@ export function createRootExecutionCoordinator(
     // A committed operation must not be reported as failed because a later
     // observation failed. Automatic execution pauses at this safety boundary;
     // Rust pending work remains untouched for a later explicit recovery path.
-    stopScheduling("paused");
   }
 
   function observeNotificationStatus(operation: string): CoreResult<ReactiveNotificationStatus> {
@@ -304,13 +321,13 @@ export function createRootExecutionCoordinator(
     }
     if (result.value.state === "overflowed") {
       notificationOverflowed = true;
+      stopScheduling("paused");
       addDiagnostic({
         kind: "notification",
         code: "notification_overflow",
         operation,
         cause: result.value.overflow,
       });
-      stopScheduling("paused");
     } else {
       notificationOverflowed = false;
     }
@@ -338,30 +355,60 @@ export function createRootExecutionCoordinator(
     return success(undefined);
   }
 
-  function stateIsEligible(state: ReactiveWorkState): boolean {
+  function effectiveRequestKind(kind: CoordinatorRequestKind): CoordinatorRequestKind {
+    return HOST_EXECUTION_CONTEXT.depth > 0 ? "host-task" : kind;
+  }
+
+  function rememberDeferredRequest(kind: CoordinatorRequestKind): void {
+    const effective = effectiveRequestKind(kind);
+    if (effective === "host-task" || deferredRequestKind === undefined) {
+      deferredRequestKind = effective;
+    }
+  }
+
+  function stateEligibility(
+    state: ReactiveWorkState,
+    requestedKind: CoordinatorRequestKind,
+  ): { readonly eligible: boolean; readonly requestKind?: CoordinatorRequestKind } {
     if (state.batchDepth !== 0) {
-      deferredEligibility = state.hasPendingWork;
+      if (state.hasPendingWork) {
+        rememberDeferredRequest(requestedKind);
+      } else {
+        deferredRequestKind = undefined;
+      }
       if (state.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
         executionState = "pending";
       }
-      return false;
+      return { eligible: false };
     }
-    deferredEligibility = false;
-    return state.hasPendingWork;
+    if (!state.hasPendingWork) {
+      deferredRequestKind = undefined;
+      return { eligible: false };
+    }
+    const requestKind = deferredRequestKind ?? effectiveRequestKind(requestedKind);
+    deferredRequestKind = undefined;
+    return { eligible: true, requestKind };
   }
 
-  function request(kind: CoordinatorRequestKind): void {
+  function request(kind: CoordinatorRequestKind): CoreResult<void> {
+    const requestKind = effectiveRequestKind(kind);
     if (
       !lifecycleActive ||
       !schedulingEnabled ||
       executing ||
       executionState === "paused" ||
       executionState === "faulted" ||
-      scheduled !== undefined
+      (scheduled !== undefined &&
+        !(requestKind === "host-task" && scheduled.kind === "microtask"))
     ) {
-      return;
+      return success(undefined);
     }
-    const requestKind = HOST_EXECUTION_CONTEXT.depth > 0 ? "host-task" : kind;
+    if (scheduled !== undefined) {
+      // Do not downgrade a host-local generated continuation to an existing
+      // initial microtask. Replace it with a new epoch while retaining one
+      // valid outstanding request.
+      invalidateScheduled();
+    }
     const current = {
       id: ++nextRequestId,
       epoch: requestEpoch,
@@ -392,39 +439,54 @@ export function createRootExecutionCoordinator(
       }
     } catch (error) {
       scheduled = undefined;
+      stopScheduling("paused");
       addDiagnostic({
         kind: "delivery",
         code: "coordinator_schedule_failed",
         operation: requestKind === "microtask" ? "queue_microtask" : "queue_host_task",
         cause: error,
       });
-      stopScheduling("paused");
+      return failure(coordinatorError(
+        "coordinator_schedule_failed",
+        requestKind === "microtask" ? "queue_microtask" : "queue_host_task",
+        error instanceof Error ? error.message : "host scheduling failed",
+        { trigger: requestKind },
+      ));
     }
+    return success(undefined);
   }
 
-  function requestFromAuthoritativeState(kind: CoordinatorRequestKind): void {
+  function requestFromAuthoritativeState(kind: CoordinatorRequestKind): CoreResult<void> {
     if (!lifecycleActive || !schedulingEnabled || !rootIsMounted(isMounted)) {
-      return;
+      return success(undefined);
     }
     const state = observeWorkState("coordinator_observe_work_state");
     if (!state.ok) {
       reportObservationFailure(state, "manual");
-      return;
+      return failure(state.error);
     }
-    if (!stateIsEligible(state.value)) {
+    const eligibility = stateEligibility(state.value, kind);
+    if (!eligibility.eligible) {
       if (!state.value.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
         executionState = "idle";
       }
-      return;
+      return success(undefined);
     }
     if (executionState !== "paused" && executionState !== "faulted") {
       executionState = "pending";
-      request(kind);
+      return request(eligibility.requestKind ?? kind);
     }
+    return success(undefined);
   }
 
   function reportNotificationFailure(event: ReactiveObserverError): void {
     const candidate = isObject(event.error) ? event.error as Record<string, unknown> : undefined;
+    if (event.phase === "notification-overflow") {
+      notificationOverflowed = true;
+      // Establish the safety boundary before invoking diagnostics. The
+      // diagnostic observer must see a paused coordinator and no live request.
+      stopScheduling("paused");
+    }
     addDiagnostic({
       kind: "notification",
       code: typeof candidate?.code === "string" ? candidate.code : event.phase,
@@ -432,8 +494,6 @@ export function createRootExecutionCoordinator(
       cause: event.error,
     });
     if (event.phase === "notification-overflow") {
-      notificationOverflowed = true;
-      stopScheduling("paused");
       return;
     }
     // Never recover the notification layer implicitly. Re-observation is safe
@@ -442,62 +502,70 @@ export function createRootExecutionCoordinator(
   }
 
   function runScheduled(current: { readonly id: number; readonly epoch: number; readonly kind: CoordinatorRequestKind }): void {
-    if (current.kind === "host-task") {
-      if (continuationCount >= continuationBudget) {
-        addDiagnostic({
-          kind: "safety",
-          code: "continuation_budget_exhausted",
-          operation: "automatic_flush",
-          trigger: current.kind,
-          pendingWork: true,
-          continuationCount,
-        });
-        stopScheduling("paused");
-        return;
-      }
-      continuationCount += 1;
-    }
-
+    // Preflight is authoritative and precedes budget accounting. Empty
+    // callbacks, open batches, and observation failures consume nothing. The
+    // host-local marker is applied only to work generated by the callback,
+    // not to the kind of the callback being evaluated.
     const before = observeWorkState("automatic_flush_preflight");
     if (!before.ok) {
-      reportObservationFailure(before, current.kind);
+      runInHostExecutionContext(() => reportObservationFailure(before, current.kind));
       return;
     }
-    if (!stateIsEligible(before.value)) {
-      if (!before.value.hasPendingWork && executionState !== "paused") {
+    const eligibility = stateEligibility(before.value, current.kind);
+    if (!eligibility.eligible) {
+      if (!before.value.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
         executionState = "idle";
       }
       return;
     }
 
+    if (eligibility.requestKind === "host-task") {
+      if (continuationCount >= continuationBudget) {
+        runInHostExecutionContext(() => {
+          stopScheduling("paused");
+          addDiagnostic({
+            kind: "safety",
+            code: "continuation_budget_exhausted",
+            operation: "automatic_flush",
+            trigger: current.kind,
+            pendingWork: before.value.hasPendingWork,
+            batchDepth: before.value.batchDepth,
+            continuationCount,
+          });
+        });
+        return;
+      }
+      continuationCount += 1;
+    }
+
     executionState = "running";
     executing = true;
     let result: CoreResult<BindingFlushReport>;
-    HOST_EXECUTION_CONTEXT.depth += 1;
     try {
-      result = callResult("automatic_flush", flush);
+      result = runInHostExecutionContext(() => callResult("automatic_flush", flush));
     } finally {
-      HOST_EXECUTION_CONTEXT.depth -= 1;
       executing = false;
     }
 
     if (!result.ok) {
-      stopScheduling("faulted");
-      addDiagnostic({
-        kind: "execution",
-        code: result.error.code,
-        operation: result.error.operation,
-        trigger: current.kind,
-        cause: result.error,
-      });
-      deliverExecutionError({
-        code: result.error.code,
-        trigger: current.kind,
-        error: result.error,
+      runInHostExecutionContext(() => {
+        stopScheduling("faulted");
+        addDiagnostic({
+          kind: "execution",
+          code: result.error.code,
+          operation: result.error.operation,
+          trigger: current.kind,
+          cause: result.error,
+        });
+        deliverExecutionError({
+          code: result.error.code,
+          trigger: current.kind,
+          error: result.error,
+        });
       });
       return;
     }
-    coordinateAfterFlush(current.kind, false);
+    runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
@@ -531,7 +599,7 @@ export function createRootExecutionCoordinator(
     }
     if (after.value.hasPendingWork) {
       if (after.value.batchDepth !== 0) {
-        deferredEligibility = true;
+        rememberDeferredRequest(trigger === "manual" ? "host-task" : trigger);
         if (!preservePaused && executionState !== "paused" && executionState !== "faulted") {
           executionState = "pending";
         }
@@ -549,7 +617,15 @@ export function createRootExecutionCoordinator(
       executionState = "paused";
       return;
     }
-    deferredEligibility = false;
+    if (after.value.batchDepth !== 0) {
+      // A manual no-op while a batch is open is not an execution-chain end.
+      // Keep the continuation guard intact until authoritative quiescence is
+      // observed after the outermost batch closes.
+      deferredRequestKind = undefined;
+      executionState = "idle";
+      return;
+    }
+    deferredRequestKind = undefined;
     continuationCount = 0;
     executionState = "idle";
   }
@@ -630,7 +706,7 @@ export function createRootExecutionCoordinator(
       if (state.value.batchDepth === 0) {
         request("microtask");
       } else {
-        deferredEligibility = true;
+        rememberDeferredRequest("microtask");
       }
     }
     return success(undefined);
@@ -651,9 +727,6 @@ export function createRootExecutionCoordinator(
       return;
     }
     invalidateScheduled();
-    if (executionState !== "paused" && executionState !== "faulted") {
-      continuationCount = 0;
-    }
   }
 
   function afterManualFlush(result: CoreResult<BindingFlushReport>): void {
@@ -661,9 +734,7 @@ export function createRootExecutionCoordinator(
       return;
     }
     if (!result.ok) {
-      if (executionState !== "paused") {
-        stopScheduling("faulted");
-      }
+      stopScheduling("faulted");
       return;
     }
     coordinateAfterFlush("manual", executionState === "paused");
@@ -679,7 +750,7 @@ export function createRootExecutionCoordinator(
     invalidateScheduled();
     const cleaned = cleanupSubscriptions();
     executionState = "inactive";
-    deferredEligibility = false;
+    deferredRequestKind = undefined;
     return cleaned;
   }
 
@@ -707,8 +778,7 @@ export function createRootExecutionCoordinator(
     continuationCount = 0;
     schedulingEnabled = true;
     executionState = "pending";
-    requestFromAuthoritativeState("microtask");
-    return success(undefined);
+    return requestFromAuthoritativeState("microtask");
   }
 
   return {

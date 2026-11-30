@@ -1147,18 +1147,23 @@ An eligible changed-write or outermost-batch hint causes an authoritative
 `observeWorkState()` read. If work exists outside an open batch, the coordinator
 requests one microtask. Work generated while the one-pass binding snapshot is
 running is deferred to a future host task; a root-local request epoch prevents
-stale callbacks from executing or clearing newer requests. Repeated hints are
-coalesced, explicit manual flush invalidates outstanding automatic requests,
-and no recursive flush or polling is introduced. A small host-execution context
-marker ensures synchronous cross-root generated work takes the future-task
-boundary without becoming global scheduler state.
+stale callbacks from executing or clearing newer requests. Deferred request
+kind is retained across open batches, so generated work cannot become an
+initial microtask after outermost completion. Repeated hints are coalesced,
+explicit manual flush invalidates outstanding automatic requests, and no
+recursive flush or polling is introduced. A small host-execution context
+marker covers automatic and explicit binding execution so synchronous
+cross-root generated work takes the future-task boundary without becoming
+global scheduler state.
 
 Coordinator activation follows successful synchronous mount and immediately
 checks notification status and authoritative work state, covering pending work
 created before observer registration. Open batches defer eligibility without a
-TypeScript batch counter. Notification overflow and observation failures pause
-automatic scheduling and produce diagnostics; they are never recovered
-implicitly and do not rewrite already committed signal or batch results.
+TypeScript batch counter. Every callback observes work state before continuation
+budget accounting, so an empty or batch-gated callback does not consume the
+budget. Notification overflow and observation failures settle paused state
+before producing diagnostics; they are never recovered implicitly and do not
+rewrite already committed signal or batch results.
 
 The validated continuation budget defaults to three host-task continuations.
 Exhaustion invalidates the request, enters an internal paused state, emits a

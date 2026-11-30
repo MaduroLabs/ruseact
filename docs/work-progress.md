@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.4-lifecycle-failure-integration`
+- Branch: `feature/m5.5-public-api-observability`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `c8a102ea15d08a7ad2c0d74d6e27c3ebe9b70e63`
-- Last verified on: Linux x86_64, 2026-11-30 for M5.4 lifecycle/failure integration
+- Baseline: `origin/main` at `d24427ffad5d707b9f717c4944576ecf6c739a79`
+- Last verified on: Linux x86_64, 2026-11-30 for M5.5 public API and observability
   distribution;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
@@ -757,8 +757,9 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded M5.3 commands, evidence, risk treatment, and limitations in
   [docs/m5.3-evidence-manifest.json](m5.3-evidence-manifest.json) and
   [docs/m5.3-root-execution-coordinator.md](m5.3-root-execution-coordinator.md).
-- [ ] M5.4 lifecycle/failure integration is under implementation review;
-  M5.5 public automatic-root API remains future work.
+- [x] M5.4 lifecycle/failure integration is complete on the synchronized main
+  baseline; its fail-stop, recovery, and cleanup evidence remains historical
+  input to M5.5.
 
 ## M5.4 implementation checkpoint
 
@@ -794,6 +795,27 @@ and only then update `MaduroLabs/ruseact-example`.
   Chromium regressions, and installed alpha.1 package consumers. The frozen
   pnpm install was blocked by the read-only store lock; the preinstalled
   dependency set was used for the passing checks.
-- [ ] Hosted Chromium, current-head CI, and the final M5.4 PR checkpoint remain
-  pending; local Rust, package, generated-WASM, browser, and consumer checks
-  are complete.
+- [x] Hosted Chromium, current-head CI, and the final M5.4 PR checkpoint passed
+  in the accepted M5.4 hosted run; local Rust, package, generated-WASM, browser,
+  and consumer checks are complete.
+
+## M5.5 public API and observability checkpoint
+
+- [x] Added the approved `createRoot(container, runtime, options)` overloads:
+  two-argument and explicit manual roots remain backward compatible, while
+  automatic roots are opt-in and require the M5.2 notification-capable runtime.
+- [x] Added immutable manual/automatic root execution typing, read-only
+  execution status, bounded read-only diagnostics, explicit `resume()`, and
+  structured execution reports without changing `FlushReport`.
+- [x] Added root-level automatic error/report callbacks with state and guard
+  settlement before error delivery, isolated observer exceptions, preserved
+  manual structured failures, and retained default host error reporting.
+- [x] Moved normal coordinator integration coverage to the public automatic
+  root entry point. The deterministic host/budget adapter remains test-only and
+  is not exported by the package façade.
+- [x] TypeScript overload compilation, fresh generated-WASM Chromium
+  coordinator/public-renderer coverage, and installed alpha.1 package tests
+  passed. The fresh coordinator proof passed 438 checks; the public renderer
+  proof passed 114 checks; the installed consumer passed 63 Chromium checks.
+- [ ] Hosted current-head CI and human review remain pending. M5.6 performance
+  and distribution validation and M5.7 release readiness remain out of scope.

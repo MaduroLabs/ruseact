@@ -1,0 +1,64 @@
+{
+  "milestone": "M5.5",
+  "title": "Public API and observability",
+  "branch": "feature/m5.5-public-api-observability",
+  "baseline": "d24427ffad5d707b9f717c4944576ecf6c739a79",
+  "sourceCommit": "pending-review-commit",
+  "architecture": {
+    "registry": "docs/M5_ARCHITECTURE_DECISIONS.md",
+    "decisions": "G1.1-G7.10; 120 approved IDs",
+    "invariants": "INV-01-INV-15",
+    "adrs": ["M5-001", "M5-002", "M5-003", "M5-004"],
+    "refinements": ["REF-01", "REF-02", "REF-03"],
+    "notificationRefinements": "N1-N12",
+    "status": "approved architecture; M5.5 public implementation under review"
+  },
+  "sourceChanges": [
+    "packages/ruseact-dom/src/coordinator.ts",
+    "packages/ruseact-dom/src/renderer.ts",
+    "packages/ruseact-dom/src/index.ts",
+    "scripts/test_public_api_types.mjs",
+    "scripts/test_browser_coordinator.mjs",
+    "scripts/test_browser_public_renderer.mjs",
+    "scripts/test_packages.mjs"
+  ],
+  "verified": [
+    {
+      "id": "M55-API-01",
+      "classification": "typescript-verified",
+      "claim": "Two-argument and explicit manual createRoot calls remain compatible; automatic overloads require ReactiveRuntime and infer AutomaticRendererRoot."
+    },
+    {
+      "id": "M55-API-02",
+      "classification": "generated-wasm-chromium-verified",
+      "claim": "Public automatic roots execute microtask work, expose reports and diagnostics, preserve status transitions, and isolate report callback exceptions."
+    },
+    {
+      "id": "M55-API-03",
+      "classification": "generated-wasm-chromium-verified",
+      "claim": "Existing M5.4 pause, fault, partial-snapshot, nested-flush, cleanup-failure, cross-root, and teardown behavior remains passing through the public root path."
+    },
+    {
+      "id": "M55-PKG-01",
+      "classification": "installed-package-verified",
+      "claim": "The independently installed alpha.1 package set exposes declarations and automatic execution behavior without workspace source imports."
+    }
+  ],
+  "validation": {
+    "typecheck": "passed locally",
+    "publicApiTypes": "passed locally",
+    "generatedWasmChromium": {
+      "coordinator": "Chromium 154.0.8037.57 passed 438 checks",
+      "publicRenderer": "Chromium 154.0.8037.57 passed 114 checks"
+    },
+    "distribution": "alpha.1 build, pack, manifest validation, and installed package consumer passed",
+    "installedPackageChromium": "isolated consumer passed 63 checks",
+    "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
+    "hosted": "pending current-head CI"
+  },
+  "limitations": [
+    "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",
+    "Local Chromium localhost binding required supported permission escalation.",
+    "M5.6 performance/distribution validation and M5.7 release readiness remain open."
+  ]
+}

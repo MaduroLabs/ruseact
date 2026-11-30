@@ -1220,6 +1220,33 @@ failure evidence boundary.
 When an automatic execution error has no internal observer, the coordinator
 uses the host `reportError` hook when available and a non-throwing console
 fallback otherwise. Explicit manual failures remain structured return values
-and are not delivered through the automatic error path. Public automatic-root
-options, public status snapshots, and the final recovery surface remain M5.5
-obligations. See [the M5.4 lifecycle record](m5.4-lifecycle-failure-integration.md).
+and are not delivered through the automatic error path. The M5.4 record
+preserves the pre-M5.5 boundary; the approved public surface is recorded in
+the M5.5 implementation record below. See
+[the M5.4 lifecycle record](m5.4-lifecycle-failure-integration.md).
+
+## Decision 38: M5.5 exposes the approved root API and observability surface
+
+M5.5 keeps the existing `createRoot(container, runtime)` entry point and adds
+an optional discriminated third argument. Manual execution remains the default;
+automatic execution requires `{ execution: "automatic" }` and the full M5.2
+notification contract. Legacy structurally compatible runtimes therefore remain
+valid for manual roots while unsupported automatic runtimes fail with a
+structured `unsupported_runtime` result. The execution mode is represented by
+an immutable root property and is not changed after creation.
+
+The public façade exposes `ManualRendererRoot`, `AutomaticRendererRoot`,
+`ExecutionStatus`, `ExecutionDiagnostic`, `ExecutionErrorEvent`, and
+`ExecutionReport`. Automatic roots expose read-only status and a bounded
+read-only diagnostic snapshot, plus `resume()` for eligible `paused` roots.
+`faulted` roots reject further flush and recovery but remain disposable. Reports
+are observational and do not alter the shared one-pass execution engine;
+`FlushReport` remains unchanged, including `pendingAfter: "not-inspected"`.
+
+Execution-error delivery occurs after status settlement and execution-guard
+release. User callback exceptions are isolated and recursively delivered
+diagnostics are suppressed. Observer-generated work remains subject to the
+existing host-task continuation and cross-root yielding rules. No public host
+adapter, scheduler token, priority, budget, queue, replay, rollback, or second
+reactive engine is exposed. The generated-WASM and installed-package evidence
+is recorded in [the M5.5 evidence manifest](m5.5-evidence-manifest.json).

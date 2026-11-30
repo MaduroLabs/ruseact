@@ -179,8 +179,9 @@ renderer API is included in M5.2. See
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
 | M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
-| M5.3 — Root execution coordinator | Implemented internally; manual public root remains compatible; lifecycle/failure integration under review |
-| M5.4 — Lifecycle and failure integration | In implementation review; public automatic-root API remains deferred to M5.5 |
+| M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
+| M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
+| M5.5 — Public API and observability | Implemented on the review branch; public automatic-root surface and installed-package evidence recorded |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -973,6 +974,48 @@ invalidation, fail-closed ownership retention, and genuine cleanup diagnostics.
 The local Chromium proof passed 411 checks. A local Node and Chromium M2.5
 rerun each produced 263 valid rows; the benchmark validator and dispersion
 thresholds were not changed.
+
+## M5.5 public root API and observability
+
+M5.5 exposes the approved automatic execution contract through the existing
+`createRoot()` entry point. Two-argument calls remain manual, and explicit
+`{ execution: "manual" }` is equivalent. Automatic execution is opt-in and
+requires the M5.2 notification-capable `ReactiveRuntime` at the TypeScript and
+runtime boundaries:
+
+```ts
+const result = createRoot(container, runtime, {
+  execution: "automatic",
+  onExecutionError: (event) => console.error(event.error),
+  onExecutionReport: (report) => console.log(report.executionStatus),
+});
+```
+
+The returned `AutomaticRendererRoot` has immutable `execution: "automatic"`,
+read-only `executionStatus`, bounded read-only `executionDiagnostics`, and
+`resume()`. Manual roots retain synchronous one-snapshot `flush()` semantics;
+automatic roots reject `flush()` and `resume()` after `faulted`, while an
+eligible `paused` root can recover explicitly without synchronously draining
+work. `FlushReport.pendingAfter` remains `"not-inspected"`.
+
+`ExecutionReport` is separate from `FlushReport` and contains only root-local
+execution counts, trigger, observed duration, continuation count, and the
+resulting execution status. Automatic execution errors settle state and release
+the execution guard before callback delivery. Callback exceptions are isolated;
+manual flush failures remain structured return values and are not delivered a
+second time through the automatic error callback. Notification overflow,
+continuation-budget exhaustion, work-state observation failure, host scheduling
+failure, and observer-delivery failure remain distinguishable diagnostic codes.
+
+The public package façade exports the approved root options, root result types,
+status/report/error types, and no host adapter, scheduler token, queue, budget
+configuration, or test-only root helper. The generated-WASM Chromium proof and
+isolated installed-package consumer cover manual compatibility, automatic
+microtask execution, host-task continuation, pause/fault recovery boundaries,
+public reports and diagnostics, callback isolation, observer-generated
+cross-root work, and teardown. See
+[the M5.5 public API record](docs/m5.5-public-api-observability.md) and
+[the M5.5 evidence manifest](docs/m5.5-evidence-manifest.json).
 
 ## Manual-approval main-only workflow
 

@@ -698,5 +698,8 @@ and only then update `MaduroLabs/ruseact-example`.
   counts, checked successful operations, a current direct-WASM boundary
   baseline, and no performance threshold; the production contract is covered
   by hosted CI.
+- [ ] M5.2-R2 notification liveness and overflow recovery remain under review:
+  the real-stack probe bounds delivery turns and preserves Rust state, but a
+  coalescing/admission/recovery contract requires explicit human approval.
 - [ ] M5.3 root execution coordination, automatic scheduling, continuation,
   convergence guards, and execution-state recovery have not started.

@@ -113,29 +113,39 @@ try {
     const first = value(runtime.createSignal(0), "first signal");
     const second = value(runtime.createSignal(0), "second signal");
     const writes = [];
+    const observerErrors = [];
+    let reentrantWriteResult;
+    value(runtime.onObserverError((event) => observerErrors.push(event)), "reentrant error observer");
     let reenteredWrite = false;
     value(runtime.onInvalidation((event) => {
       writes.push(event.kind);
       if (!reenteredWrite) {
         reenteredWrite = true;
-        assert.equal(value(runtime.set(second, 1), "reentrant write"), "changed");
+        reentrantWriteResult = runtime.set(second, 1);
       }
     }), "reentrant write observer");
     const batchEvents = [];
+    let reentrantBatchBeginResult;
+    let reentrantBatchEndResult;
     let reenteredBatch = false;
     value(runtime.onBatchComplete(() => {
       batchEvents.push("completed");
       if (!reenteredBatch) {
         reenteredBatch = true;
-        value(runtime.beginBatch(), "reentrant batch begin");
-        value(runtime.endBatch(), "reentrant batch end");
+        reentrantBatchBeginResult = runtime.beginBatch();
+        reentrantBatchEndResult = runtime.endBatch();
       }
     }), "reentrant batch observer");
     assert.equal(value(runtime.set(first, 1), "initial write"), "changed");
     assert.deepEqual(writes, ["changed-write", "changed-write"]);
+    assert.deepEqual(reentrantWriteResult, { ok: true, value: "changed" });
+    assert.deepEqual(observerErrors, []);
     value(runtime.beginBatch(), "batch begin");
     value(runtime.endBatch(), "batch end");
     assert.deepEqual(batchEvents, ["completed", "completed"]);
+    assert.deepEqual(reentrantBatchBeginResult, { ok: true, value: undefined });
+    assert.deepEqual(reentrantBatchEndResult, { ok: true, value: undefined });
+    assert.deepEqual(observerErrors, []);
   });
 
   await scenario("finite and non-convergent invalidation reentrancy is bounded", async (runtime) => {

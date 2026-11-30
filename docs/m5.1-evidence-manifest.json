@@ -164,6 +164,8 @@
     "docs/m5.2-runtime-notification.md",
     "scripts/test_m5_2_runtime_notifications.mjs",
     "scripts/benchmark_m5_2_notifications.mjs",
+    "scripts/test_m5_2_r2_notification_safety.mjs",
+    "docs/M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md",
     "crates/ruseact-core/src/lib.rs:357-382",
     "crates/ruseact-wasm/src/lib.rs:645-675",
     "packages/ruseact/src/runtime.ts:490-615"
@@ -228,6 +230,14 @@
       { "id": "F05", "status": "resolved", "classification": "real-generated-wasm-and-package-regression-verified" },
       { "id": "F06", "status": "resolved-with-limitations", "classification": "non-gating-benchmark-verified" }
     ],
+    "r2Findings": [
+      { "id": "F07", "status": "partially-resolved", "classification": "real-stack-liveness-limitation-reproduced; recovery-contract-pending-approval" },
+      { "id": "F08", "status": "partially-resolved", "classification": "real-stack-queue-growth-reproduced; admission/coalescing-pending-approval" },
+      { "id": "F09", "status": "partially-resolved", "classification": "real-stack-diagnostic-classification-limitation-reproduced" },
+      { "id": "F10", "status": "resolved-as-reproduction-coverage", "classification": "bounded-real-stack-probe" },
+      { "id": "F11", "status": "resolved", "classification": "real-stack-callback-assertion-audit" }
+    ],
+    "overflowContract": "proposed ADR M5.2-R2-001; human approval required before production coalescing, bounded admission, diagnostic-shape, or recovery API changes",
     "schedulerStatus": "not implemented; M5.3 remains pending",
     "benchmark": "scripts/benchmark_m5_2_notifications.mjs",
     "benchmarkMethod": "10,000 checked changed writes; two warmups; five interleaved trials for zero, one, and two observers; current direct-WASM boundary baseline; no threshold",

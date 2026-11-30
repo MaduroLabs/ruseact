@@ -97,6 +97,13 @@ observation fails after a committed `endBatch()`, the batch result remains
 successful, the failure is reported through the observer-error boundary, and no
 unverified completion hint is emitted.
 
+The M5.2-R2 safety review reproduces finite chains beyond the 1,024-event
+synchronous delivery budget and multi-write observer fanout. The current
+implementation preserves Rust state and retained notification intent, but an
+approved overflow recovery/coalescing contract is still pending; see the
+[M5.2-R2 overflow ADR](docs/M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md). This is not
+automatic scheduling or a claim of notification liveness.
+
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported
 automatic-execution contract. Old generated WASM modules fail closed with
@@ -152,7 +159,7 @@ continuation, recovery, or new renderer API is included in M5.2. See
 | M4.4.5 — Owner-scoped structural identity hardening | Complete; promoted to main |
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
-| M5.2 — Runtime notification foundation | In review; production observation and notifications implemented; scheduler not started |
+| M5.2 — Runtime notification foundation | In review; observation and notifications implemented; overflow recovery contract pending; scheduler not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

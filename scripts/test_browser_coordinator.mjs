@@ -392,6 +392,62 @@ function browserPage() {
         expect(reset.continuationCount === 0 && reset.status === "idle", "empty outermost completion remains quiescent");
         reset.deactivate();
 
+        const manualChainHost = new DeterministicHost();
+        const manualChainRuntime = fakeRuntime();
+        manualChainRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let manualChainFlushes = 0;
+        let manualChainWasRunning = false;
+        let manualChain;
+        const manualChainFlush = () => {
+          manualChainFlushes += 1;
+          manualChainWasRunning = manualChainWasRunning || (manualChain.isExecuting() && manualChain.status === "running");
+          manualChainRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+          manualChainRuntime.emitInvalidation();
+          manualChainRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+          manualChainRuntime.emitInvalidation();
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        };
+        manualChain = make(manualChainRuntime, manualChainHost, manualChainFlush, { continuationBudget: 1 });
+        expect(manualChain.activate().ok, "manual execution-chain coordinator activates");
+        manualChain.beforeManualFlush();
+        manualChain.afterManualFlush(manualChainFlush());
+        manualChainHost.runMicrotasks();
+        manualChainHost.runOneHostTask();
+        expect(manualChainWasRunning, "manual snapshot remains running during transient quiescence");
+        expect(manualChain.continuationCount === 1, "manual snapshot preserves continuation accounting");
+        manualChainHost.runOneHostTask();
+        expect(manualChain.status === "paused" && manualChain.continuationCount === 1, "manual generated work cannot bypass the continuation budget");
+        expect(manualChainRuntime.getState().hasPendingWork, "manual safety boundary preserves authoritative work");
+        manualChain.deactivate();
+
+        const obsoleteHost = new DeterministicHost();
+        const obsoleteRuntime = fakeRuntime();
+        obsoleteRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let obsoleteFlushes = 0;
+        const obsolete = make(obsoleteRuntime, obsoleteHost, () => {
+          obsoleteFlushes += 1;
+          obsoleteRuntime.setState(obsoleteFlushes === 1
+            ? { hasPendingWork: true, batchDepth: 1 }
+            : { hasPendingWork: false, batchDepth: 0 });
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        });
+        expect(obsolete.activate().ok, "obsolete-request coordinator activates");
+        obsoleteHost.runMicrotasks();
+        obsoleteRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        obsoleteRuntime.emitBatch();
+        expect(obsoleteHost.hostTasks.length === 1 && obsolete.scheduledRequest === "host-task", "generated continuation is outstanding before quiescence");
+        obsoleteRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+        obsoleteRuntime.emitInvalidation();
+        expect(obsolete.scheduledRequest === undefined && obsolete.status === "idle", "confirmed quiescence invalidates the obsolete request");
+        obsoleteRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        obsoleteRuntime.emitInvalidation();
+        expect(obsoleteHost.microtasks.length === 1 && obsolete.scheduledRequest === "microtask", "new external work starts with an initial microtask");
+        obsoleteHost.runMicrotasks();
+        expect(obsoleteFlushes === 2 && obsolete.status === "idle", "stale host callback cannot execute or clear the new chain");
+        obsoleteHost.runOneHostTask();
+        expect(obsoleteFlushes === 2 && obsolete.status === "idle", "obsolete host callback remains inert after replacement");
+        obsolete.deactivate();
+
         const freshHost = new DeterministicHost();
         const freshRuntime = fakeRuntime();
         freshRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
@@ -511,8 +567,8 @@ function browserPage() {
         expect(stale.activate().ok, "stale-callback coordinator activates");
         const oldCallback = staleHost.microtasks[0];
         stale.beforeManualFlush();
-        staleRuntime.emitInvalidation();
-        const currentCallback = staleHost.microtasks[1];
+        stale.afterManualFlush({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } });
+        const currentCallback = staleHost.hostTasks[0];
         oldCallback();
         oldCallback();
         currentCallback();
@@ -704,6 +760,91 @@ function browserPage() {
         await tick();
         check(generatedContainer.textContent === "122", "async generated work continues at a future host task");
         value(generatedRoot.dispose(), "generated-work root disposes");
+
+        const chainRuntime = value(await createReactiveCore(() => wasm), "quiescence-chain runtime initializes");
+        const chainTrigger = value(chainRuntime.createSignal(0), "quiescence-chain trigger creates");
+        const chainGenerated = value(chainRuntime.createSignal(0), "quiescence-chain generated signal creates");
+        const chainTransient = value(chainRuntime.createSignal(0), "quiescence-chain unsubscribed signal creates");
+        const chainNext = value(chainRuntime.createSignal(0), "quiescence-chain continuation signal creates");
+        const chainDiagnostics = [];
+        const chainContainer = document.createElement("section");
+        document.body.appendChild(chainContainer);
+        const chainBindings = [
+          {
+            id: "chain-trigger",
+            signal: chainTrigger,
+            evaluations: 0,
+            onEvaluate: (current, activeRuntime) => activeRuntime.set(chainGenerated, Number(current)),
+          },
+          {
+            id: "chain-generated",
+            signal: chainGenerated,
+            evaluations: 0,
+            onEvaluate: (current, activeRuntime) => {
+              const transient = activeRuntime.set(chainTransient, Number(current) + 1);
+              if (!transient.ok) return transient;
+              return activeRuntime.set(chainNext, Number(current) + 1);
+            },
+          },
+          { id: "chain-next", signal: chainNext, evaluations: 0 },
+        ];
+        const chainRoot = value(createAutomaticRoot(chainContainer, chainRuntime, {
+          continuationBudget: 1,
+          onDiagnostic: (diagnostic) => chainDiagnostics.push(diagnostic),
+        }), "quiescence-chain root creates");
+        value(chainRoot.mount(viewFor(chainBindings)), "quiescence-chain root mounts");
+        value(chainRuntime.set(chainTrigger, 1), "quiescence-chain trigger writes");
+        await microtask();
+        await tick();
+        await tick();
+        check(chainBindings[1].evaluations >= 2, "binding executes during an automatic continuation");
+        check(chainRoot.executionStatus === "paused", "unsubscribed changed write cannot bypass the continuation budget");
+        check(chainDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "quiescence-chain budget exhaustion is diagnosed");
+        check(value(chainRuntime.observeWorkState(), "quiescence-chain pending state").hasPendingWork, "quiescence-chain safety boundary preserves pending work");
+        value(chainRoot.dispose(), "quiescence-chain root disposes");
+        value(chainRuntime.dispose(), "quiescence-chain runtime disposes");
+
+        const obsoleteRuntime = value(await createReactiveCore(() => wasm), "obsolete-request runtime initializes");
+        const obsoleteSignal = value(obsoleteRuntime.createSignal(0), "obsolete-request signal creates");
+        const obsoleteComputation = value(obsoleteRuntime.createComputation(), "obsolete-request computation creates");
+        value(obsoleteRuntime.subscribe(obsoleteSignal, obsoleteComputation), "obsolete-request computation subscribes");
+        const obsoleteHost = new DeterministicHost();
+        let obsoleteFlushes = 0;
+        const obsoleteCoordinator = createRootExecutionCoordinator(
+          obsoleteRuntime,
+          () => {
+            const drained = obsoleteRuntime.drainPendingComputations();
+            if (!drained.ok) return drained;
+            obsoleteFlushes += 1;
+            if (obsoleteFlushes === 1) {
+              const generated = obsoleteRuntime.set(obsoleteSignal, 2);
+              if (!generated.ok) return generated;
+            }
+            return { ok: true, value: { drainedCount: drained.value.length, executedCount: drained.value.length, skippedCount: 0, pendingAfter: "not-inspected" } };
+          },
+          () => true,
+          { host: obsoleteHost },
+        );
+        check(obsoleteCoordinator.status === "inactive", "obsolete-request coordinator creates");
+        value(obsoleteRuntime.set(obsoleteSignal, 1), "obsolete-request initial write succeeds");
+        value(obsoleteCoordinator.activate(), "obsolete-request coordinator activates");
+        obsoleteHost.runMicrotasks();
+        check(obsoleteHost.hostTasks.length === 1, "actual generated continuation is queued");
+        value(obsoleteRuntime.disposeComputation(obsoleteComputation), "obsolete pending computation disposes");
+        value(obsoleteRuntime.set(obsoleteSignal, 3), "obsolete-request quiescing write succeeds");
+        check(obsoleteCoordinator.scheduledRequest === undefined, "actual quiescence invalidates the old host request");
+        const freshComputation = value(obsoleteRuntime.createComputation(), "fresh computation creates");
+        value(obsoleteRuntime.subscribe(obsoleteSignal, freshComputation), "fresh computation subscribes");
+        value(obsoleteRuntime.set(obsoleteSignal, 4), "fresh external write succeeds");
+        check(obsoleteCoordinator.scheduledRequest === "microtask", "fresh actual work uses initial microtask semantics");
+        obsoleteHost.runMicrotasks();
+        check(obsoleteFlushes === 2, "stale host callback cannot execute the fresh chain");
+        obsoleteHost.runOneHostTask();
+        check(obsoleteFlushes === 2, "stale actual host callback remains inert");
+        value(obsoleteCoordinator.deactivate(), "obsolete-request coordinator deactivates");
+        value(obsoleteRuntime.disposeComputation(freshComputation), "fresh computation disposes");
+        value(obsoleteRuntime.disposeSignal(obsoleteSignal), "obsolete-request signal disposes");
+        value(obsoleteRuntime.dispose(), "obsolete-request runtime disposes");
 
         const disposalRuntime = value(await createReactiveCore(() => wasm), "disposal runtime initializes");
         const disposalSignal = value(disposalRuntime.createSignal(0), "disposal signal creates");

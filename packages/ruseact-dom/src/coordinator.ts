@@ -216,6 +216,7 @@ export function createRootExecutionCoordinator(
   let lifecycleActive = false;
   let schedulingEnabled = false;
   let executing = false;
+  let manualExecution = false;
   let deliveringExecutionError = false;
   let deliveringDiagnostics = false;
   let executionState: CoordinatorExecutionState = "inactive";
@@ -382,7 +383,13 @@ export function createRootExecutionCoordinator(
       return { eligible: false };
     }
     if (!state.hasPendingWork) {
-      deferredRequestKind = undefined;
+      // During a binding snapshot the authoritative queue can be empty after
+      // the destructive snapshot drain even though the execution chain is
+      // still alive. Preserve any deferred continuation intent until the
+      // post-flush boundary decides whether the chain actually quiesced.
+      if (!executing) {
+        deferredRequestKind = undefined;
+      }
       return { eligible: false };
     }
     const requestKind = deferredRequestKind ?? effectiveRequestKind(requestedKind);
@@ -391,10 +398,9 @@ export function createRootExecutionCoordinator(
   }
 
   function settleAuthoritativeQuiescence(state: ReactiveWorkState): void {
-    if (state.hasPendingWork) {
+    if (state.hasPendingWork || executing) {
       return;
     }
-    deferredRequestKind = undefined;
     if (state.batchDepth !== 0) {
       // An open batch is not an execution-chain boundary. Keep any existing
       // continuation accounting until authoritative quiescence is observed
@@ -404,6 +410,11 @@ export function createRootExecutionCoordinator(
       }
       return;
     }
+    // A callback for the completed chain may still be sitting in a host task
+    // queue. Invalidate it before a later external write can start a fresh
+    // chain with initial-microtask semantics.
+    invalidateScheduled();
+    deferredRequestKind = undefined;
     if (executionState !== "paused" && executionState !== "faulted") {
       continuationCount = 0;
       executionState = "idle";
@@ -733,12 +744,20 @@ export function createRootExecutionCoordinator(
       return;
     }
     invalidateScheduled();
+    manualExecution = true;
+    executing = true;
+    if (executionState !== "paused" && executionState !== "faulted") {
+      executionState = "running";
+    }
   }
 
   function afterManualFlush(result: CoreResult<BindingFlushReport>): void {
-    if (!lifecycleActive || executing) {
+    if (!manualExecution) {
       return;
     }
+    manualExecution = false;
+    executing = false;
+    if (!lifecycleActive) return;
     if (!result.ok) {
       stopScheduling("faulted");
       return;

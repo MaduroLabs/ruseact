@@ -47,13 +47,13 @@
       "id": "M5.3-BROWSER-01",
       "command": "RUSEACT_BROWSER_BINDGEN_OUT=target/m5.3-browser-bindgen corepack pnpm test:browser:coordinator",
       "status": "passed",
-      "evidence": "real Chromium passed 195 coordinator checks, including deterministic CoordinatorHost coverage, pre-activation pending work, asynchronous batch gating, disposal invalidation, pre-existing notification overflow and explicit recovery"
+      "evidence": "real Chromium passed 242 coordinator checks, including deterministic CoordinatorHost coverage, active-snapshot quiescence protection, manual execution-state preservation, stale host-request replacement, pre-activation pending work, asynchronous batch gating, disposal invalidation, pre-existing notification overflow and explicit recovery"
     },
     {
       "id": "M5.3-BROWSER-02",
       "command": "corepack pnpm test:browser, test:browser:dom, test:browser:bindings, test:browser:root, test:browser:public, test:browser:compiler, test:browser:conditional, test:browser:keyed, test:browser:e2e",
       "status": "passed",
-      "evidence": "existing Chromium regression suite passed 1,099 reported checks"
+      "evidence": "the existing full Chromium regression baseline passed 1,099 reported checks before R3; focused post-change root/public/e2e suites passed 157/110/147 checks"
     },
     {
       "id": "M5.3-RUNTIME-01",

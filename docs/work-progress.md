@@ -737,9 +737,16 @@ and only then update `MaduroLabs/ruseact-example`.
   and the hosted browser CI step. The harness covers bootstrap, coalescing,
   batch gating, explicit-flush cancellation, generated host-task continuation,
   pause/resume, pre-existing notification overflow recovery, independent
-  runtimes, cross-runtime isolation, and cross-root generated work. The latest
-  real Chromium run passed 195 coordinator checks; callback assertion failures
-  are collected outside intentionally isolated observer callbacks.
+  runtimes, cross-runtime isolation, cross-root generated work, active snapshot
+  writes through unsubscribed signals, and stale host-request replacement. The
+  latest real Chromium run passed 242 coordinator checks; callback assertion
+  failures are collected outside intentionally isolated observer callbacks.
+- [x] M5.3-R3 preserves `running` state while a destructive binding snapshot is
+  active, so a temporarily empty Rust queue cannot reset the continuation guard
+  before post-flush observation. Confirmed closed-batch quiescence invalidates
+  obsolete host callbacks before a new external write receives initial
+  microtask semantics. Focused post-change Chromium root/public/e2e suites
+  passed 157/110/147 checks.
 - [x] M5.3 validation passed for strict TypeScript compilation, Rust formatting,
   Clippy, 36 core tests, 13 WASM tests, the wasm32 check, generated web and
   Node bindings, the real Node/WASM runtime suite, the M5.2 production

@@ -1167,10 +1167,15 @@ rewrite already committed signal or batch results.
 
 No-work observations use one quiescence path: closed-batch quiescence resets
 obsolete continuation accounting, while open-batch no-ops preserve it and
-paused/faulted roots remain unchanged. Diagnostic and execution-error delivery
-establishes the host-local execution context at the callback boundary, so
-observer-generated cross-root work retains the future host-task requirement
-even when an initial microtask is already outstanding.
+paused/faulted roots remain unchanged. During a destructive binding snapshot,
+an empty Rust queue is an intermediate state rather than proof of quiescence;
+the coordinator keeps `running` state and waits for post-flush observation.
+Confirmed closed-batch quiescence invalidates obsolete scheduled callbacks
+before a later external write starts a fresh initial-microtask chain.
+Diagnostic and execution-error delivery establish the host-local execution
+context at the callback boundary, so observer-generated cross-root work retains
+the future host-task requirement even when an initial microtask is already
+outstanding.
 
 The validated continuation budget defaults to three host-task continuations.
 Exhaustion invalidates the request, enters an internal paused state, emits a
@@ -1186,4 +1191,7 @@ The real generated-WASM Chromium harness is
 browser suite. Its coverage includes microtask bootstrap, write coalescing,
 batch gating, explicit-flush cancellation, future-task generated work,
 continuation pause/resume, cross-runtime isolation, and cross-root generated
-work. See [the M5.3 coordinator record](m5.3-root-execution-coordinator.md).
+work. The harness also verifies that unsubscribed changed writes cannot reset
+the continuation guard during an active snapshot, and that stale host-task
+callbacks remain inert after authoritative quiescence and a new external
+request. See [the M5.3 coordinator record](m5.3-root-execution-coordinator.md).

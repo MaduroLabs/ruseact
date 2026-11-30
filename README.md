@@ -898,7 +898,11 @@ safety boundary is hit, the coordinator settles the paused state before
 delivering diagnostics and preserves authoritative pending work. Runtime
 notification overflow is diagnosed separately and is never recovered
 implicitly. PAUSED/FAULTED public lifecycle recovery, automatic-root overloads,
-and error-reporting API details remain M5.4–M5.5 work.
+and error-reporting API details remain M5.4–M5.5 work. During an active
+destructive binding snapshot, a temporarily empty Rust queue does not settle
+the chain; the coordinator remains running until post-flush observation. A
+confirmed closed-batch quiescence invalidates obsolete callbacks before new
+external work starts a fresh initial-microtask chain.
 
 The real generated-WASM browser proof is reproducible with:
 
@@ -910,10 +914,13 @@ RUSEACT_BROWSER_BINDGEN_OUT="$PWD/target/m5.3-browser-bindgen" \
   corepack pnpm test:browser:coordinator
 ```
 
-The latest coordinator proof passed 195 Chromium checks, including
+The latest coordinator proof passed 242 Chromium checks, including
 pre-activation pending work, asynchronous batch gating, disposal invalidation,
-and deterministic host/diagnostic scheduling cases. The hosted Chromium job is
-the authoritative pinned-environment result.
+active-snapshot writes through an unsubscribed signal, stale host-request
+replacement, and deterministic host/diagnostic scheduling cases. Focused
+post-change root, public-renderer, and end-to-end regressions passed 157, 110,
+and 147 checks. The hosted Chromium job is the authoritative pinned-environment
+result.
 
 The hosted Chromium job is authoritative where InstaBox loopback binding is
 restricted. This milestone adds no computation execution, priority system,

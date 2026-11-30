@@ -75,10 +75,10 @@
     },
     {
       "id": "M5.3-HOSTED-01",
-      "command": "GitHub Actions run 46388346929 (head 1a5e41234669fceef101016bc49e748a3b0f93f6)",
-      "status": "partial",
-      "evidence": "10 of 11 jobs passed, including the real Chromium coordinator suite; the independent M2.5 benchmark job failed before M3.5 at browser-results.json row 161 (typescript-runtime/signal_creation, size 256) because validate_benchmark_results.mjs rejected its sample stability calculation. No M5.3 benchmark thresholds or scenarios were changed.",
-      "classification": "unrelated benchmark validation failure"
+      "command": "GitHub Actions run 46392537733 (head 0d214d7c4c12e3677c808af98014a7d8291c21a6)",
+      "status": "passed",
+      "evidence": "11 of 11 jobs passed, including Rust, TypeScript, M5.1, M5.2, real Chromium coordinator validation, package consumer validation, policy checks, and the independent M2.5 benchmark job. An earlier rerun at the code-only head had an unrelated benchmark calibration validation failure on browser-results.json row 161; the final hosted run passed without changing M5.3 benchmark thresholds or scenarios.",
+      "classification": "hosted validation passed"
     }
   ],
   "limitations": [
@@ -86,6 +86,6 @@
     "The public createRoot overload, public status snapshots, PAUSED/FAULTED lifecycle integration, and public resume API remain M5.4-M5.5 work.",
     "The coordinator does not guarantee convergence for arbitrary application-driven cross-root feedback loops.",
     "No automatic execution benchmark claim is made; existing M2.5/M3.5 benchmarks remain regression baselines.",
-    "Hosted run 46388346929 passed all M5.3-relevant jobs and real Chromium checks, but its independent M2.5 benchmark gate remains red due to the existing row-161 sample-stability validation failure; this is not evidence of an M5.3 regression."
+    "An earlier code-only hosted rerun exposed a timer-sensitive row-161 benchmark validation failure; the final documentation-head run passed all benchmark gates without threshold or scenario changes."
   ]
 }

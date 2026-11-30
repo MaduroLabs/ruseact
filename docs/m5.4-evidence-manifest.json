@@ -64,7 +64,7 @@
     "chromium": {
       "local": "Chromium 154.0.8037.57 passed 411 M5.3/M5.4 coordinator lifecycle checks; InstaBox loopback required escalated permission",
       "regressions": "runtime 94, DOM 79, bindings 128, root 157, public renderer 110, conditional 217, keyed-list 91, end-to-end 147",
-      "hosted": "pending R1 CI"
+      "hosted": "GitHub Actions run 46418964560 passed all required jobs, including M2.5, M3.5, M4.4.4, Chromium, Rust, TypeScript, M5.1, and M5.2"
     },
     "m25Investigation": {
       "previousHostedFailure": "typescript-runtime/stale_handle_validation/256",

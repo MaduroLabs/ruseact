@@ -231,6 +231,7 @@
     "schedulerStatus": "not implemented; M5.3 remains pending",
     "benchmark": "scripts/benchmark_m5_2_notifications.mjs",
     "benchmarkMethod": "10,000 checked changed writes; two warmups; five interleaved trials for zero, one, and two observers; current direct-WASM boundary baseline; no threshold",
+    "benchmarkSourceSha": "cedd5e3aa3d8771bb116f84e4513f6877d1c5816",
     "classification": "real-stack-integration-verified-without-scheduler-evidence"
   }
 }

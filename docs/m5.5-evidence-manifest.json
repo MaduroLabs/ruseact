@@ -3,7 +3,7 @@
   "title": "Public API and observability",
   "branch": "feature/m5.5-public-api-observability",
   "baseline": "d24427ffad5d707b9f717c4944576ecf6c739a79",
-  "sourceCommit": "pending-review-commit",
+  "sourceCommit": "27d166c98efa4d2b6e7638c0647616f7b37bcf4a",
   "architecture": {
     "registry": "docs/M5_ARCHITECTURE_DECISIONS.md",
     "decisions": "G1.1-G7.10; 120 approved IDs",
@@ -51,7 +51,17 @@
       "coordinator": "Chromium 154.0.8037.57 passed 438 checks",
       "publicRenderer": "Chromium 154.0.8037.57 passed 114 checks"
     },
-    "distribution": "alpha.1 build, pack, manifest validation, and installed package consumer passed",
+    "distribution": {
+      "status": "passed",
+      "sourceTree": "clean at sourceCommit",
+      "artifacts": [
+        { "name": "ruseact", "file": "ruseact-0.1.0-alpha.1.tgz", "bytes": 86675, "sha256": "e54d702a9c66e87a4a83b6886e0e92fe1998881e8ae96d059dd52ed4850ca4c4" },
+        { "name": "ruseact-dom", "file": "ruseact-dom-0.1.0-alpha.1.tgz", "bytes": 100351, "sha256": "742418a6b2cd7669ce4bb2fe069fe599522c7c5e3213e309b17db74e9506385a" },
+        { "name": "ruseact-compiler", "file": "ruseact-compiler-0.1.0-alpha.1.tgz", "bytes": 22832, "sha256": "bb180975b41099cea8ce428126b04aec28dc9d08bb569f4805b705f374ef06d1" }
+      ],
+      "manifestValidation": "passed",
+      "installedConsumer": "passed"
+    },
     "installedPackageChromium": "isolated consumer passed 63 checks",
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
     "hosted": "pending current-head CI"

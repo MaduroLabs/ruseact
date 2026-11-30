@@ -89,6 +89,13 @@ Successful completion of the outermost batch emits one batch-completion hint;
 inner and invalid batch boundaries do not. Observers are instance-local,
 explicitly removable, snapshot-delivered, and exception-isolated. Notification
 delivery never drains the queue or synchronously executes the renderer.
+Reentrant notification delivery is iterative and bounded to 1,024 events per
+synchronous turn; excess notification intent is preserved and reported through
+the observer-error channel when available. Inactive subscriptions release their
+owner and callback references and remain safe to release again. If work-state
+observation fails after a committed `endBatch()`, the batch result remains
+successful, the failure is reported through the observer-error boundary, and no
+unverified completion hint is emitted.
 
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported
@@ -106,10 +113,10 @@ RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
   corepack pnpm benchmark:m5.2:notifications
 ```
 
-The benchmark uses fixed changed-write workloads with zero, one, and two
-observers, and has no pass/fail threshold. It measures Rust/WASM/TypeScript
-runtime overhead only; it is not automatic scheduler or browser performance
-evidence. No automatic scheduling, root execution coordinator, priority,
+The benchmark uses checked, interleaved changed-write workloads with zero, one,
+and two observers, plus a current direct-WASM boundary baseline. It has no
+pass/fail threshold. It measures Rust/WASM/TypeScript runtime overhead only;
+it is not automatic scheduler or browser performance evidence. No automatic scheduling, root execution coordinator, priority,
 continuation, recovery, or new renderer API is included in M5.2. See
 [the M5.2 contract record](docs/m5.2-runtime-notification.md).
 

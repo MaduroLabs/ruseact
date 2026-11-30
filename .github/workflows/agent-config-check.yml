@@ -241,6 +241,10 @@ jobs:
         env:
           RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
         run: corepack pnpm test:m5.2:notifications
+      - name: Run TypeScript runtime ABI regression tests
+        env:
+          RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
+        run: corepack pnpm test:runtime
 
   benchmark:
     name: Benchmark (M2.5)

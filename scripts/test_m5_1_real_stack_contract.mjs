@@ -93,7 +93,7 @@ try {
     value(runtime.onInvalidation(() => {
       secondSubscription.unsubscribe();
       thirdSubscription = value(runtime.onInvalidation(() => events.push("third")), "third observer");
-      throw new Error("observer failure");
+      assert.fail("callback assertion must be reported outside delivery");
     }), "first observer");
     secondSubscription = value(runtime.onInvalidation(() => { secondCalls += 1; }), "second observer");
     value(runtime.onInvalidation(() => events.push("survivor")), "survivor observer");
@@ -102,9 +102,10 @@ try {
     assert.deepEqual(events, ["survivor"]);
     assert.equal(observerErrors.length, 1);
     assert.equal(observerErrors[0].phase, "invalidation");
-    assert.equal(observerErrors[0].error.message, "observer failure");
+    assert.match(observerErrors[0].error.message, /callback assertion must be reported/);
     assert.equal(value(runtime.set(signal, 2), "second delivery"), "changed");
     assert.deepEqual(events, ["survivor", "survivor", "third"]);
+    assert.equal(thirdSubscription.unsubscribe().ok, true);
     assert.equal(thirdSubscription.unsubscribe().ok, true);
   });
 
@@ -135,6 +136,70 @@ try {
     value(runtime.beginBatch(), "batch begin");
     value(runtime.endBatch(), "batch end");
     assert.deepEqual(batchEvents, ["completed", "completed"]);
+  });
+
+  await scenario("finite and non-convergent invalidation reentrancy is bounded", async (runtime) => {
+    const signal = value(runtime.createSignal(0), "bounded signal");
+    const diagnostics = [];
+    const nestedWrites = [];
+    value(runtime.onObserverError((event) => {
+      if (event.error instanceof Error && event.error.message.includes("reentrancy budget")) {
+        diagnostics.push(event);
+      }
+    }), "reentrancy diagnostic observer");
+
+    let finiteCalls = 0;
+    let finiteSubscription;
+    finiteSubscription = value(runtime.onInvalidation(() => {
+      finiteCalls += 1;
+      if (finiteCalls < 128) {
+        nestedWrites.push(runtime.set(signal, finiteCalls + 1));
+      } else {
+        finiteSubscription.unsubscribe();
+      }
+    }), "finite observer");
+    assert.equal(value(runtime.set(signal, 1), "finite root write"), "changed");
+    assert.equal(finiteCalls, 128);
+    assert.equal(nestedWrites.length, 127);
+    assert.equal(nestedWrites.every((result) => result.ok && result.value === "changed"), true);
+    assert.equal(value(runtime.get(signal), "finite final value"), 128);
+
+    let nonConvergentCalls = 0;
+    let nonConvergentSubscription;
+    nonConvergentSubscription = value(runtime.onInvalidation(() => {
+      nonConvergentCalls += 1;
+      nestedWrites.push(runtime.set(signal, 1000 + nonConvergentCalls));
+      if (nonConvergentCalls === 1024) {
+        nonConvergentSubscription.unsubscribe();
+      }
+    }), "non-convergent observer");
+    assert.equal(value(runtime.set(signal, 1000), "non-convergent root write"), "changed");
+    assert.equal(nonConvergentCalls, 1024);
+    assert.equal(diagnostics.length, 1);
+    assert.equal(nestedWrites.every((result) => result.ok && result.value === "changed"), true);
+  });
+
+  await scenario("error-observer reentrancy is iterative and isolated", async (runtime) => {
+    const signal = value(runtime.createSignal(0), "error reentrancy signal");
+    let invalidations = 0;
+    let errorEvents = 0;
+    let recoveryResult;
+    value(runtime.onInvalidation(() => {
+      invalidations += 1;
+      if (invalidations === 1) {
+        throw new Error("first invalidation failure");
+      }
+    }), "failing invalidation observer");
+    value(runtime.onObserverError(() => {
+      errorEvents += 1;
+      if (errorEvents === 1) {
+        recoveryResult = runtime.set(signal, 2);
+      }
+    }), "reentrant error observer");
+    assert.equal(value(runtime.set(signal, 1), "error reentrancy root write"), "changed");
+    assert.equal(invalidations, 2);
+    assert.equal(errorEvents, 1);
+    assert.deepEqual(recoveryResult, { ok: true, value: "changed" });
   });
 
   await scenario("nested batches emit one outermost completion notification", async (runtime) => {
@@ -200,12 +265,20 @@ try {
   const malformed = await makeRuntime(runtimeModule, malformedModule);
   try {
     const errors = [];
+    const batchEvents = [];
     value(malformed.onObserverError((event) => errors.push(event.phase)), "malformed error observer");
+    value(malformed.onBatchComplete((event) => batchEvents.push(event.kind)), "malformed batch observer");
     expectError(malformed.observeWorkState(), "internal_invariant", "malformed state");
+    const signal = value(malformed.createSignal(0), "malformed signal");
+    const computation = value(malformed.createComputation(), "malformed computation");
+    value(malformed.subscribe(signal, computation), "malformed subscribe");
     value(malformed.beginBatch(), "malformed begin");
+    assert.equal(value(malformed.set(signal, 1), "malformed batched write"), "changed");
     const ended = malformed.endBatch();
     assert.equal(ended.ok, true, "committed batch remains successful");
     assert.deepEqual(errors, ["batch-completion"]);
+    assert.deepEqual(batchEvents, []);
+    assert.deepEqual(value(malformed.drainPendingComputations(), "malformed pending preservation"), [computation]);
   } finally {
     assert.equal(malformed.dispose().ok, true);
   }
@@ -230,6 +303,7 @@ try {
   expectError(disposedRuntime.observeWorkState(), "disposed_instance", "post-disposal observation");
   expectError(disposedRuntime.onInvalidation(() => {}), "disposed_instance", "post-disposal registration");
   assert.equal(disposedSubscription.unsubscribe().ok, true, "disposed subscription cleanup");
+  assert.equal(disposedSubscription.unsubscribe().ok, true, "disposed subscription remains idempotent");
 
   console.log(JSON.stringify({
     schemaVersion: 2,

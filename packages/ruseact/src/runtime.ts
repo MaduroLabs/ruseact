@@ -92,14 +92,35 @@ function handleError(
 
 type ObserverKind = "invalidation" | "batch-completion" | "observer-error";
 
+const MAX_SYNCHRONOUS_NOTIFICATION_EVENTS = 1024;
+
+type QueuedNotification =
+  | {
+      readonly kind: "invalidation";
+      readonly event: ReactiveInvalidationEvent;
+    }
+  | {
+      readonly kind: "batch-completion";
+      readonly event: ReactiveBatchCompletionEvent;
+    }
+  | {
+      readonly kind: "observer-error";
+      readonly event: ReactiveObserverError;
+    };
+
 class ObserverSubscriptionImpl implements ReactiveObserverSubscription {
   private active = true;
+  private owner: ReactiveCoreImpl | undefined;
+  private callback: ((event: unknown) => void) | undefined;
 
   constructor(
-    private readonly owner: ReactiveCoreImpl,
+    owner: ReactiveCoreImpl,
     readonly kind: ObserverKind,
-    private readonly callback: (event: unknown) => void,
-  ) {}
+    callback: (event: unknown) => void,
+  ) {
+    this.owner = owner;
+    this.callback = callback;
+  }
 
   isActive(): boolean {
     return this.active;
@@ -107,24 +128,32 @@ class ObserverSubscriptionImpl implements ReactiveObserverSubscription {
 
   invalidate(): void {
     this.active = false;
+    this.owner = undefined;
+    this.callback = undefined;
   }
 
   unsubscribe(): CoreResult<void> {
     if (!this.active) {
       return success(undefined);
     }
-    if (this.owner.isDisposed()) {
+    const owner = this.owner;
+    if (owner === undefined || owner.isDisposed()) {
       this.active = false;
+      this.owner = undefined;
+      this.callback = undefined;
       return failure(makeError("disposed_instance", "unsubscribe_observer"));
     }
     this.active = false;
-    this.owner.removeObserver(this);
+    this.owner = undefined;
+    this.callback = undefined;
+    owner.removeObserver(this);
     return success(undefined);
   }
 
   notify(event: unknown): void {
-    if (this.active) {
-      this.callback(event);
+    const callback = this.callback;
+    if (this.active && callback !== undefined) {
+      callback(event);
     }
   }
 }
@@ -134,6 +163,9 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   private readonly computationStates = new Set<ComputationState>();
   private readonly computationsByIdentity = new Map<string, ComputationState>();
   private readonly observers = new Set<ObserverSubscriptionImpl>();
+  private readonly notificationQueue: QueuedNotification[] = [];
+  private deliveringNotifications = false;
+  private notificationBudgetDiagnosticQueued = false;
   private deliveringObserverErrors = false;
   private disposed = false;
 
@@ -198,7 +230,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       return result;
     }
     if (result.value) {
-      this.notifyObservers("invalidation", { kind: "changed-write" }, "invalidation");
+      this.enqueueNotification("invalidation", { kind: "changed-write" });
     }
     return success(result.value ? "changed" : "unchanged");
   }
@@ -379,6 +411,13 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       return result;
     }
 
+    if (
+      !this.hasActiveObserver("batch-completion") &&
+      !this.hasActiveObserver("observer-error")
+    ) {
+      return success(undefined);
+    }
+
     let state: CoreResult<ReactiveWorkState>;
     try {
       state = this.observeWorkState();
@@ -394,11 +433,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       return success(undefined);
     }
     if (state.value.batchDepth === 0) {
-      this.notifyObservers(
-        "batch-completion",
-        { kind: "outermost-batch-completed" },
-        "batch-completion",
-      );
+      this.enqueueNotification("batch-completion", { kind: "outermost-batch-completed" });
     }
     return success(undefined);
   }
@@ -504,6 +539,8 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       observer.invalidate();
     }
     this.observers.clear();
+    this.notificationQueue.length = 0;
+    this.notificationBudgetDiagnosticQueued = false;
     releaseWasmResource(this.bridge, "dispose.free");
     return success(undefined);
   }
@@ -529,33 +566,119 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
     }
     const subscription = new ObserverSubscriptionImpl(this, kind, observer);
     this.observers.add(subscription);
+    this.drainNotificationQueue();
     return success(subscription);
   }
 
-  private notifyObservers(
+  private hasActiveObserver(kind: ObserverKind): boolean {
+    for (const observer of this.observers) {
+      if (observer.isActive() && observer.kind === kind) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private enqueueNotification(
     kind: Exclude<ObserverKind, "observer-error">,
     event: ReactiveInvalidationEvent | ReactiveBatchCompletionEvent,
-    phase: ReactiveObserverPhase,
+  ): void {
+    if (!this.hasActiveObserver(kind)) {
+      return;
+    }
+    this.notificationQueue.push({ kind, event } as QueuedNotification);
+    this.drainNotificationQueue();
+  }
+
+  private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
+    if (!this.hasActiveObserver("observer-error") || this.deliveringObserverErrors) {
+      return;
+    }
+    this.notificationQueue.push({
+      kind: "observer-error",
+      event: { phase, error },
+    });
+    this.drainNotificationQueue();
+  }
+
+  private drainNotificationQueue(): void {
+    if (this.deliveringNotifications || this.disposed) {
+      return;
+    }
+    this.deliveringNotifications = true;
+    let deliveredEvents = 0;
+    try {
+      while (this.notificationQueue.length > 0) {
+        if (deliveredEvents >= MAX_SYNCHRONOUS_NOTIFICATION_EVENTS) {
+          if (
+            !this.notificationBudgetDiagnosticQueued &&
+            this.hasActiveObserver("observer-error")
+          ) {
+            this.notificationBudgetDiagnosticQueued = true;
+            this.notificationQueue.push({
+              kind: "observer-error",
+              event: {
+                phase: "invalidation",
+                error: new Error("synchronous notification reentrancy budget exhausted"),
+              },
+            });
+          }
+          const diagnostic = this.notificationQueue.find(
+            (notification) => notification.kind === "observer-error",
+          );
+          if (diagnostic !== undefined) {
+            this.notificationQueue.splice(this.notificationQueue.indexOf(diagnostic), 1);
+            this.notificationBudgetDiagnosticQueued = false;
+            this.deliverObserverError(diagnostic.event);
+          }
+          break;
+        }
+
+        const notification = this.notificationQueue.shift();
+        if (notification === undefined) {
+          break;
+        }
+        if (notification.kind === "observer-error") {
+          this.notificationBudgetDiagnosticQueued = false;
+        }
+        deliveredEvents += 1;
+        if (notification.kind === "observer-error") {
+          this.deliverObserverError(notification.event);
+        } else {
+          this.deliverObserverNotification(notification);
+        }
+      }
+    } finally {
+      this.deliveringNotifications = false;
+    }
+  }
+
+  private deliverObserverNotification(
+    notification: Exclude<QueuedNotification, { kind: "observer-error" }>,
   ): void {
     const snapshot = Array.from(this.observers);
     for (const observer of snapshot) {
-      if (!observer.isActive() || observer.kind !== kind || !this.observers.has(observer)) {
+      if (
+        !observer.isActive() ||
+        observer.kind !== notification.kind ||
+        !this.observers.has(observer)
+      ) {
         continue;
       }
       try {
-        observer.notify(event);
+        observer.notify(notification.event);
       } catch (error) {
+        const phase: ReactiveObserverPhase = notification.kind;
         this.reportObserverFailure(phase, error);
       }
     }
   }
 
-  private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
+  private deliverObserverError(event: ReactiveObserverError): void {
     if (this.deliveringObserverErrors) {
       return;
     }
     this.deliveringObserverErrors = true;
-    const event: ReactiveObserverError = { phase, error };
     try {
       const snapshot = Array.from(this.observers);
       for (const observer of snapshot) {

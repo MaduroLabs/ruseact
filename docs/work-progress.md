@@ -777,9 +777,20 @@ and only then update `MaduroLabs/ruseact-example`.
   lifecycle, reentrancy, paused/faulted, overflow, and destructive snapshot
   failure scenarios. Hosted Chromium remains authoritative because InstaBox
   may reject local loopback binding with `listen EPERM`.
+- [x] M5.4-R1 preserves `running` during synchronous generated-work
+  notifications in both coordinator eligibility paths. Added real generated-
+  WASM regressions for manual and explicit nested flush rejection, automatic
+  partial-snapshot failure/no-replay behavior, independently generated Rust
+  pending work, terminal fault handling, and cleanup failure injection with
+  retained ownership and stale-callback cancellation.
+- [x] M2.5 investigation isolated the hosted failure to
+  `typescript-runtime/stale_handle_validation/256`: direct WASM remained
+  valid, while the TypeScript row exhausted its unchanged calibration limit
+  with quantized samples. Local Node and Chromium reruns each passed 263/263
+  rows with the existing validator and thresholds unchanged.
 - [x] Local validation passed Rust formatting, Clippy, 36 core tests, 13 WASM
   tests, wasm32 checking, TypeScript checking, Node/WASM runtime and M5.2
-  notification suites, Chromium coordinator/lifecycle 335 checks, existing
+  notification suites, Chromium coordinator/lifecycle 411 checks, existing
   Chromium regressions, and installed alpha.1 package consumers. The frozen
   pnpm install was blocked by the read-only store lock; the preinstalled
   dependency set was used for the passing checks.

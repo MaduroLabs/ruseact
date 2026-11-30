@@ -380,7 +380,12 @@ export function createRootExecutionCoordinator(
       } else {
         deferredRequestKind = undefined;
       }
-      if (state.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
+      if (
+        state.hasPendingWork &&
+        executionState !== "paused" &&
+        executionState !== "faulted" &&
+        executionState !== "running"
+      ) {
         executionState = "pending";
       }
       return { eligible: false };
@@ -504,7 +509,11 @@ export function createRootExecutionCoordinator(
       settleAuthoritativeQuiescence(state.value);
       return success(undefined);
     }
-    if (executionState !== "paused" && executionState !== "faulted") {
+    if (
+      executionState !== "paused" &&
+      executionState !== "faulted" &&
+      executionState !== "running"
+    ) {
       executionState = "pending";
       return request(eligibility.requestKind ?? kind);
     }

@@ -964,6 +964,16 @@ Chromium is the authoritative browser result in that environment. See
 priority system, time slicing, rollback, replay, or React compatibility claim
 is added.
 
+M5.4-R1 review hardening preserves `running` during synchronous generated-work
+notifications and adds real generated-WASM coverage for nested explicit flush
+rejection, automatic partial-snapshot failure, and cleanup failure injection.
+The R1 browser proof checks committed partial progress, no snapshot replay,
+pending Rust work preservation, terminal `faulted` behavior, stale callback
+invalidation, fail-closed ownership retention, and genuine cleanup diagnostics.
+The local Chromium proof passed 411 checks. A local Node and Chromium M2.5
+rerun each produced 263 valid rows; the benchmark validator and dispersion
+thresholds were not changed.
+
 ## Manual-approval main-only workflow
 
 Ruseact uses a main-only, strictly manual and protected workflow for every

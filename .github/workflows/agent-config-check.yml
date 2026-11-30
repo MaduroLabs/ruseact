@@ -204,6 +204,52 @@ jobs:
           RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.1-node-bindgen
         run: corepack pnpm test:m5.1:real-stack
 
+  m5_2:
+    name: M5.2 runtime notification foundation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install WASM target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install matching wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Build release WASM
+        run: cargo build -p ruseact-wasm --target wasm32-unknown-unknown --release --locked
+      - name: Generate Node WASM bindings
+        run: |
+          mkdir -p target/m5.2-node-bindgen
+          wasm-bindgen \
+            target/wasm32-unknown-unknown/release/ruseact_wasm.wasm \
+            --target nodejs \
+            --out-dir target/m5.2-node-bindgen
+      - name: Run production notification contract tests
+        env:
+          RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
+        run: corepack pnpm test:m5.2:notifications
+      - name: Run TypeScript runtime ABI regression tests
+        env:
+          RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
+        run: corepack pnpm test:runtime
+      - name: Run M5.2-R3 notification overflow acceptance
+        env:
+          RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
+        run: corepack pnpm test:m5.2:r3
+
   benchmark:
     name: Benchmark (M2.5)
     if: github.event_name == 'pull_request'

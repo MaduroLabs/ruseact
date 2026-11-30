@@ -1,7 +1,8 @@
 # M5 architecture decisions
 
-Status: **working architecture registry supplied for M5.1-R1 review; not a
-production implementation approval.**
+Status: **architecture design frozen; M5.1 approved for closure.** Production
+automatic execution implementation has not started and remains assigned to
+the separately gated M5.2–M5.7 milestones.
 
 This file records the 120 decisions supplied for M5.1-R1: G1–G6 contain 110
 architecture decisions and G7 contains 10 governance and implementation
@@ -10,16 +11,58 @@ unique and present.
 
 ## Provenance
 
-- G1 descriptions and ID mappings are **normalized reconstructions from the
+- G1 descriptions and ID mappings remain **normalized reconstructions from the
   previous design discussion**, not a verified verbatim transcript. Their
-  substance is preserved as supplied and requires human review if exact
-  historical wording matters.
-- G7 is a **working process adopted by the M5.1-R1 prompt**, pending formal
-  registry confirmation. It governs this review but does not authorize an
-  automatic merge or production implementation.
-- The M5.1-R1 prompt is the authoritative source for this reconstruction. The
-  registry is used to reconcile validation evidence; proposed ADRs remain
-  recommendations until explicitly approved.
+  historical reconstruction provenance is preserved while the supplied
+  substance is accepted as the canonical baseline going forward.
+- G7 was initially a **working process adopted by the M5.1-R1 prompt**. It is
+  now formally approved as the governance baseline; its original provenance
+  remains recorded here.
+- The M5.1-R1 prompt supplied the registry reconstruction. The explicit human
+  approval recorded below accepts G1–G7, the four ADRs, and the three
+  refinements for the M5 architecture baseline. It does not mark future
+  production APIs or scheduler behavior as implemented.
+
+## Formal approval record
+
+On 2026-11-29, following the successful M5.1-R3 review of PR #72, human
+architecture approval accepted this registry as the canonical M5 baseline.
+The approval reviewed head was
+`ccff68f5539c0af64803848cb8525d5694e7642e`; PR #72 was subsequently merged
+into `main` as `6a7267816ff7cb12dbb9456e2398a808af214e70`.
+
+- All 120 G1–G7 decision IDs are approved and remain stable.
+- INV-01 through INV-15 remain mandatory.
+- M5.1 technical feasibility and findings F01–F10 are accepted as resolved
+  within the technical-validation scope.
+- Architecture status is **FROZEN**; M5.1 is **APPROVED FOR CLOSURE**.
+- Production notification, observation, batch-state, and scheduling features
+  remain unimplemented and are obligations for later approved milestones.
+
+## Accepted ADRs
+
+| ADR | Accepted direction |
+| --- | --- |
+| M5-001 | Runtime-level notification observer using successful changed-write hints. |
+| M5-002 | Authoritative, non-destructive Rust/WASM work-state observation. |
+| M5-003 | Rust-authoritative batch state with runtime notification after successful outermost batch completion. |
+| M5-004 | Recoverable PAUSED state and fail-stop FAULTED state; no automatic snapshot replay, retry, or rollback. |
+
+These ADRs approve the architecture direction and validation boundary. They do
+not claim that the production APIs or scheduler described by them already
+exist.
+
+## Accepted architecture refinements
+
+The following refinements are recorded separately from G1–G7 and do not change
+the existing decision IDs:
+
+- **REF-01:** Direct raw WASM writes are outside the supported automatic
+  execution contract.
+- **REF-02:** Minimal Rust/WASM ABI extensions are permitted for authoritative,
+  non-destructive work-state observation.
+- **REF-03:** Synchronous `resume()` during safety-diagnostic delivery must be
+  rejected; explicit recovery after delivery remains supported.
 
 ## G1 — Execution Model & Scheduling Philosophy
 
@@ -163,7 +206,9 @@ unique and present.
 
 ## G7 — Architecture Consolidation & Implementation Planning
 
-G7 is the working governance process pending formal registry confirmation.
+G7 originated as the working governance process supplied for M5.1-R1. Its
+historical provenance is preserved, and its ten decisions are now formally
+approved as the governance baseline.
 
 | ID | Decision |
 | --- | --- |
@@ -220,7 +265,8 @@ ABI extension as implemented.
 
 ## Public API reference for later milestones
 
-The intended direction is additive and remains design-only in M5.1:
+The intended direction is additive and remains design-only in M5.1; approval
+of the architecture does not implement these APIs:
 
 ```typescript
 interface ManualRootOptions {
@@ -247,6 +293,31 @@ Manual execution remains the default. Public status vocabulary is `inactive`,
 state and is not proof of reactive graph quiescence. Explicit `flush()` remains
 synchronous. `nextTick()`, `whenIdle()`, `whenSettled()`, public scheduling
 customization, and other asynchronous synchronization APIs remain deferred.
+
+## M5.2-R3 approved notification refinements
+
+These refinements amend the implementation treatment of the approved M5
+architecture without renumbering or changing the 120 G1–G7 registry entries:
+
+| ID | Refinement |
+| --- | --- |
+| N1 | Notification delivery is iterative and non-recursive. |
+| N2 | Reentrant invalidation hints are coalesced. |
+| N3 | Batch-completion intent is retained separately from invalidation intent. |
+| N4 | The runtime does not maintain an unbounded per-write notification backlog. |
+| N5 | Synchronous notification delivery rounds are bounded. |
+| N6 | Exhaustion enters an explicit notification-overflow state. |
+| N7 | Overflow emits a distinct structured diagnostic. |
+| N8 | Committed signal and batch operation results remain successful. |
+| N9 | Notification delivery recovery is explicit. |
+| N10 | Recovery is rejected during notification or diagnostic delivery. |
+| N11 | Recovery delivers coalesced hints, not historical per-write replay. |
+| N12 | Future coordinators re-observe authoritative Rust work state. |
+
+The approved hybrid is recorded in
+[ADR M5.2-R2-001](M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md) and implemented only
+in the TypeScript runtime notification boundary. It does not add a root
+coordinator, scheduler, renderer execution, or a duplicate Rust queue.
 
 ## M5.1 implementation boundary
 

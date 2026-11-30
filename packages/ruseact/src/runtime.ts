@@ -7,7 +7,21 @@ import {
 import type {
   CoreError,
   CoreResult,
+  ReactiveBatchCompletionEvent,
+  ReactiveBatchCompletionObserver,
   ReactiveCore,
+  ReactiveInvalidationEvent,
+  ReactiveInvalidationObserver,
+  ReactiveNotificationOverflow,
+  ReactiveNotificationOrigin,
+  ReactiveNotificationSource,
+  ReactiveNotificationStatus,
+  ReactiveObserverError,
+  ReactiveObserverErrorObserver,
+  ReactiveObserverPhase,
+  ReactiveObserverSubscription,
+  ReactiveRuntime,
+  ReactiveWorkState,
   SignalUpdate,
   SupportedScalar,
   WasmModuleLoader,
@@ -79,10 +93,75 @@ function handleError(
   return failure(makeError(code, operation, { resource }));
 }
 
-class ReactiveCoreImpl implements ReactiveCore {
+type ObserverKind = "invalidation" | "batch-completion" | "observer-error";
+
+const MAX_SYNCHRONOUS_NOTIFICATION_EVENTS = 1024;
+type NotificationKind = Exclude<ObserverKind, "observer-error">;
+
+class ObserverSubscriptionImpl implements ReactiveObserverSubscription {
+  private active = true;
+  private owner: ReactiveCoreImpl | undefined;
+  private callback: ((event: unknown) => void) | undefined;
+
+  constructor(
+    owner: ReactiveCoreImpl,
+    readonly kind: ObserverKind,
+    callback: (event: unknown) => void,
+  ) {
+    this.owner = owner;
+    this.callback = callback;
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  invalidate(): void {
+    this.active = false;
+    this.owner = undefined;
+    this.callback = undefined;
+  }
+
+  unsubscribe(): CoreResult<void> {
+    if (!this.active) {
+      return success(undefined);
+    }
+    const owner = this.owner;
+    if (owner === undefined || owner.isDisposed()) {
+      this.active = false;
+      this.owner = undefined;
+      this.callback = undefined;
+      return failure(makeError("disposed_instance", "unsubscribe_observer"));
+    }
+    this.active = false;
+    this.owner = undefined;
+    this.callback = undefined;
+    owner.removeObserver(this);
+    return success(undefined);
+  }
+
+  notify(event: unknown): void {
+    const callback = this.callback;
+    if (this.active && callback !== undefined) {
+      callback(event);
+    }
+  }
+}
+
+class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   private readonly signalStates = new Set<SignalState>();
   private readonly computationStates = new Set<ComputationState>();
   private readonly computationsByIdentity = new Map<string, ComputationState>();
+  private readonly observers = new Set<ObserverSubscriptionImpl>();
+  private pendingInvalidation = false;
+  private pendingBatchCompletion = false;
+  private pendingObserverError: ReactiveObserverError | undefined;
+  private suppressedObserverErrors = 0;
+  private notificationOverflowed = false;
+  private overflowDiagnostic: ReactiveNotificationOverflow | undefined;
+  private overflowDiagnosticPending = false;
+  private deliveringNotifications = false;
+  private deliveringObserverErrors = false;
   private disposed = false;
 
   constructor(private readonly bridge: WasmCoreBinding) {}
@@ -142,7 +221,13 @@ class ReactiveCoreImpl implements ReactiveCore {
       return failure(makeError("type_mismatch", "set_signal", { resource: "signal" }));
     }
     const result = callBridge("set_signal", () => this.bridge.set_signal(state.value.raw, value));
-    return result.ok ? success(result.value ? "changed" : "unchanged") : result;
+    if (!result.ok) {
+      return result;
+    }
+    if (result.value) {
+      this.enqueueNotification("invalidation");
+    }
+    return success(result.value ? "changed" : "unchanged");
   }
 
   disposeSignal<T extends SupportedScalar>(signal: SignalHandle<T>): CoreResult<void> {
@@ -316,7 +401,37 @@ class ReactiveCoreImpl implements ReactiveCore {
   }
 
   endBatch(): CoreResult<void> {
-    return this.callIfActive("end_batch", () => this.bridge.end_batch());
+    const result = this.callIfActive("end_batch", () => this.bridge.end_batch());
+    if (!result.ok) {
+      return result;
+    }
+
+    if (
+      !this.notificationOverflowed &&
+      !this.hasActiveObserver("batch-completion") &&
+      !this.hasActiveObserver("observer-error")
+    ) {
+      return success(undefined);
+    }
+
+    let state: CoreResult<ReactiveWorkState>;
+    try {
+      state = this.observeWorkState();
+    } catch (error) {
+      // The batch mutation has already committed. Keep that result successful
+      // while delivering an isolated diagnostic for the failed eligibility
+      // observation.
+      this.reportObserverFailure("batch-completion", error);
+      return success(undefined);
+    }
+    if (!state.ok) {
+      this.reportObserverFailure("batch-completion", state.error);
+      return success(undefined);
+    }
+    if (state.value.batchDepth === 0) {
+      this.enqueueNotification("batch-completion");
+    }
+    return success(undefined);
   }
 
   drainPendingComputations(): CoreResult<readonly ComputationHandle[]> {
@@ -345,6 +460,102 @@ class ReactiveCoreImpl implements ReactiveCore {
     return success(pending);
   }
 
+  observeWorkState(): CoreResult<ReactiveWorkState> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "observe_work_state"));
+    }
+    const result = callBridge("observe_work_state", () => this.bridge.observe_work_state());
+    if (!result.ok) {
+      return result;
+    }
+    if (
+      !isUint32Array(result.value) ||
+      result.value.length !== 2 ||
+      (result.value[0] !== 0 && result.value[0] !== 1)
+    ) {
+      return failure(makeError("internal_invariant", "observe_work_state", { kind: "internal" }));
+    }
+    return success({
+      hasPendingWork: result.value[0] === 1,
+      batchDepth: result.value[1],
+    });
+  }
+
+  observeNotificationStatus(): CoreResult<ReactiveNotificationStatus> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "observe_notification_status"));
+    }
+    return success({
+      state: this.notificationOverflowed ? "overflowed" : "ready",
+      hasPendingInvalidation: this.pendingInvalidation,
+      hasPendingBatchCompletion: this.pendingBatchCompletion,
+      hasPendingObserverError: this.pendingObserverError !== undefined,
+      ...(!this.notificationOverflowed || this.overflowDiagnostic === undefined
+        ? {}
+        : { overflow: this.overflowDiagnostic }),
+    });
+  }
+
+  resumeNotificationDelivery(): CoreResult<void> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "resume_notification_delivery"));
+    }
+    if (this.deliveringNotifications || this.deliveringObserverErrors) {
+      return failure(makeError("notification_reentrant_recovery", "resume_notification_delivery"));
+    }
+    if (!this.notificationOverflowed) {
+      return success(undefined);
+    }
+    if (
+      (this.pendingInvalidation && !this.hasActiveObserver("invalidation")) ||
+      (this.pendingBatchCompletion && !this.hasActiveObserver("batch-completion")) ||
+      (this.pendingObserverError !== undefined && !this.hasActiveObserver("observer-error"))
+    ) {
+      return failure(makeError("notification_no_observer", "resume_notification_delivery"));
+    }
+
+    this.notificationOverflowed = false;
+    if (!this.hasActiveObserver("observer-error")) {
+      this.overflowDiagnosticPending = false;
+    }
+    this.drainNotificationQueue();
+    if (this.notificationOverflowed) {
+      return failure(makeError("notification_overflow", "resume_notification_delivery"));
+    }
+    this.overflowDiagnostic = undefined;
+    return success(undefined);
+  }
+
+  onInvalidation(
+    observer: ReactiveInvalidationObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "invalidation",
+      observer as (event: unknown) => void,
+      "on_invalidation",
+    );
+  }
+
+  onBatchComplete(
+    observer: ReactiveBatchCompletionObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "batch-completion",
+      observer as (event: unknown) => void,
+      "on_batch_complete",
+    );
+  }
+
+  onObserverError(
+    observer: ReactiveObserverErrorObserver,
+  ): CoreResult<ReactiveObserverSubscription> {
+    return this.registerObserver(
+      "observer-error",
+      observer as (event: unknown) => void,
+      "on_observer_error",
+    );
+  }
+
   dispose(): CoreResult<void> {
     if (this.disposed) {
       return failure(makeError("disposed_instance", "dispose"));
@@ -365,8 +576,226 @@ class ReactiveCoreImpl implements ReactiveCore {
     this.signalStates.clear();
     this.computationStates.clear();
     this.computationsByIdentity.clear();
+    for (const observer of this.observers) {
+      observer.invalidate();
+    }
+    this.observers.clear();
+    this.pendingInvalidation = false;
+    this.pendingBatchCompletion = false;
+    this.pendingObserverError = undefined;
+    this.suppressedObserverErrors = 0;
+    this.notificationOverflowed = false;
+    this.overflowDiagnostic = undefined;
+    this.overflowDiagnosticPending = false;
     releaseWasmResource(this.bridge, "dispose.free");
     return success(undefined);
+  }
+
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  removeObserver(observer: ObserverSubscriptionImpl): void {
+    this.observers.delete(observer);
+  }
+
+  private registerObserver(
+    kind: ObserverKind,
+    observer: (event: unknown) => void,
+    operation: string,
+  ): CoreResult<ReactiveObserverSubscription> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", operation));
+    }
+    if (typeof observer !== "function") {
+      return failure(makeError("invalid_argument", operation));
+    }
+    const subscription = new ObserverSubscriptionImpl(this, kind, observer);
+    this.observers.add(subscription);
+    return success(subscription);
+  }
+
+  private hasActiveObserver(kind: ObserverKind): boolean {
+    for (const observer of this.observers) {
+      if (observer.isActive() && observer.kind === kind) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private enqueueNotification(
+    kind: NotificationKind,
+  ): void {
+    if (!this.notificationOverflowed && !this.hasActiveObserver(kind)) {
+      return;
+    }
+    if (kind === "invalidation") {
+      this.pendingInvalidation = true;
+    } else {
+      this.pendingBatchCompletion = true;
+    }
+    if (!this.notificationOverflowed) {
+      this.drainNotificationQueue();
+    }
+  }
+
+  private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
+    // Errors thrown by error observers themselves are intentionally isolated in
+    // deliverObserverError(). A committed operation performed by an error
+    // observer is different: if its post-commit observation fails, retain that
+    // diagnostic for the current bounded delivery turn instead of dropping it
+    // solely because the error observer is still being notified.
+    if (!this.deliveringObserverErrors && !this.hasActiveObserver("observer-error")) {
+      return;
+    }
+    if (this.pendingObserverError === undefined) {
+      this.pendingObserverError = { phase, error };
+      this.suppressedObserverErrors = 0;
+    } else {
+      this.suppressedObserverErrors += 1;
+    }
+    if (!this.notificationOverflowed && !this.deliveringObserverErrors) {
+      this.drainNotificationQueue();
+    }
+  }
+
+  private drainNotificationQueue(): void {
+    if (this.deliveringNotifications || this.disposed || this.notificationOverflowed) {
+      return;
+    }
+    this.deliveringNotifications = true;
+    let deliveredEvents = 0;
+    let lastSource: ReactiveNotificationOrigin = "invalidation";
+    try {
+      while (this.hasPendingNotification()) {
+        if (deliveredEvents >= MAX_SYNCHRONOUS_NOTIFICATION_EVENTS) {
+          this.enterNotificationOverflow(lastSource);
+          break;
+        }
+
+        deliveredEvents += 1;
+        if (this.overflowDiagnosticPending && this.overflowDiagnostic !== undefined) {
+          const diagnostic = this.overflowDiagnostic;
+          this.overflowDiagnosticPending = false;
+          this.deliverObserverError({
+            phase: "notification-overflow",
+            error: diagnostic,
+          });
+        } else if (this.pendingInvalidation) {
+          this.pendingInvalidation = false;
+          lastSource = "invalidation";
+          this.deliverObserverNotification("invalidation", { kind: "changed-write" });
+        } else if (this.pendingBatchCompletion) {
+          this.pendingBatchCompletion = false;
+          lastSource = "batch-completion";
+          this.deliverObserverNotification(
+            "batch-completion",
+            { kind: "outermost-batch-completed" },
+          );
+        } else {
+          const observerError = this.pendingObserverError;
+          this.pendingObserverError = undefined;
+          const suppressedCount = this.suppressedObserverErrors;
+          this.suppressedObserverErrors = 0;
+          if (observerError !== undefined) {
+            this.deliverObserverError(
+              suppressedCount === 0
+                ? observerError
+                : { ...observerError, suppressedCount },
+            );
+          }
+        }
+      }
+    } finally {
+      this.deliveringNotifications = false;
+    }
+  }
+
+  private hasPendingNotification(): boolean {
+    return (
+      this.overflowDiagnosticPending ||
+      this.pendingInvalidation ||
+      this.pendingBatchCompletion ||
+      this.pendingObserverError !== undefined
+    );
+  }
+
+  private enterNotificationOverflow(lastSource: ReactiveNotificationOrigin): void {
+    this.notificationOverflowed = true;
+    const source: ReactiveNotificationOrigin =
+      this.pendingInvalidation && this.pendingBatchCompletion
+        ? "mixed"
+        : this.pendingInvalidation
+          ? "invalidation"
+          : this.pendingBatchCompletion
+            ? "batch-completion"
+            : lastSource;
+    this.overflowDiagnostic = {
+      code: "notification_overflow",
+      source,
+      deliveryBudget: MAX_SYNCHRONOUS_NOTIFICATION_EVENTS,
+      retainedInvalidation: this.pendingInvalidation,
+      retainedBatchCompletion: this.pendingBatchCompletion,
+      suppressedObserverErrors: this.suppressedObserverErrors,
+    };
+    this.overflowDiagnosticPending = true;
+    if (this.hasActiveObserver("observer-error")) {
+      const diagnostic = this.overflowDiagnostic;
+      this.overflowDiagnosticPending = false;
+      this.deliverObserverError({
+        phase: "notification-overflow",
+        error: diagnostic,
+      });
+    }
+  }
+
+  private deliverObserverNotification(
+    kind: NotificationKind,
+    event: ReactiveInvalidationEvent | ReactiveBatchCompletionEvent,
+  ): void {
+    const snapshot = Array.from(this.observers);
+    for (const observer of snapshot) {
+      if (
+        !observer.isActive() ||
+        observer.kind !== kind ||
+        !this.observers.has(observer)
+      ) {
+        continue;
+      }
+      try {
+        observer.notify(event);
+      } catch (error) {
+        const phase: ReactiveObserverPhase = kind;
+        this.reportObserverFailure(phase, error);
+      }
+    }
+  }
+
+  private deliverObserverError(event: ReactiveObserverError): void {
+    if (this.deliveringObserverErrors) {
+      return;
+    }
+    this.deliveringObserverErrors = true;
+    try {
+      const snapshot = Array.from(this.observers);
+      for (const observer of snapshot) {
+        if (
+          !observer.isActive() ||
+          observer.kind !== "observer-error" ||
+          !this.observers.has(observer)
+        ) {
+          continue;
+        }
+        try {
+          observer.notify(event);
+        } catch {
+          // Error observers cannot recursively report their own failures.
+        }
+      }
+    } finally {
+      this.deliveringObserverErrors = false;
+    }
   }
 
   private callIfActive<T>(operation: string, callback: () => T): CoreResult<T> {
@@ -434,7 +863,7 @@ class ReactiveCoreImpl implements ReactiveCore {
 
 export async function createReactiveCore(
   loadWasm: WasmModuleLoader,
-): Promise<CoreResult<ReactiveCore>> {
+): Promise<CoreResult<ReactiveRuntime>> {
   let moduleValue: unknown;
   try {
     moduleValue = await loadWasm();

@@ -1040,25 +1040,22 @@ Alpha.1 artifacts generated on a dirty feature tree are development artifacts.
 The authoritative consumer handoff must rebuild from a verified clean
 promoted-main revision and record its own manifest, sizes, and checksums.
 
-## M5.1 validation status: automatic execution is not yet architecture-frozen
+## M5.1 validation status: architecture frozen, production execution deferred
 
-The M5.1 validation branch audits the proposed automatic execution constraints
-without adding a scheduler or changing the Rust/WASM ABI. The current
-architecture verifies Rust-owned signal invalidation, deterministic pending
-work, explicit nested batches, root-owned manual flush, one-pass execution,
-and fail-closed renderer lifecycle behavior. It does not yet provide a
-root-scoped invalidation notification, non-destructive pending observation, or
-an externally observable authoritative batch boundary.
+The M5.1 validation branch audited the proposed automatic execution
+constraints without adding a scheduler. At that closure checkpoint the
+production stack did not yet provide a root-scoped invalidation notification,
+non-destructive pending observation, or an externally observable authoritative
+batch boundary. M5.2 now adds that foundation without changing manual flush or
+execution semantics.
 
 The supplied M5 working registry is now recorded in
-[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 is explicitly
-a normalized reconstruction rather than a verified transcript, and G7 remains
-a working governance process pending formal confirmation. The M5.1 result is
-therefore **blocked**, not a new production implementation decision. Before
-M5.2 implementation, notification coverage, non-destructive pending
-observation, batch-state ownership, and failure/recovery semantics must be
-validated against the real stack. The source audit, validation matrix,
-isolated PoC, risk registry, and evidence record are in
+[M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md). G1 remains
+identified as a normalized historical reconstruction and G7 retains its
+working-process provenance, both of which are accepted as the canonical
+baseline by the formal M5.1 approval. The M5.1 result is **approved for
+closure** and the architecture design is **frozen**. The source audit,
+validation matrix, isolated PoC, risk registry, and evidence record are in
 [docs/m5.1-technical-validation.md](m5.1-technical-validation.md).
 
 The M5.1-R3 validation hardening adds a 22-scenario automatic-execution model,
@@ -1070,6 +1067,63 @@ observation and notification extensions. The experiment verifies candidate
 `hasPendingWork`/`batchDepth` observation, changed-write notification,
 outermost-batch notification, disposal, deduplication, and instance isolation
 on the real stack without modifying production sources. It does not add a
-scheduler, public API, or production ABI change. Production notification and
-authoritative observation remain unimplemented and require an approved M5.2
-design.
+scheduler, public API, or production ABI change. Production notification,
+authoritative observation, batch-state exposure, and automatic coordination
+remain unimplemented obligations for M5.2–M5.6; this closure does not mark
+those features complete.
+
+The accepted M5 ADRs are M5-001 runtime-level invalidation notification,
+M5-002 authoritative non-destructive work-state observation, M5-003
+Rust-authoritative batch state with outermost completion notification, and
+M5-004 PAUSED versus fail-stop FAULTED recovery without replay, retry, or
+rollback. REF-01 through REF-03 are recorded separately in the registry.
+
+## Decision 35: M5.2 adds the runtime notification foundation without scheduling
+
+M5.2 implements the production prerequisite for the future root-owned
+coordinator while keeping the runtime manual-only. `ReactiveGraph` exposes
+read-only `has_pending_work()` and `batch_depth()` observations. They are
+authoritative, non-destructive, and do not duplicate the pending queue or
+dependency graph. The existing explicit drain remains the only destructive
+operation and remains gated by the authoritative batch depth.
+
+`ruseact-wasm` exposes the minimal observation as a copied
+`Uint32Array([hasPendingWork, batchDepth])`, with checked `u32` conversion and
+structured disposed/resource errors. `packages/ruseact` maps this to
+`observeWorkState()` and provides runtime-local `onInvalidation`,
+`onBatchComplete`, and `onObserverError` subscriptions. Changed writes emit a
+hint only after the bridge reports a committed change; unchanged and failed
+writes do not. Successful outermost batch completion emits one eligibility
+hint. Notifications never drain work or execute a renderer flush.
+
+Observer delivery is snapshot-based, explicitly removable, instance-local,
+and exception-isolated. A committed operation remains successful if an
+observer throws; error observers receive the phase and original exception
+without recursive error delivery. The DOM renderer remains compatible with
+the structural `ReactiveCore` contract and its manual retained-write path;
+future coordinators can require the stronger `ReactiveRuntime` notification
+source at their own package boundary.
+
+M5.2-R3 adds the approved bounded notification-overflow contract. Reentrant
+invalidation and batch-completion intent are separate sticky hints rather than
+an unbounded per-write backlog. A 1,024-event synchronous delivery budget
+enters an explicit `overflowed` status and emits a structured
+`notification_overflow` diagnostic classified as invalidation,
+batch-completion, or mixed. `observeNotificationStatus()` is read-only, and
+`resumeNotificationDelivery()` explicitly delivers retained coalesced intent
+after observer correction. Recovery never drains Rust work, executes a flush,
+replays historical writes, or resumes implicitly from registration or later
+mutation. Committed signal and batch results remain successful. The future
+M5.3 coordinator must re-observe Rust work state and distinguish notification
+overflow from its own continuation safety limits.
+
+Old generated WASM modules fail closed with `unsupported_abi` because the
+observation export is required by the loader. Existing structural manual
+renderer consumers remain compatible because the new TypeScript methods are
+optional on `ReactiveCore`; `createReactiveCore()` returns the stronger
+`ReactiveRuntime` type. See [the M5.2 contract record](m5.2-runtime-notification.md).
+
+M5.2 does not add automatic roots, scheduling, microtasks, host tasks,
+continuation budgets, convergence guards, priority, renderer recovery, or
+execution callbacks. Those remain separately gated M5.3–M5.6 work; notification
+delivery recovery is a runtime safety operation, not root execution recovery.

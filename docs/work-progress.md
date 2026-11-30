@@ -648,7 +648,9 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded the supplied M5 architecture registry in
   [docs/M5_ARCHITECTURE_DECISIONS.md](M5_ARCHITECTURE_DECISIONS.md); the
   completeness validator confirms 120 unique decision IDs and INV-01 through
-  INV-15. G1 is a normalized reconstruction and G7 remains provisional.
+  INV-15. G1 remains a normalized historical reconstruction and G7 retains
+  its working-process provenance; both are now formally accepted as the
+  canonical architecture baseline.
 - [x] Hardened the validation model for paused manual steps, guarded error
   delivery, post-guard teardown, structured continuation-budget diagnostics,
   and bounded handler-triggered recovery loops.
@@ -666,10 +668,50 @@ and only then update `MaduroLabs/ruseact-example`.
   the temporary changes are deleted after the run and are not production API
   or ABI changes.
 - [x] Added the actual-source experiment to the hosted M5.1 validation job.
-- [ ] Architecture freeze remains blocked: notification, non-destructive
-  observation, authoritative batch-state, and recovery contracts are not yet
-  approved for production. Feasibility is now demonstrated on the actual
-  source stack, but the registry provenance and production contracts still
-  require explicit human approval. Do not begin M5.2.
-- [ ] No automatic scheduler, public notification API, Rust/WASM ABI change,
-  or production execution path was added by this validation milestone.
+- [x] Human architecture approval accepted all 120 G1–G7 decisions,
+  INV-01 through INV-15, ADRs M5-001 through M5-004, refinements REF-01
+  through REF-03, and findings F01–F10 within the M5.1 validation scope.
+- [x] Architecture design is frozen and M5.1 is approved for closure. The
+  production notification, observation, batch-state, and automatic execution
+  surfaces remain unimplemented obligations for M5.2–M5.6.
+- [x] M5.2 added read-only authoritative `has_pending_work()` and
+  `batch_depth()` observations to RustReactiveCore without duplicating the
+  pending queue or changing destructive drain behavior.
+- [x] Exposed the checked WASM `observe_work_state()` contract as copied
+  `[hasPendingWork, batchDepth]` data; disposed instances and unrepresentable
+  batch depths fail with structured errors.
+- [x] Added the TypeScript `ReactiveRuntime` observation contract,
+  changed-write invalidation hints, outermost batch-completion hints, explicit
+  observer subscriptions, snapshot delivery, and observer-error isolation.
+- [x] Hardened M5.2 notification delivery with bounded iterative reentrancy,
+  preserved queued intent, inactive-subscription reference release, committed
+  batch-result handling when observation fails, and callback-assertion tests.
+- [x] Added real generated Node/WASM production contract scenarios for
+  observation, deduplication, nested/asynchronous batches, lifecycle,
+  malformed responses, unknown identities, bounded reentrancy, and independent
+  instances. The TypeScript regression suite also covers legacy ABI rejection
+  and malformed observation cleanup.
+- [x] Migrated the M5.1 actual-source experiment to the historical M5.1
+  merge baseline `6a7267816ff7cb12dbb9456e2398a808af214e70`; its test-only
+  evidence remains reproducible and is not presented as production evidence.
+- [x] Added the M5.2 notification-overhead benchmark with interleaved observer
+  counts, checked successful operations, a current direct-WASM boundary
+  baseline, and no performance threshold; the production contract is covered
+  by hosted CI.
+- [x] M5.2-R3 implemented the approved bounded coalesced notification contract:
+  separate invalidation and batch-completion intent, explicit overflow state,
+  structured diagnostics, bounded retained observer errors, and explicit
+  `resumeNotificationDelivery()` recovery. The real generated WASM acceptance
+  probe covers 1,025- and 2,048-event chains, fanout, repeated overflow,
+  mixed-source diagnostics, observer correction, disposal, and Rust pending
+  work preservation. The original R2 limitation evidence remains historical.
+- [x] M5.2-R4 resolved the final notification review findings: post-commit
+  observation failures remain reportable during error delivery, and the real
+  generated-WASM acceptance evidence separately verifies exact 1,025/2,048
+  finite completion, multi-write fanout, subscribed pending work, and open
+  authoritative batch depth. The M3.5 benchmark artifact investigation found
+  one unrelated native-DOM timer-calibration variance; its integrity gate and
+  thresholds were not changed, and the unchanged hosted rerun passed on the
+  R4 head.
+- [ ] M5.3 root execution coordination, automatic scheduling, continuation,
+  convergence guards, and execution-state recovery have not started.

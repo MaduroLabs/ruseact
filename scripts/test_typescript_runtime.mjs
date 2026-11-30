@@ -62,6 +62,23 @@ try {
   );
   const wasmModule = await import(pathToFileURL(wasmModulePath).href);
 
+  let legacyFreed = false;
+  class LegacyCore extends wasmModule.WasmCore {
+    constructor() {
+      super();
+      this.observe_work_state = undefined;
+    }
+
+    free() {
+      legacyFreed = true;
+      super.free();
+    }
+  }
+
+  const legacyResult = await runtime.createReactiveCore(async () => ({ WasmCore: LegacyCore }));
+  error(legacyResult, "unsupported_abi", "internal");
+  assert.equal(legacyFreed, true, "legacy ABI rejection must release the bridge core");
+
   const initializationFailure = await runtime.createReactiveCore(async () => {
     throw new Error("loader failure is normalized");
   });
@@ -151,6 +168,18 @@ try {
   ok(corrupt.set(corruptSignal, 1));
   error(corrupt.drainPendingComputations(), "internal_invariant", "internal");
   ok(corrupt.dispose());
+
+  class MalformedStateCore extends wasmModule.WasmCore {
+    observe_work_state() {
+      return new Uint32Array([1]);
+    }
+  }
+
+  const malformedState = ok(
+    await runtime.createReactiveCore(async () => ({ WasmCore: MalformedStateCore })),
+  );
+  error(malformedState.observeWorkState(), "internal_invariant", "internal");
+  ok(malformedState.dispose());
 
   console.log("M2.3 TypeScript runtime real-WASM integration test passed");
 } finally {

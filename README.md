@@ -878,11 +878,10 @@ bundler compatibility and DOM integration are deferred to M2.4.
 
 ## M5.3 root execution coordinator
 
-M5.3 adds an internal, root-local automatic execution coordinator above the
-M5.2 notification source. The existing public `createRoot()` remains manual;
-the internal `createAutomaticRoot()` path is used for production-stack browser
-verification while the final public automatic-root options and status API stay
-deferred to M5.5.
+M5.3 added an internal, root-local automatic execution coordinator above the
+M5.2 notification source. Its implementation record intentionally described a
+manual-only public boundary; M5.5 now exposes the approved automatic-root
+options and status surface through the same public `createRoot()` entry point.
 
 The coordinator observes authoritative Rust work state before activation and
 before every flush. It requests one initial microtask for eligible work and
@@ -901,7 +900,7 @@ safety boundary is hit, the coordinator settles the paused state before
 delivering diagnostics and preserves authoritative pending work. Runtime
 notification overflow is diagnosed separately and is never recovered
 implicitly. PAUSED/FAULTED public lifecycle recovery, automatic-root overloads,
-and error-reporting API details remain M5.4–M5.5 work. During an active
+and error-reporting API details were deferred to M5.5. During an active
 destructive binding snapshot, a temporarily empty Rust queue does not settle
 the chain; the coordinator remains running until post-flush observation. A
 confirmed closed-batch quiescence invalidates obsolete callbacks before new
@@ -947,8 +946,9 @@ and resume calls are rejected while controlled teardown remains available.
 Destructively consumed binding snapshots are not replayed or rolled back, and
 their progress metadata remains the failure evidence boundary. Automatic
 errors are delivered after fault state and guard settlement, with a host error
-fallback when no internal observer is supplied. The public automatic-root API
-and final status/error surface remain M5.5 work.
+fallback when no internal observer is supplied. At the M5.4 boundary the
+public automatic-root API and final status/error surface were still deferred;
+M5.5 records their approved implementation.
 
 The generated-WASM Chromium lifecycle and coordinator proof is run by the
 hosted browser job with:

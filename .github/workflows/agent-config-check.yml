@@ -140,6 +140,10 @@ jobs:
         env:
           RUSEACT_BROWSER_BINDGEN_OUT: ${{ github.workspace }}/target/m2.4-browser-bindgen
         run: pnpm test:browser:e2e
+      - name: Run real Chromium M5.3 coordinator tests
+        env:
+          RUSEACT_BROWSER_BINDGEN_OUT: ${{ github.workspace }}/target/m2.4-browser-bindgen
+        run: pnpm test:browser:coordinator
       - name: Build experimental package distribution
         run: corepack pnpm build:distribution
       - name: Pack and validate experimental packages

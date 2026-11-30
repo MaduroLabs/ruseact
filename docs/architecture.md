@@ -1127,3 +1127,51 @@ M5.2 does not add automatic roots, scheduling, microtasks, host tasks,
 continuation budgets, convergence guards, priority, renderer recovery, or
 execution callbacks. Those remain separately gated M5.3–M5.6 work; notification
 delivery recovery is a runtime safety operation, not root execution recovery.
+
+## Decision 36: M5.3 adds an internal root-local execution coordinator
+
+M5.3 implements the first production coordinator above the accepted M5.2
+runtime notification source. The coordinator is owned by an individual DOM
+root and stores only scheduling metadata, a bounded diagnostic log, and a
+continuation count. Rust remains authoritative for pending computation IDs,
+dirty state, signal values, dependency edges, and nested batch depth. The
+coordinator never duplicates the dependency graph or pending queue.
+
+The existing public `createRoot(container, runtime)` remains manual-only. An
+internal `createAutomaticRoot()` path is used by the production-stack browser
+verification and is not re-exported by the package façade. Final public root
+options, status snapshots, structured error delivery, and recovery belong to
+M5.4–M5.5.
+
+An eligible changed-write or outermost-batch hint causes an authoritative
+`observeWorkState()` read. If work exists outside an open batch, the coordinator
+requests one microtask. Work generated while the one-pass binding snapshot is
+running is deferred to a future host task; a root-local request epoch prevents
+stale callbacks from executing or clearing newer requests. Repeated hints are
+coalesced, explicit manual flush invalidates outstanding automatic requests,
+and no recursive flush or polling is introduced. A small host-execution context
+marker ensures synchronous cross-root generated work takes the future-task
+boundary without becoming global scheduler state.
+
+Coordinator activation follows successful synchronous mount and immediately
+checks notification status and authoritative work state, covering pending work
+created before observer registration. Open batches defer eligibility without a
+TypeScript batch counter. Notification overflow and observation failures pause
+automatic scheduling and produce diagnostics; they are never recovered
+implicitly and do not rewrite already committed signal or batch results.
+
+The validated continuation budget defaults to three host-task continuations.
+Exhaustion invalidates the request, enters an internal paused state, emits a
+`continuation_budget_exhausted` diagnostic distinct from runtime
+`notification_overflow`, and leaves Rust pending work untouched. The internal
+resume seam re-observes Rust state after correction but does not drain work,
+replay a snapshot, or implement public root recovery. Automatic execution,
+priority, time slicing, concurrent rendering, and public scheduler
+customization remain out of scope.
+
+The real generated-WASM Chromium harness is
+`scripts/test_browser_coordinator.mjs`; hosted CI runs it after the existing
+browser suite. Its coverage includes microtask bootstrap, write coalescing,
+batch gating, explicit-flush cancellation, future-task generated work,
+continuation pause/resume, cross-runtime isolation, and cross-root generated
+work. See [the M5.3 coordinator record](m5.3-root-execution-coordinator.md).

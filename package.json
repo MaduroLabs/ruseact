@@ -24,6 +24,7 @@
     "test:browser:compiler": "node scripts/test_browser_compiler.mjs",
     "test:browser:conditional": "node scripts/test_browser_conditional.mjs",
     "test:browser:keyed": "node scripts/test_browser_keyed.mjs",
+    "test:browser:coordinator": "node scripts/test_browser_coordinator.mjs",
     "test:m5.1": "node scripts/test_m5_1_automatic_execution.mjs",
     "test:m5.1:contract": "node scripts/test_m5_1_experimental_contract.mjs",
     "test:m5.1:actual-contract": "node scripts/test_m5_1_actual_contract.mjs",

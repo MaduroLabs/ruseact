@@ -871,6 +871,45 @@ RUSEACT_WASM_BINDGEN_OUT=/tmp/ruseact-m2.3-bindgen \
 This verifies the Node/WASM loading path and runtime behavior only. Browser
 bundler compatibility and DOM integration are deferred to M2.4.
 
+## M5.3 root execution coordinator
+
+M5.3 adds an internal, root-local automatic execution coordinator above the
+M5.2 notification source. The existing public `createRoot()` remains manual;
+the internal `createAutomaticRoot()` path is used for production-stack browser
+verification while the final public automatic-root options and status API stay
+deferred to M5.5.
+
+The coordinator observes authoritative Rust work state before activation and
+before every flush. It requests one initial microtask for eligible work and
+uses a future host task for work generated during a binding snapshot. It
+coalesces repeated hints, invalidates stale callbacks when an explicit flush
+runs, respects the authoritative outermost batch boundary, and never drains
+Rust work for inspection or recursively flushes generated work. Each root owns
+its own scheduling metadata and continuation budget; there is no global
+scheduler or second reactive queue.
+
+When a continuation budget or work-state observation safety boundary is hit,
+the coordinator pauses automatic execution, records structured diagnostics,
+and preserves authoritative pending work. Runtime notification overflow is
+diagnosed separately and is never recovered implicitly. PAUSED/FAULTED public
+lifecycle recovery, automatic-root overloads, and error-reporting API details
+remain M5.4–M5.5 work.
+
+The real generated-WASM browser proof is reproducible with:
+
+```bash
+cargo build -p ruseact-wasm --target wasm32-unknown-unknown --release --locked
+wasm-bindgen target/wasm32-unknown-unknown/release/ruseact_wasm.wasm \
+  --target web --out-dir target/m5.3-browser-bindgen
+RUSEACT_BROWSER_BINDGEN_OUT="$PWD/target/m5.3-browser-bindgen" \
+  corepack pnpm test:browser:coordinator
+```
+
+The hosted Chromium job is authoritative where InstaBox loopback binding is
+restricted. This milestone adds no computation execution, priority system,
+time slicing, DOM renderer redesign, public scheduler customization, or React
+compatibility claim.
+
 ## Manual-approval main-only workflow
 
 Ruseact uses a main-only, strictly manual and protected workflow for every

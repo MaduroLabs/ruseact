@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `chore/main-only-workflow`
+- Branch: `feature/m5.3-root-execution-coordinator`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `3aadab60fc5e9178af506a5ff98e0c721bf318b1`
-- Last verified on: Linux x86_64, 2026-11-25 for M4.5.1 package
+- Baseline: `origin/main` at `9af2460be6ede9a86dc5c18467625c1e90b76971`
+- Last verified on: Linux x86_64, 2026-11-30 for M5.3 coordinator
   distribution;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
@@ -713,5 +713,32 @@ and only then update `MaduroLabs/ruseact-example`.
   one unrelated native-DOM timer-calibration variance; its integrity gate and
   thresholds were not changed, and the unchanged hosted rerun passed on the
   R4 head.
-- [ ] M5.3 root execution coordination, automatic scheduling, continuation,
-  convergence guards, and execution-state recovery have not started.
+- [x] M5.3 added an internal root-local execution coordinator above the M5.2
+  notification source without changing the public manual `createRoot()` API.
+  Automatic activation observes pre-existing authoritative work, uses one
+  initial microtask, defers generated work to future host tasks, respects the
+  Rust-owned outermost batch boundary, and invalidates stale callbacks after an
+  explicit flush.
+- [x] M5.3 preserves one-pass binding execution and Rust queue ownership. It
+  adds a root-local continuation budget and structured safety diagnostics while
+  keeping notification overflow separate from coordinator exhaustion. No
+  scheduler, priority system, time slicing, computation execution, rollback,
+  or public automatic-root recovery API was added.
+- [x] Added the real generated-WASM Chromium coordinator harness at
+  [scripts/test_browser_coordinator.mjs](../scripts/test_browser_coordinator.mjs)
+  and the hosted browser CI step. The harness covers bootstrap, coalescing,
+  batch gating, explicit-flush cancellation, generated host-task continuation,
+  pause/resume, pre-existing notification overflow recovery, independent
+  runtimes, cross-runtime isolation, and cross-root generated work.
+- [x] M5.3 validation passed for strict TypeScript compilation, Rust formatting,
+  Clippy, 36 core tests, 13 WASM tests, the wasm32 check, generated web and
+  Node bindings, the real Node/WASM runtime suite, the M5.2 production
+  notification suite, and the installed alpha.1 package consumer. Real
+  Chromium passed 88 new coordinator checks and the existing browser regression
+  suite passed 1,099 reported checks. The host used Node 22.23.3 while the
+  repository pin is Node 24.22.3; the pinned hosted job remains authoritative.
+- [x] Recorded M5.3 commands, evidence, risk treatment, and limitations in
+  [docs/m5.3-evidence-manifest.json](m5.3-evidence-manifest.json) and
+  [docs/m5.3-root-execution-coordinator.md](m5.3-root-execution-coordinator.md).
+- [ ] M5.4 lifecycle/failure integration and M5.5 public automatic-root API
+  remain future milestones; M5.3 is awaiting human review.

@@ -1,0 +1,407 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createReadStream, cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const bindingDirectory = process.env.RUSEACT_BROWSER_BINDGEN_OUT;
+if (bindingDirectory === undefined) {
+  throw new Error("RUSEACT_BROWSER_BINDGEN_OUT must point to --target web wasm-bindgen output");
+}
+for (const file of ["ruseact_wasm.js", "ruseact_wasm_bg.wasm"]) {
+  if (!existsSync(path.join(bindingDirectory, file))) {
+    throw new Error(`missing browser binding output: ${path.join(bindingDirectory, file)}`);
+  }
+}
+
+function findBrowser() {
+  const candidates = [
+    process.env.RUSEACT_BROWSER,
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ].filter((candidate) => candidate !== undefined);
+  for (const candidate of candidates) {
+    const result = spawnSync(candidate, ["--version"], { encoding: "utf8" });
+    if (result.status === 0) return { command: candidate, version: result.stdout.trim() };
+  }
+  throw new Error(`no supported Chromium executable found; tried ${candidates.join(", ")}`);
+}
+
+function contentType(filePath) {
+  if (filePath.endsWith(".html")) return "text/html; charset=utf-8";
+  if (filePath.endsWith(".js")) return "text/javascript; charset=utf-8";
+  if (filePath.endsWith(".wasm")) return "application/wasm";
+  return "application/octet-stream";
+}
+
+function runBrowser(command, args) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    let settled = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, 60000);
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", (error) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        resolve({ error, signal: null, status: null, stderr, stdout });
+      }
+    });
+    child.on("close", (status, signal) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        resolve({
+          error: timedOut ? new Error("browser process timed out") : undefined,
+          signal,
+          status,
+          stderr,
+          stdout,
+        });
+      }
+    });
+  });
+}
+
+function browserPage() {
+  return String.raw`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Ruseact M5.3 coordinator</title>
+    <script type="importmap">{"imports":{"ruseact":"./ruseact/src/index.js"}}</script>
+  </head>
+  <body data-status="pending">
+    <p>Running Ruseact M5.3 coordinator checks…</p>
+    <script>
+      window.__ruseactPublish = (result) => {
+        document.body.dataset.status = result.ok ? "passed" : "failed";
+        document.body.dataset.testResult = encodeURIComponent(JSON.stringify(result));
+        document.body.textContent = result.ok
+          ? "Ruseact M5.3 coordinator tests passed"
+          : "Ruseact M5.3 coordinator tests failed";
+      };
+      const publishFailure = (message) => {
+        if (document.body.dataset.status === "pending") {
+          window.__ruseactPublish({ ok: false, checks: [], error: message });
+        }
+      };
+      window.addEventListener("error", (event) => publishFailure(event.error?.message ?? event.message));
+      window.addEventListener("unhandledrejection", (event) => publishFailure(String(event.reason)));
+      window.setTimeout(() => publishFailure("coordinator watchdog expired"), 30000);
+    </script>
+    <script type="module">
+      const checks = [];
+      const check = (condition, name) => {
+        if (!condition) throw new Error("check failed: " + name);
+        checks.push(name);
+      };
+      const value = (result, name) => {
+        if (result === null || typeof result !== "object" || result.ok !== true) {
+          throw new Error(name + " failed: " + JSON.stringify(result));
+        }
+        checks.push(name);
+        return result.value;
+      };
+      const expectError = (result, code, name) => {
+        check(result?.ok === false, name + " returns an error");
+        check(result.error.code === code, name + " reports " + code);
+      };
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const microtask = () => Promise.resolve();
+
+      function viewFor(bindings) {
+        return {
+          protocol: "ruseact.template",
+          version: 1,
+          templateId: "m5.3-coordinator-view-" + Math.random(),
+          instantiate: () => ({
+            nodes: bindings.map((binding) => ({ id: binding.id, kind: "text", text: "" })),
+            bindings: bindings.map((binding) => ({
+              kind: "text",
+              slot: binding.id,
+              targetId: binding.id,
+              dependencies: [binding.signal],
+              evaluate: ({ runtime }) => {
+                const current = runtime.get(binding.signal);
+                if (!current.ok) return current;
+                binding.evaluations += 1;
+                if (binding.onEvaluate !== undefined) {
+                  const effect = binding.onEvaluate(current.value, runtime);
+                  if (effect !== undefined && !effect.ok) return effect;
+                }
+                return { ok: true, value: String(current.value) };
+              },
+            })),
+            listeners: [],
+          }),
+        };
+      }
+
+      try {
+        const [{ default: initializeWasm, ...wasm }, runtimeModule, rendererModule] = await Promise.all([
+          import("./generated/ruseact_wasm.js"),
+          import("./ruseact/src/index.js"),
+          import("./ruseact-dom/src/renderer.js"),
+        ]);
+        await initializeWasm();
+        const { createReactiveCore } = runtimeModule;
+        const { createAutomaticRoot } = rendererModule;
+
+        const runtime = value(await createReactiveCore(() => wasm), "runtime initializes");
+        const signal = value(runtime.createSignal(0), "signal creates");
+        const container = document.createElement("main");
+        document.body.appendChild(container);
+        const binding = { id: "value", signal, evaluations: 0 };
+        const root = value(createAutomaticRoot(container, runtime), "automatic root creates");
+        value(root.mount(viewFor([binding])), "automatic root mounts");
+        check(root.execution === "automatic", "automatic root is opt-in");
+        check(root.executionStatus === "idle", "automatic root starts idle after a clean mount");
+        value(runtime.set(signal, 1), "changed write succeeds");
+        await microtask();
+        check(container.textContent === "1", "changed write flushes in a microtask");
+        const beforeCoalesced = binding.evaluations;
+        value(runtime.set(signal, 2), "first coalesced write succeeds");
+        value(runtime.set(signal, 3), "second coalesced write succeeds");
+        await microtask();
+        check(container.textContent === "3", "coalesced writes expose the final value");
+        check(binding.evaluations === beforeCoalesced + 1, "coalesced writes execute one snapshot");
+        value(runtime.beginBatch(), "outer batch begins");
+        value(runtime.set(signal, 4), "batched write succeeds");
+        await microtask();
+        check(container.textContent === "3", "open batch gates automatic execution");
+        value(runtime.endBatch(), "outer batch ends");
+        await microtask();
+        check(container.textContent === "4", "outermost completion wakes automatic work");
+
+        value(root.dispose(), "primary root disposes");
+
+        const scenarioRuntime = value(await createReactiveCore(() => wasm), "scenario runtime initializes");
+        const staleSignal = value(scenarioRuntime.createSignal(10), "stale callback signal creates");
+        const staleBinding = { id: "stale", signal: staleSignal, evaluations: 0 };
+        const staleContainer = document.createElement("section");
+        document.body.appendChild(staleContainer);
+        const staleRoot = value(createAutomaticRoot(staleContainer, scenarioRuntime), "second automatic root creates");
+        value(staleRoot.mount(viewFor([staleBinding])), "second automatic root mounts");
+        value(scenarioRuntime.set(staleSignal, 11), "stale callback write succeeds");
+        value(staleRoot.flush(), "explicit flush wins over scheduled callback");
+        const staleEvaluations = staleBinding.evaluations;
+        await microtask();
+        check(staleBinding.evaluations === staleEvaluations, "stale microtask cannot duplicate explicit flush");
+        value(staleRoot.dispose(), "stale root disposes");
+
+        const generated = value(scenarioRuntime.createSignal(0), "generated signal creates");
+        const trigger = value(scenarioRuntime.createSignal(0), "trigger signal creates");
+        let generatedEnabled = false;
+        const generatedBinding = { id: "generated", signal: generated, evaluations: 0 };
+        const triggerBinding = {
+          id: "trigger",
+          signal: trigger,
+          evaluations: 0,
+          onEvaluate: (current, activeRuntime) => {
+            if (!generatedEnabled) return undefined;
+            return activeRuntime.set(generated, Number(current) + 10);
+          },
+        };
+        const generatedContainer = document.createElement("section");
+        document.body.appendChild(generatedContainer);
+        const generatedRoot = value(createAutomaticRoot(generatedContainer, scenarioRuntime), "generated-work root creates");
+        value(generatedRoot.mount(viewFor([generatedBinding, triggerBinding])), "generated-work root mounts");
+        generatedEnabled = true;
+        value(scenarioRuntime.set(trigger, 1), "generated-work trigger succeeds");
+        await microtask();
+        check(generatedContainer.textContent === "01", "generated work is not recursively flushed");
+        await tick();
+        check(generatedContainer.textContent === "111", "generated work continues in a future host task");
+        value(generatedRoot.dispose(), "generated-work root disposes");
+
+        let looping = false;
+        const loopSignal = value(scenarioRuntime.createSignal(0), "loop signal creates");
+        const diagnostics = [];
+        const loopBinding = {
+          id: "loop",
+          signal: loopSignal,
+          evaluations: 0,
+          onEvaluate: (current, activeRuntime) => {
+            if (!looping) return undefined;
+            return activeRuntime.set(loopSignal, Number(current) + 1);
+          },
+        };
+        const loopContainer = document.createElement("section");
+        document.body.appendChild(loopContainer);
+        const loopRoot = value(createAutomaticRoot(loopContainer, scenarioRuntime, {
+          continuationBudget: 2,
+          onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
+        }), "bounded root creates");
+        value(loopRoot.mount(viewFor([loopBinding])), "bounded root mounts");
+        looping = true;
+        value(scenarioRuntime.set(loopSignal, 1), "loop trigger succeeds");
+        for (let index = 0; index < 5; index += 1) await tick();
+        check(loopRoot.executionStatus === "paused", "continuation budget pauses automatic execution");
+        check(diagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "budget exhaustion is diagnosed");
+        check(value(scenarioRuntime.observeWorkState(), "paused work state").hasPendingWork, "paused execution preserves pending work");
+        looping = false;
+        value(loopRoot.resume(), "explicit coordinator resume succeeds after correction");
+        await microtask();
+        check(loopRoot.executionStatus === "idle", "explicit resume reaches quiescence");
+        value(loopRoot.dispose(), "bounded root disposes");
+        value(scenarioRuntime.dispose(), "scenario runtime disposes");
+
+        const overflowRuntime = value(await createReactiveCore(() => wasm), "overflow runtime initializes");
+        const overflowSignal = value(overflowRuntime.createSignal(0), "overflow signal creates");
+        const runawaySubscription = value(overflowRuntime.onInvalidation(() => {
+          const current = overflowRuntime.get(overflowSignal);
+          if (current.ok) overflowRuntime.set(overflowSignal, Number(current.value) + 1);
+        }), "overflow observer registers");
+        value(overflowRuntime.set(overflowSignal, 1), "overflow trigger commits");
+        check(value(overflowRuntime.observeNotificationStatus(), "overflow status").state === "overflowed", "pre-existing runtime overflow is observable");
+        value(runawaySubscription.unsubscribe(), "overflow observer removes");
+        const overflowDiagnostics = [];
+        const overflowContainer = document.createElement("section");
+        document.body.appendChild(overflowContainer);
+        const overflowBinding = { id: "overflow", signal: overflowSignal, evaluations: 0 };
+        const overflowRoot = value(createAutomaticRoot(overflowContainer, overflowRuntime, {
+          onDiagnostic: (diagnostic) => overflowDiagnostics.push(diagnostic),
+        }), "overflow root creates");
+        value(overflowRoot.mount(viewFor([overflowBinding])), "overflow root mounts");
+        check(overflowRoot.executionStatus === "paused", "pre-existing notification overflow pauses the coordinator");
+        check(overflowDiagnostics.some((diagnostic) => diagnostic.code === "notification_overflow"), "coordinator records notification overflow");
+        value(overflowRuntime.resumeNotificationDelivery(), "runtime notification recovery is explicit");
+        value(overflowRoot.resume(), "coordinator recovery follows notification recovery");
+        check(overflowRoot.executionStatus === "idle", "coordinator remains idle after recovered quiescence");
+        value(overflowRoot.dispose(), "overflow root disposes");
+        value(overflowRuntime.dispose(), "overflow runtime disposes");
+
+        const otherRuntime = value(await createReactiveCore(() => wasm), "second runtime initializes");
+        const otherSignal = value(otherRuntime.createSignal("other"), "second runtime signal creates");
+        const otherContainer = document.createElement("section");
+        document.body.appendChild(otherContainer);
+        const otherBinding = { id: "other", signal: otherSignal, evaluations: 0 };
+        const otherRoot = value(createAutomaticRoot(otherContainer, otherRuntime), "independent root creates");
+        value(otherRoot.mount(viewFor([otherBinding])), "independent root mounts");
+        expectError(otherRuntime.get(signal), "foreign_instance", "cross-runtime signal access is rejected");
+        check(value(otherRuntime.set(otherSignal, "other"), "independent runtime remains usable") === "unchanged", "unchanged write remains isolated");
+        value(otherRoot.dispose(), "independent root disposes");
+
+        const crossRuntimeA = value(await createReactiveCore(() => wasm), "cross-root source runtime initializes");
+        const crossRuntimeB = value(await createReactiveCore(() => wasm), "cross-root target runtime initializes");
+        const crossSource = value(crossRuntimeA.createSignal(0), "cross-root source signal creates");
+        const crossTarget = value(crossRuntimeB.createSignal(0), "cross-root target signal creates");
+        let crossEnabled = false;
+        const crossTargetBinding = { id: "target", signal: crossTarget, evaluations: 0 };
+        const crossSourceBinding = {
+          id: "source",
+          signal: crossSource,
+          evaluations: 0,
+          onEvaluate: (current) => crossEnabled ? crossRuntimeB.set(crossTarget, Number(current) + 100) : undefined,
+        };
+        const crossTargetContainer = document.createElement("section");
+        const crossSourceContainer = document.createElement("section");
+        document.body.append(crossTargetContainer, crossSourceContainer);
+        const crossTargetRoot = value(createAutomaticRoot(crossTargetContainer, crossRuntimeB), "cross-root target creates");
+        const crossSourceRoot = value(createAutomaticRoot(crossSourceContainer, crossRuntimeA), "cross-root source creates");
+        value(crossTargetRoot.mount(viewFor([crossTargetBinding])), "cross-root target mounts");
+        value(crossSourceRoot.mount(viewFor([crossSourceBinding])), "cross-root source mounts");
+        crossEnabled = true;
+        value(crossRuntimeA.set(crossSource, 1), "cross-root source write succeeds");
+        await microtask();
+        check(crossTargetContainer.textContent === "0", "cross-root generated work is deferred");
+        await tick();
+        check(crossTargetContainer.textContent === "101", "cross-root generated work uses a future host task");
+        value(crossSourceRoot.dispose(), "cross-root source disposes");
+        value(crossTargetRoot.dispose(), "cross-root target disposes");
+        value(crossRuntimeA.dispose(), "cross-root source runtime disposes");
+        value(crossRuntimeB.dispose(), "cross-root target runtime disposes");
+
+        value(runtime.dispose(), "first runtime disposal succeeds");
+        value(otherRuntime.dispose(), "second runtime disposal succeeds");
+        window.__ruseactPublish({ ok: true, checks });
+      } catch (error) {
+        window.__ruseactPublish({ ok: false, checks, error: error instanceof Error ? error.message : String(error) });
+      }
+    </script>
+  </body>
+</html>`;
+}
+
+const browser = findBrowser();
+const temporaryRoot = mkdtempSync(path.join(tmpdir(), "ruseact-m5.3-browser-"));
+cpSync(bindingDirectory, path.join(temporaryRoot, "generated"), { recursive: true });
+let server;
+const requests = [];
+
+try {
+  execFileSync(process.execPath, [path.join(repositoryRoot, "scripts", "compile_browser_sources.mjs"), temporaryRoot], {
+    cwd: repositoryRoot,
+    stdio: "inherit",
+  });
+  writeFileSync(path.join(temporaryRoot, "index.html"), browserPage());
+  server = createServer((request, response) => {
+    try {
+      const requestPath = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      requests.push(requestPath);
+      const relativePath = decodeURIComponent(requestPath).replace(/^\/+/, "");
+      const requestedFile = path.resolve(temporaryRoot, relativePath);
+      const rootPrefix = temporaryRoot.endsWith(path.sep) ? temporaryRoot : `${temporaryRoot}${path.sep}`;
+      if (requestedFile !== temporaryRoot && !requestedFile.startsWith(rootPrefix)) {
+        response.writeHead(403);
+        response.end("forbidden");
+        return;
+      }
+      if (!existsSync(requestedFile)) {
+        response.writeHead(404);
+        response.end("not found");
+        return;
+      }
+      response.writeHead(200, { "content-type": contentType(requestedFile) });
+      createReadStream(requestedFile).pipe(response);
+    } catch (error) {
+      response.writeHead(500);
+      response.end(error instanceof Error ? error.message : String(error));
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert(address !== null && typeof address === "object");
+  const result = await runBrowser(browser.command, [
+    "--headless=new",
+    "--no-sandbox",
+    "--no-proxy-server",
+    "--proxy-bypass-list=<-loopback>",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--no-first-run",
+    "--no-default-browser-check",
+    `--user-data-dir=${path.join(temporaryRoot, "chromium-profile")}`,
+    "--virtual-time-budget=30000",
+    "--dump-dom",
+    `http://127.0.0.1:${address.port}/index.html`,
+  ]);
+  if (result.error !== undefined || result.status !== 0) {
+    throw new Error(`${browser.version} failed with status ${result.status} and signal ${result.signal}: ${result.error?.message ?? result.stderr}\nrequests: ${requests.join(", ")}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+  }
+  const encodedResult = result.stdout.match(/data-test-result="([^"]+)"/)?.[1];
+  if (encodedResult === undefined) {
+    throw new Error(`M5.3 browser page did not publish a result; stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+  }
+  const testResult = JSON.parse(decodeURIComponent(encodedResult));
+  if (!testResult.ok) throw new Error(`M5.3 browser tests failed after ${testResult.checks.length} checks: ${testResult.error}`);
+  console.log(`${browser.version} Ruseact M5.3 coordinator tests passed ${testResult.checks.length} checks`);
+} finally {
+  if (server !== undefined) await new Promise((resolve) => server.close(resolve));
+  rmSync(temporaryRoot, { recursive: true, force: true });
+}

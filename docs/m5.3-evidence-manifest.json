@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "milestone": "M5.3",
+  "baseline": {
+    "branch": "feature/m5.3-root-execution-coordinator",
+    "originMain": "9af2460be6ede9a86dc5c18467625c1e90b76971",
+    "architecture": "frozen",
+    "productionScope": "internal root-local coordinator; public automatic-root API deferred"
+  },
+  "environment": {
+    "os": "Linux x86_64 InstaBox",
+    "node": "22.23.3 (host; repository pin is 24.22.3)",
+    "pnpm": "12.16.1",
+    "rust": "1.99.0",
+    "wasmBindgen": "0.2.130",
+    "chromium": "154.0.8037.57"
+  },
+  "implementation": {
+    "coordinator": "packages/ruseact-dom/src/coordinator.ts",
+    "internalEntryPoint": "packages/ruseact-dom/src/renderer.ts#createAutomaticRoot",
+    "manualEntryPointUnchanged": true,
+    "automaticScheduling": "microtask initial request; future host-task generated work",
+    "continuationBudgetDefault": 3,
+    "notificationRecovery": "never implicit",
+    "rustQueueDuplicated": false
+  },
+  "validation": [
+    {
+      "id": "M5.3-TS-01",
+      "command": "corepack pnpm typecheck",
+      "status": "passed",
+      "evidence": "strict TypeScript compilation"
+    },
+    {
+      "id": "M5.3-RUST-01",
+      "command": "cargo fmt --all -- --check; cargo clippy --workspace --all-targets --locked -- -D warnings; cargo test --workspace --locked; cargo check --workspace --target wasm32-unknown-unknown --locked",
+      "status": "passed",
+      "evidence": "36 ruseact-core tests and 13 ruseact-wasm tests passed"
+    },
+    {
+      "id": "M5.3-WASM-01",
+      "command": "cargo build -p ruseact-wasm --target wasm32-unknown-unknown --release --locked; wasm-bindgen --target web",
+      "status": "passed",
+      "evidence": "generated web bindings consumed by Chromium"
+    },
+    {
+      "id": "M5.3-BROWSER-01",
+      "command": "RUSEACT_BROWSER_BINDGEN_OUT=target/m5.3-browser-bindgen corepack pnpm test:browser:coordinator",
+      "status": "passed",
+      "evidence": "real Chromium passed 88 coordinator checks, including pre-existing notification overflow and explicit recovery"
+    },
+    {
+      "id": "M5.3-BROWSER-02",
+      "command": "corepack pnpm test:browser, test:browser:dom, test:browser:bindings, test:browser:root, test:browser:public, test:browser:compiler, test:browser:conditional, test:browser:keyed, test:browser:e2e",
+      "status": "passed",
+      "evidence": "existing Chromium regression suite passed 1,099 reported checks"
+    },
+    {
+      "id": "M5.3-RUNTIME-01",
+      "command": "RUSEACT_WASM_BINDGEN_OUT=/tmp/ruseact-m5.3-node-bindgen corepack pnpm test:runtime",
+      "status": "passed",
+      "evidence": "real Node/WASM TypeScript runtime integration passed"
+    },
+    {
+      "id": "M5.3-PACKAGE-01",
+      "command": "corepack pnpm build:distribution; corepack pnpm pack:packages; corepack pnpm validate:distribution; corepack pnpm test:packages",
+      "status": "passed",
+      "evidence": "distribution validation and installed consumer passed 53 Chromium checks"
+    },
+    {
+      "id": "M5.3-POLICY-01",
+      "command": "python3 scripts/validate_skills.py; python3 scripts/test_workflow_policy.py; python3 scripts/test_automation_gate.py; python3 scripts/validate_m5_1_registry.py; git diff --check",
+      "status": "passed",
+      "evidence": "policy checks passed; registry reports 120 unique decisions and INV-01 through INV-15"
+    }
+  ],
+  "limitations": [
+    "The host Node version is 22.23.3 while the repository pin is 24.22.3; hosted CI remains authoritative for the pinned runtime.",
+    "The public createRoot overload, public status snapshots, PAUSED/FAULTED lifecycle integration, and public resume API remain M5.4-M5.5 work.",
+    "The coordinator does not guarantee convergence for arbitrary application-driven cross-root feedback loops.",
+    "No automatic execution benchmark claim is made; existing M2.5/M3.5 benchmarks remain regression baselines."
+  ]
+}

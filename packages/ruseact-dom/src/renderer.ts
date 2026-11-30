@@ -3,6 +3,7 @@ import type {
   CoreError,
   CoreResult,
   ReactiveCore,
+  ReactiveRuntime,
   SupportedScalar,
 } from "ruseact";
 import {
@@ -13,6 +14,12 @@ import {
 } from "./root.js";
 import { HTML_NAMESPACE } from "./host.js";
 import { createRootOwner, type ComponentOwner } from "./ownership.js";
+import {
+  createRootExecutionCoordinator,
+  type CoordinatorExecutionState,
+  type CoordinatorOptions,
+  type RootExecutionCoordinator,
+} from "./coordinator.js";
 
 export type RendererRootState = RootLifecycleState;
 export type RendererContainer = Element | DocumentFragment;
@@ -65,6 +72,17 @@ export interface RendererRoot {
   flush(): RendererResult<FlushReport>;
   unmount(): RendererResult<void>;
   dispose(): RendererResult<void>;
+}
+
+/**
+ * Internal M5.3 automatic root shape. It is intentionally not re-exported by
+ * the package façade until the public M5.5 API and lifecycle contract are
+ * reviewed.
+ */
+export interface AutomaticRendererRoot extends RendererRoot {
+  readonly execution: "automatic";
+  readonly executionStatus: CoordinatorExecutionState;
+  resume(): RendererResult<void>;
 }
 
 export interface ViewEnvironment { readonly runtime: ReactiveCore; }
@@ -1578,13 +1596,28 @@ function instantiateAndValidate(view: ViewDescription, runtime: ReactiveCore): R
   return validatePlan(view.version, instance);
 }
 
-export function createRoot(container: RendererContainer, runtime: ReactiveCore): RendererResult<RendererRoot> {
+function createRendererRoot(
+  container: RendererContainer,
+  runtime: ReactiveCore,
+  coordinatorOptions?: CoordinatorOptions,
+): RendererResult<RendererRoot | AutomaticRendererRoot> {
   let created: CoreResult<RootContext>;
   try { created = createRootContext(container, runtime); }
   catch (error) { return failure(normalizeThrown(error, "invalid_root", "create_root")); }
-  if (!created.ok) return created as RendererResult<RendererRoot>;
+  if (!created.ok) return created as RendererResult<RendererRoot | AutomaticRendererRoot>;
   const context = created.value;
-  const root: RendererRoot = {
+  let coordinator: RootExecutionCoordinator | undefined;
+  if (coordinatorOptions !== undefined) {
+    coordinator = createRootExecutionCoordinator(
+      runtime as ReactiveRuntime,
+      () => context.flush(),
+      () => context.state === "mounted",
+      coordinatorOptions,
+    );
+  }
+
+  const root: RendererRoot | AutomaticRendererRoot = coordinator === undefined
+    ? {
     get state(): RendererRootState { return context.state; },
     mount(view: ViewDescription): RendererResult<void> {
       const valid = validateView(view);
@@ -1601,6 +1634,81 @@ export function createRoot(container: RendererContainer, runtime: ReactiveCore):
     flush(): RendererResult<FlushReport> { return normalizeResult<FlushReport>(context.flush(), "flush"); },
     unmount(): RendererResult<void> { return normalizeResult<void>(context.unmount(), "unmount"); },
     dispose(): RendererResult<void> { return normalizeResult<void>(context.dispose(), "dispose"); },
-  };
+      }
+    : {
+    get state(): RendererRootState { return context.state; },
+    get execution(): "automatic" { return "automatic"; },
+    get executionStatus(): CoordinatorExecutionState { return coordinator.status; },
+    resume(): RendererResult<void> {
+      return normalizeResult<void>(coordinator.resume(), "resume");
+    },
+    mount(view: ViewDescription): RendererResult<void> {
+      const valid = validateView(view);
+      if (!valid.ok) return valid;
+      const mounted = context.mount((scope) => {
+        const owner = createRootOwner();
+        scope.registerCleanup(() => owner.dispose());
+        const plan = instantiateAndValidate(valid.value, runtime);
+        if (!plan.ok) return plan;
+        return executePlan(scope, runtime, plan.value, owner);
+      });
+      if (!mounted.ok) {
+        return normalizeResult<void>(mounted, "mount");
+      }
+      const activated = coordinator.activate();
+      if (!activated.ok) {
+        const cleaned = context.unmount();
+        if (!cleaned.ok) {
+          return failure(rendererError(
+            "mount_cleanup_failed",
+            "mount",
+            "automatic coordinator activation failed and root cleanup also failed",
+            {
+              causeCode: activated.error.code,
+              causeOperation: activated.error.operation,
+              cleanupCode: cleaned.error.code,
+              cleanupOperation: cleaned.error.operation,
+            },
+          ));
+        }
+        return normalizeResult<void>(activated, "activate_coordinator");
+      }
+      return success(undefined);
+    },
+    flush(): RendererResult<FlushReport> {
+      coordinator.beforeManualFlush();
+      const result = context.flush();
+      coordinator.afterManualFlush(result);
+      return normalizeResult<FlushReport>(result, "flush");
+    },
+    unmount(): RendererResult<void> {
+      const deactivated = coordinator.deactivate();
+      const unmounted = context.unmount();
+      if (!unmounted.ok) return normalizeResult<void>(unmounted, "unmount");
+      return normalizeResult<void>(deactivated, "deactivate_coordinator");
+    },
+    dispose(): RendererResult<void> {
+      const deactivated = coordinator.deactivate();
+      const disposed = context.dispose();
+      if (!disposed.ok) return normalizeResult<void>(disposed, "dispose");
+      return normalizeResult<void>(deactivated, "deactivate_coordinator");
+    },
+      };
   return success(root);
+}
+
+export function createRoot(container: RendererContainer, runtime: ReactiveCore): RendererResult<RendererRoot> {
+  return createRendererRoot(container, runtime) as RendererResult<RendererRoot>;
+}
+
+/**
+ * Internal M5.3 entry point used by the browser integration proof. The public
+ * package keeps createRoot() manual-only until the M5.5 API review.
+ */
+export function createAutomaticRoot(
+  container: RendererContainer,
+  runtime: ReactiveRuntime,
+  options: CoordinatorOptions = {},
+): RendererResult<AutomaticRendererRoot> {
+  return createRendererRoot(container, runtime, options) as RendererResult<AutomaticRendererRoot>;
 }

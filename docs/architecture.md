@@ -1104,6 +1104,19 @@ the structural `ReactiveCore` contract and its manual retained-write path;
 future coordinators can require the stronger `ReactiveRuntime` notification
 source at their own package boundary.
 
+M5.2-R3 adds the approved bounded notification-overflow contract. Reentrant
+invalidation and batch-completion intent are separate sticky hints rather than
+an unbounded per-write backlog. A 1,024-event synchronous delivery budget
+enters an explicit `overflowed` status and emits a structured
+`notification_overflow` diagnostic classified as invalidation,
+batch-completion, or mixed. `observeNotificationStatus()` is read-only, and
+`resumeNotificationDelivery()` explicitly delivers retained coalesced intent
+after observer correction. Recovery never drains Rust work, executes a flush,
+replays historical writes, or resumes implicitly from registration or later
+mutation. Committed signal and batch results remain successful. The future
+M5.3 coordinator must re-observe Rust work state and distinguish notification
+overflow from its own continuation safety limits.
+
 Old generated WASM modules fail closed with `unsupported_abi` because the
 observation export is required by the loader. Existing structural manual
 renderer consumers remain compatible because the new TypeScript methods are
@@ -1111,5 +1124,6 @@ optional on `ReactiveCore`; `createReactiveCore()` returns the stronger
 `ReactiveRuntime` type. See [the M5.2 contract record](m5.2-runtime-notification.md).
 
 M5.2 does not add automatic roots, scheduling, microtasks, host tasks,
-continuation budgets, convergence guards, priority, recovery, or execution
-callbacks. Those remain separately gated M5.3–M5.6 work.
+continuation budgets, convergence guards, priority, renderer recovery, or
+execution callbacks. Those remain separately gated M5.3–M5.6 work; notification
+delivery recovery is a runtime safety operation, not root execution recovery.

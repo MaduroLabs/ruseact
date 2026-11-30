@@ -294,6 +294,31 @@ state and is not proof of reactive graph quiescence. Explicit `flush()` remains
 synchronous. `nextTick()`, `whenIdle()`, `whenSettled()`, public scheduling
 customization, and other asynchronous synchronization APIs remain deferred.
 
+## M5.2-R3 approved notification refinements
+
+These refinements amend the implementation treatment of the approved M5
+architecture without renumbering or changing the 120 G1–G7 registry entries:
+
+| ID | Refinement |
+| --- | --- |
+| N1 | Notification delivery is iterative and non-recursive. |
+| N2 | Reentrant invalidation hints are coalesced. |
+| N3 | Batch-completion intent is retained separately from invalidation intent. |
+| N4 | The runtime does not maintain an unbounded per-write notification backlog. |
+| N5 | Synchronous notification delivery rounds are bounded. |
+| N6 | Exhaustion enters an explicit notification-overflow state. |
+| N7 | Overflow emits a distinct structured diagnostic. |
+| N8 | Committed signal and batch operation results remain successful. |
+| N9 | Notification delivery recovery is explicit. |
+| N10 | Recovery is rejected during notification or diagnostic delivery. |
+| N11 | Recovery delivers coalesced hints, not historical per-write replay. |
+| N12 | Future coordinators re-observe authoritative Rust work state. |
+
+The approved hybrid is recorded in
+[ADR M5.2-R2-001](M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md) and implemented only
+in the TypeScript runtime notification boundary. It does not add a root
+coordinator, scheduler, renderer execution, or a duplicate Rust queue.
+
 ## M5.1 implementation boundary
 
 M5.1-R1 may add evidence, validation-only models, and documentation. It must

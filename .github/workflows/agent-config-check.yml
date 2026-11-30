@@ -245,10 +245,10 @@ jobs:
         env:
           RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
         run: corepack pnpm test:runtime
-      - name: Run M5.2-R2 bounded notification safety probe
+      - name: Run M5.2-R3 notification overflow acceptance
         env:
           RUSEACT_WASM_BINDGEN_OUT: ${{ github.workspace }}/target/m5.2-node-bindgen
-        run: corepack pnpm test:m5.2:r2
+        run: corepack pnpm test:m5.2:r3
 
   benchmark:
     name: Benchmark (M2.5)

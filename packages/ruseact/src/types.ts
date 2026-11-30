@@ -32,11 +32,39 @@ export interface ReactiveBatchCompletionEvent {
   readonly kind: "outermost-batch-completed";
 }
 
-export type ReactiveObserverPhase = "invalidation" | "batch-completion";
+export type ReactiveObserverPhase =
+  | "invalidation"
+  | "batch-completion"
+  | "notification-overflow";
+
+export type ReactiveNotificationOrigin =
+  | "invalidation"
+  | "batch-completion"
+  | "mixed";
+
+export interface ReactiveNotificationOverflow {
+  readonly code: "notification_overflow";
+  readonly source: ReactiveNotificationOrigin;
+  readonly deliveryBudget: number;
+  readonly retainedInvalidation: boolean;
+  readonly retainedBatchCompletion: boolean;
+  readonly suppressedObserverErrors: number;
+}
+
+export type ReactiveNotificationState = "ready" | "overflowed";
+
+export interface ReactiveNotificationStatus {
+  readonly state: ReactiveNotificationState;
+  readonly hasPendingInvalidation: boolean;
+  readonly hasPendingBatchCompletion: boolean;
+  readonly hasPendingObserverError: boolean;
+  readonly overflow?: ReactiveNotificationOverflow;
+}
 
 export interface ReactiveObserverError {
   readonly phase: ReactiveObserverPhase;
   readonly error: unknown;
+  readonly suppressedCount?: number;
 }
 
 export interface ReactiveObserverSubscription {
@@ -57,6 +85,8 @@ export type ReactiveObserverErrorObserver = (
 
 export interface ReactiveNotificationSource {
   observeWorkState(): CoreResult<ReactiveWorkState>;
+  observeNotificationStatus(): CoreResult<ReactiveNotificationStatus>;
+  resumeNotificationDelivery(): CoreResult<void>;
   onInvalidation(
     observer: ReactiveInvalidationObserver,
   ): CoreResult<ReactiveObserverSubscription>;
@@ -124,6 +154,8 @@ export interface ReactiveCore {
 
   /** Optional for structural compatibility with pre-M5.2 manual consumers. */
   readonly observeWorkState?: ReactiveNotificationSource["observeWorkState"];
+  readonly observeNotificationStatus?: ReactiveNotificationSource["observeNotificationStatus"];
+  readonly resumeNotificationDelivery?: ReactiveNotificationSource["resumeNotificationDelivery"];
   readonly onInvalidation?: ReactiveNotificationSource["onInvalidation"];
   readonly onBatchComplete?: ReactiveNotificationSource["onBatchComplete"];
   readonly onObserverError?: ReactiveNotificationSource["onObserverError"];

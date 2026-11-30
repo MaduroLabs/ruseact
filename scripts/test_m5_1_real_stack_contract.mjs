@@ -153,9 +153,7 @@ try {
     const diagnostics = [];
     const nestedWrites = [];
     value(runtime.onObserverError((event) => {
-      if (event.error instanceof Error && event.error.message.includes("reentrancy budget")) {
-        diagnostics.push(event);
-      }
+      if (event.phase === "notification-overflow") diagnostics.push(event);
     }), "reentrancy diagnostic observer");
 
     let finiteCalls = 0;
@@ -186,6 +184,8 @@ try {
     assert.equal(value(runtime.set(signal, 1000), "non-convergent root write"), "changed");
     assert.equal(nonConvergentCalls, 1024);
     assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0].error.code, "notification_overflow");
+    assert.equal(value(runtime.observeNotificationStatus(), "overflow status").state, "overflowed");
     assert.equal(nestedWrites.every((result) => result.ok && result.value === "changed"), true);
   });
 

@@ -90,19 +90,24 @@ inner and invalid batch boundaries do not. Observers are instance-local,
 explicitly removable, snapshot-delivered, and exception-isolated. Notification
 delivery never drains the queue or synchronously executes the renderer.
 Reentrant notification delivery is iterative and bounded to 1,024 events per
-synchronous turn; excess notification intent is preserved and reported through
-the observer-error channel when available. Inactive subscriptions release their
+synchronous turn. M5.2-R3 uses separate coalesced invalidation and
+batch-completion intent, enters an explicit `overflowed` notification state on
+budget exhaustion, and reports a structured `notification_overflow`
+diagnostic. Committed signal and batch operations remain successful. Callers
+recover explicitly with `resumeNotificationDelivery()` after correcting or
+removing the problematic observer; registration and later mutations do not
+implicitly resume delivery. Recovery replays no historical writes, drains no
+Rust work, and executes no renderer flush. Inactive subscriptions release their
 owner and callback references and remain safe to release again. If work-state
 observation fails after a committed `endBatch()`, the batch result remains
 successful, the failure is reported through the observer-error boundary, and no
 unverified completion hint is emitted.
 
-The M5.2-R2 safety review reproduces finite chains beyond the 1,024-event
-synchronous delivery budget and multi-write observer fanout. The current
-implementation preserves Rust state and retained notification intent, but an
-approved overflow recovery/coalescing contract is still pending; see the
-[M5.2-R2 overflow ADR](docs/M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md). This is not
-automatic scheduling or a claim of notification liveness.
+The M5.2-R2 safety review remains historical evidence for the original backlog
+limitation. Its approved R3 hybrid contract is documented in the
+[M5.2-R2 overflow ADR](docs/M5.2-R2-NOTIFICATION-OVERFLOW-ADR.md) and covered
+by the real-WASM `test:m5.2:r3` acceptance probe. This is not automatic
+scheduling or a claim of global application convergence.
 
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported
@@ -117,14 +122,17 @@ After generating matching Node bindings, run:
 RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
   corepack pnpm test:m5.2:notifications
 RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
+  corepack pnpm test:m5.2:r3
+RUSEACT_WASM_BINDGEN_OUT=target/m5.2-node-bindgen \
   corepack pnpm benchmark:m5.2:notifications
 ```
 
 The benchmark uses checked, interleaved changed-write workloads with zero, one,
 and two observers, plus a current direct-WASM boundary baseline. It has no
 pass/fail threshold. It measures Rust/WASM/TypeScript runtime overhead only;
-it is not automatic scheduler or browser performance evidence. No automatic scheduling, root execution coordinator, priority,
-continuation, recovery, or new renderer API is included in M5.2. See
+it is not automatic scheduler or browser performance evidence. No automatic
+scheduling, root execution coordinator, priority, continuation, or new
+renderer API is included in M5.2. See
 [the M5.2 contract record](docs/m5.2-runtime-notification.md).
 
 ## Development status
@@ -159,7 +167,7 @@ continuation, recovery, or new renderer API is included in M5.2. See
 | M4.4.5 — Owner-scoped structural identity hardening | Complete; promoted to main |
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
-| M5.2 — Runtime notification foundation | In review; observation and notifications implemented; overflow recovery contract pending; scheduler not started |
+| M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

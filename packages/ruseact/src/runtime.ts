@@ -12,7 +12,10 @@ import type {
   ReactiveCore,
   ReactiveInvalidationEvent,
   ReactiveInvalidationObserver,
+  ReactiveNotificationOverflow,
+  ReactiveNotificationOrigin,
   ReactiveNotificationSource,
+  ReactiveNotificationStatus,
   ReactiveObserverError,
   ReactiveObserverErrorObserver,
   ReactiveObserverPhase,
@@ -93,20 +96,7 @@ function handleError(
 type ObserverKind = "invalidation" | "batch-completion" | "observer-error";
 
 const MAX_SYNCHRONOUS_NOTIFICATION_EVENTS = 1024;
-
-type QueuedNotification =
-  | {
-      readonly kind: "invalidation";
-      readonly event: ReactiveInvalidationEvent;
-    }
-  | {
-      readonly kind: "batch-completion";
-      readonly event: ReactiveBatchCompletionEvent;
-    }
-  | {
-      readonly kind: "observer-error";
-      readonly event: ReactiveObserverError;
-    };
+type NotificationKind = Exclude<ObserverKind, "observer-error">;
 
 class ObserverSubscriptionImpl implements ReactiveObserverSubscription {
   private active = true;
@@ -163,9 +153,14 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   private readonly computationStates = new Set<ComputationState>();
   private readonly computationsByIdentity = new Map<string, ComputationState>();
   private readonly observers = new Set<ObserverSubscriptionImpl>();
-  private readonly notificationQueue: QueuedNotification[] = [];
+  private pendingInvalidation = false;
+  private pendingBatchCompletion = false;
+  private pendingObserverError: ReactiveObserverError | undefined;
+  private suppressedObserverErrors = 0;
+  private notificationOverflowed = false;
+  private overflowDiagnostic: ReactiveNotificationOverflow | undefined;
+  private overflowDiagnosticPending = false;
   private deliveringNotifications = false;
-  private notificationBudgetDiagnosticQueued = false;
   private deliveringObserverErrors = false;
   private disposed = false;
 
@@ -230,7 +225,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       return result;
     }
     if (result.value) {
-      this.enqueueNotification("invalidation", { kind: "changed-write" });
+      this.enqueueNotification("invalidation");
     }
     return success(result.value ? "changed" : "unchanged");
   }
@@ -412,6 +407,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
     }
 
     if (
+      !this.notificationOverflowed &&
       !this.hasActiveObserver("batch-completion") &&
       !this.hasActiveObserver("observer-error")
     ) {
@@ -433,7 +429,7 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       return success(undefined);
     }
     if (state.value.batchDepth === 0) {
-      this.enqueueNotification("batch-completion", { kind: "outermost-batch-completed" });
+      this.enqueueNotification("batch-completion");
     }
     return success(undefined);
   }
@@ -483,6 +479,51 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       hasPendingWork: result.value[0] === 1,
       batchDepth: result.value[1],
     });
+  }
+
+  observeNotificationStatus(): CoreResult<ReactiveNotificationStatus> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "observe_notification_status"));
+    }
+    return success({
+      state: this.notificationOverflowed ? "overflowed" : "ready",
+      hasPendingInvalidation: this.pendingInvalidation,
+      hasPendingBatchCompletion: this.pendingBatchCompletion,
+      hasPendingObserverError: this.pendingObserverError !== undefined,
+      ...(!this.notificationOverflowed || this.overflowDiagnostic === undefined
+        ? {}
+        : { overflow: this.overflowDiagnostic }),
+    });
+  }
+
+  resumeNotificationDelivery(): CoreResult<void> {
+    if (this.disposed) {
+      return failure(makeError("disposed_instance", "resume_notification_delivery"));
+    }
+    if (this.deliveringNotifications || this.deliveringObserverErrors) {
+      return failure(makeError("notification_reentrant_recovery", "resume_notification_delivery"));
+    }
+    if (!this.notificationOverflowed) {
+      return success(undefined);
+    }
+    if (
+      (this.pendingInvalidation && !this.hasActiveObserver("invalidation")) ||
+      (this.pendingBatchCompletion && !this.hasActiveObserver("batch-completion")) ||
+      (this.pendingObserverError !== undefined && !this.hasActiveObserver("observer-error"))
+    ) {
+      return failure(makeError("notification_no_observer", "resume_notification_delivery"));
+    }
+
+    this.notificationOverflowed = false;
+    if (!this.hasActiveObserver("observer-error")) {
+      this.overflowDiagnosticPending = false;
+    }
+    this.drainNotificationQueue();
+    if (this.notificationOverflowed) {
+      return failure(makeError("notification_overflow", "resume_notification_delivery"));
+    }
+    this.overflowDiagnostic = undefined;
+    return success(undefined);
   }
 
   onInvalidation(
@@ -539,8 +580,13 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
       observer.invalidate();
     }
     this.observers.clear();
-    this.notificationQueue.length = 0;
-    this.notificationBudgetDiagnosticQueued = false;
+    this.pendingInvalidation = false;
+    this.pendingBatchCompletion = false;
+    this.pendingObserverError = undefined;
+    this.suppressedObserverErrors = 0;
+    this.notificationOverflowed = false;
+    this.overflowDiagnostic = undefined;
+    this.overflowDiagnosticPending = false;
     releaseWasmResource(this.bridge, "dispose.free");
     return success(undefined);
   }
@@ -566,7 +612,6 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
     }
     const subscription = new ObserverSubscriptionImpl(this, kind, observer);
     this.observers.add(subscription);
-    this.drainNotificationQueue();
     return success(subscription);
   }
 
@@ -580,72 +625,81 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
   }
 
   private enqueueNotification(
-    kind: Exclude<ObserverKind, "observer-error">,
-    event: ReactiveInvalidationEvent | ReactiveBatchCompletionEvent,
+    kind: NotificationKind,
   ): void {
-    if (!this.hasActiveObserver(kind)) {
+    if (!this.notificationOverflowed && !this.hasActiveObserver(kind)) {
       return;
     }
-    this.notificationQueue.push({ kind, event } as QueuedNotification);
-    this.drainNotificationQueue();
+    if (kind === "invalidation") {
+      this.pendingInvalidation = true;
+    } else {
+      this.pendingBatchCompletion = true;
+    }
+    if (!this.notificationOverflowed) {
+      this.drainNotificationQueue();
+    }
   }
 
   private reportObserverFailure(phase: ReactiveObserverPhase, error: unknown): void {
     if (!this.hasActiveObserver("observer-error") || this.deliveringObserverErrors) {
       return;
     }
-    this.notificationQueue.push({
-      kind: "observer-error",
-      event: { phase, error },
-    });
-    this.drainNotificationQueue();
+    if (this.pendingObserverError === undefined) {
+      this.pendingObserverError = { phase, error };
+      this.suppressedObserverErrors = 0;
+    } else {
+      this.suppressedObserverErrors += 1;
+    }
+    if (!this.notificationOverflowed) {
+      this.drainNotificationQueue();
+    }
   }
 
   private drainNotificationQueue(): void {
-    if (this.deliveringNotifications || this.disposed) {
+    if (this.deliveringNotifications || this.disposed || this.notificationOverflowed) {
       return;
     }
     this.deliveringNotifications = true;
     let deliveredEvents = 0;
+    let lastSource: ReactiveNotificationOrigin = "invalidation";
     try {
-      while (this.notificationQueue.length > 0) {
+      while (this.hasPendingNotification()) {
         if (deliveredEvents >= MAX_SYNCHRONOUS_NOTIFICATION_EVENTS) {
-          if (
-            !this.notificationBudgetDiagnosticQueued &&
-            this.hasActiveObserver("observer-error")
-          ) {
-            this.notificationBudgetDiagnosticQueued = true;
-            this.notificationQueue.push({
-              kind: "observer-error",
-              event: {
-                phase: "invalidation",
-                error: new Error("synchronous notification reentrancy budget exhausted"),
-              },
-            });
-          }
-          const diagnostic = this.notificationQueue.find(
-            (notification) => notification.kind === "observer-error",
-          );
-          if (diagnostic !== undefined) {
-            this.notificationQueue.splice(this.notificationQueue.indexOf(diagnostic), 1);
-            this.notificationBudgetDiagnosticQueued = false;
-            this.deliverObserverError(diagnostic.event);
-          }
+          this.enterNotificationOverflow(lastSource);
           break;
         }
 
-        const notification = this.notificationQueue.shift();
-        if (notification === undefined) {
-          break;
-        }
-        if (notification.kind === "observer-error") {
-          this.notificationBudgetDiagnosticQueued = false;
-        }
         deliveredEvents += 1;
-        if (notification.kind === "observer-error") {
-          this.deliverObserverError(notification.event);
+        if (this.overflowDiagnosticPending && this.overflowDiagnostic !== undefined) {
+          const diagnostic = this.overflowDiagnostic;
+          this.overflowDiagnosticPending = false;
+          this.deliverObserverError({
+            phase: "notification-overflow",
+            error: diagnostic,
+          });
+        } else if (this.pendingInvalidation) {
+          this.pendingInvalidation = false;
+          lastSource = "invalidation";
+          this.deliverObserverNotification("invalidation", { kind: "changed-write" });
+        } else if (this.pendingBatchCompletion) {
+          this.pendingBatchCompletion = false;
+          lastSource = "batch-completion";
+          this.deliverObserverNotification(
+            "batch-completion",
+            { kind: "outermost-batch-completed" },
+          );
         } else {
-          this.deliverObserverNotification(notification);
+          const observerError = this.pendingObserverError;
+          this.pendingObserverError = undefined;
+          const suppressedCount = this.suppressedObserverErrors;
+          this.suppressedObserverErrors = 0;
+          if (observerError !== undefined) {
+            this.deliverObserverError(
+              suppressedCount === 0
+                ? observerError
+                : { ...observerError, suppressedCount },
+            );
+          }
         }
       }
     } finally {
@@ -653,22 +707,61 @@ class ReactiveCoreImpl implements ReactiveCore, ReactiveNotificationSource {
     }
   }
 
+  private hasPendingNotification(): boolean {
+    return (
+      this.overflowDiagnosticPending ||
+      this.pendingInvalidation ||
+      this.pendingBatchCompletion ||
+      this.pendingObserverError !== undefined
+    );
+  }
+
+  private enterNotificationOverflow(lastSource: ReactiveNotificationOrigin): void {
+    this.notificationOverflowed = true;
+    const source: ReactiveNotificationOrigin =
+      this.pendingInvalidation && this.pendingBatchCompletion
+        ? "mixed"
+        : this.pendingInvalidation
+          ? "invalidation"
+          : this.pendingBatchCompletion
+            ? "batch-completion"
+            : lastSource;
+    this.overflowDiagnostic = {
+      code: "notification_overflow",
+      source,
+      deliveryBudget: MAX_SYNCHRONOUS_NOTIFICATION_EVENTS,
+      retainedInvalidation: this.pendingInvalidation,
+      retainedBatchCompletion: this.pendingBatchCompletion,
+      suppressedObserverErrors: this.suppressedObserverErrors,
+    };
+    this.overflowDiagnosticPending = true;
+    if (this.hasActiveObserver("observer-error")) {
+      const diagnostic = this.overflowDiagnostic;
+      this.overflowDiagnosticPending = false;
+      this.deliverObserverError({
+        phase: "notification-overflow",
+        error: diagnostic,
+      });
+    }
+  }
+
   private deliverObserverNotification(
-    notification: Exclude<QueuedNotification, { kind: "observer-error" }>,
+    kind: NotificationKind,
+    event: ReactiveInvalidationEvent | ReactiveBatchCompletionEvent,
   ): void {
     const snapshot = Array.from(this.observers);
     for (const observer of snapshot) {
       if (
         !observer.isActive() ||
-        observer.kind !== notification.kind ||
+        observer.kind !== kind ||
         !this.observers.has(observer)
       ) {
         continue;
       }
       try {
-        observer.notify(notification.event);
+        observer.notify(event);
       } catch (error) {
-        const phase: ReactiveObserverPhase = notification.kind;
+        const phase: ReactiveObserverPhase = kind;
         this.reportObserverFailure(phase, error);
       }
     }

@@ -198,7 +198,7 @@
   "r4Findings": [
     { "id": "F12", "status": "resolved", "classification": "real-generated-wasm-post-commit-error-delivery" },
     { "id": "F13", "status": "resolved", "classification": "real-generated-wasm-acceptance-evidence-integrity" },
-    { "id": "F14", "status": "investigated-unrelated-benchmark-variance; hosted-rerun-pending", "classification": "hosted-artifact-source-verified" }
+    { "id": "F14", "status": "resolved-unrelated-prior-benchmark-variance", "classification": "hosted-artifact-and-rerun-verified" }
   ],
   "ci": {
     "workflow": ".github/workflows/agent-config-check.yml",
@@ -254,7 +254,7 @@
       "r4Findings": [
         { "id": "F12", "status": "resolved", "classification": "real-generated-wasm-post-commit-error-delivery" },
         { "id": "F13", "status": "resolved", "classification": "real-generated-wasm-acceptance-evidence-integrity" },
-        { "id": "F14", "status": "investigated-unrelated-benchmark-variance; hosted-rerun-pending", "classification": "hosted-artifact-source-verified" }
+        { "id": "F14", "status": "resolved-unrelated-prior-benchmark-variance", "classification": "hosted-artifact-and-rerun-verified" }
       ],
     "acceptedNotificationRefinements": ["N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9", "N10", "N11", "N12"],
     "overflowContract": "approved-and-implemented-hybrid-of-coalesced-hints-and-explicit-bounded-overflow-recovery",
@@ -288,7 +288,12 @@
       },
       "cause": "timer-quantized native-DOM calibration variance; unrelated to M5.2 notification code",
       "validatorChanged": false,
-      "hostedRerun": "pending-after-R4-push"
+      "hostedRerun": {
+        "run": "46353003318",
+        "head": "12eb0e20ae5b381a80ef4f78a256b2153d22d1e5",
+        "conclusion": "success",
+        "jobs": 11
+      }
     }
   }
 }

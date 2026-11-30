@@ -711,6 +711,7 @@ and only then update `MaduroLabs/ruseact-example`.
   finite completion, multi-write fanout, subscribed pending work, and open
   authoritative batch depth. The M3.5 benchmark artifact investigation found
   one unrelated native-DOM timer-calibration variance; its integrity gate and
-  thresholds were not changed, and hosted rerun evidence remains required.
+  thresholds were not changed, and the unchanged hosted rerun passed on the
+  R4 head.
 - [ ] M5.3 root execution coordination, automatic scheduling, continuation,
   convergence guards, and execution-state recovery have not started.

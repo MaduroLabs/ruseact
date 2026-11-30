@@ -115,7 +115,8 @@ during error delivery and real generated-WASM overflow evidence for exact
 pending work, and authoritative batch depth during overflow. An investigated
 M3.5 benchmark artifact had one unrelated native-DOM calibration row unresolved
 because timer-quantized samples exceeded the existing dispersion gate; no
-benchmark thresholds or scenarios were weakened. M5.3 remains unstarted.
+benchmark thresholds or scenarios were weakened. The unchanged hosted rerun
+passed the complete benchmark job on the R4 head. M5.3 remains unstarted.
 
 The DOM renderer continues to use the existing manual binding and retained
 signal-write paths. Direct raw WASM mutation is outside the supported

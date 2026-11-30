@@ -229,6 +229,7 @@ function browserPage() {
         const failures = [];
         const expect = (condition, name) => {
           if (!condition) failures.push(name);
+          else checks.push("deterministic: " + name);
         };
         const make = (runtime, host, flush, options = {}) => createRootExecutionCoordinator(
           runtime,
@@ -236,6 +237,71 @@ function browserPage() {
           () => true,
           { host, ...options },
         );
+
+        function diagnosticCrossRoot(mode) {
+          const host = new DeterministicHost();
+          const sourceRuntime = fakeRuntime();
+          const targetRuntime = fakeRuntime();
+          let targetFlushes = 0;
+          let sourceFlushes = 0;
+          const notifyTarget = () => {
+            targetRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            targetRuntime.emitInvalidation();
+          };
+          const target = make(targetRuntime, host, () => {
+            targetFlushes += 1;
+            targetRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+            return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+          });
+          const source = make(sourceRuntime, host, () => {
+            sourceFlushes += 1;
+            if (mode === "budget") {
+              sourceRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+              return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+            }
+            if (mode === "execution") {
+              return {
+                ok: false,
+                error: { kind: "internal", code: "binding_failure", operation: "automatic_flush", resource: "root" },
+              };
+            }
+            sourceRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+            return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+          }, {
+            continuationBudget: mode === "budget" ? 0 : 3,
+            onDiagnostic: notifyTarget,
+            onExecutionError: notifyTarget,
+          });
+          expect(target.activate().ok, "diagnostic target activates for " + mode);
+          expect(source.activate().ok, "diagnostic source activates for " + mode);
+          if (mode === "budget") {
+            sourceRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            sourceRuntime.emitInvalidation();
+            host.runMicrotasks();
+            sourceRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            sourceRuntime.emitBatch();
+            host.runOneHostTask();
+          } else if (mode === "overflow") {
+            sourceRuntime.emitError({ phase: "notification-overflow", error: { code: "notification_overflow" } });
+          } else if (mode === "observation") {
+            sourceRuntime.failWork();
+            sourceRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            sourceRuntime.emitInvalidation();
+          } else if (mode === "scheduling") {
+            host.failNextMicrotask = true;
+            sourceRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            sourceRuntime.emitInvalidation();
+          } else {
+            sourceRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+            sourceRuntime.emitInvalidation();
+            host.runMicrotasks();
+          }
+          const hostBoundary = host.microtasks.length === 0 && host.hostTasks.length === 1;
+          if (hostBoundary) host.runOneHostTask();
+          source.deactivate();
+          target.deactivate();
+          return { hostBoundary, targetFlushes, sourceFlushes };
+        }
 
         const bootstrapHost = new DeterministicHost();
         const bootstrapRuntime = fakeRuntime();
@@ -318,7 +384,34 @@ function browserPage() {
         reset.beforeManualFlush();
         reset.afterManualFlush({ ok: true, value: { executed: 0, skipped: 0, structural: 0 } });
         expect(reset.continuationCount === 1, "batch-gated manual no-op does not reset the guard");
+        resetRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+        resetRuntime.emitInvalidation();
+        expect(reset.continuationCount === 0 && reset.status === "idle", "authoritative external quiescence resets obsolete accounting");
+        resetRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+        resetRuntime.emitBatch();
+        expect(reset.continuationCount === 0 && reset.status === "idle", "empty outermost completion remains quiescent");
         reset.deactivate();
+
+        const freshHost = new DeterministicHost();
+        const freshRuntime = fakeRuntime();
+        freshRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        let freshFlushes = 0;
+        const fresh = make(freshRuntime, freshHost, () => {
+          freshFlushes += 1;
+          if (freshFlushes === 1) {
+            freshRuntime.setState({ hasPendingWork: true, batchDepth: 1 });
+          } else {
+            freshRuntime.setState({ hasPendingWork: false, batchDepth: 0 });
+          }
+          return { ok: true, value: { executed: 1, skipped: 0, structural: 0 } };
+        }, { continuationBudget: 1 });
+        expect(fresh.activate().ok, "fresh-budget coordinator activates");
+        freshHost.runMicrotasks();
+        freshRuntime.setState({ hasPendingWork: true, batchDepth: 0 });
+        freshRuntime.emitBatch();
+        freshHost.runOneHostTask();
+        expect(freshFlushes === 2 && fresh.status === "idle", "independent chain receives a fresh continuation budget");
+        fresh.deactivate();
 
         const failureHost = new DeterministicHost();
         const failureRuntime = fakeRuntime();
@@ -362,6 +455,11 @@ function browserPage() {
         activeOverflowRuntime.setStatus({ state: "overflowed" });
         activeOverflowRuntime.emitError({ phase: "notification-overflow", error: { code: "notification_overflow", source: "mixed" } });
         expect(activeOverflow.status === "paused" && activeOverflowDiagnostics.some((diagnostic) => diagnostic.code === "notification_overflow"), "active notification overflow pauses coordination");
+
+        for (const mode of ["budget", "overflow", "observation", "scheduling", "execution"]) {
+          const evidence = diagnosticCrossRoot(mode);
+          expect(evidence.hostBoundary && evidence.targetFlushes === 1, "" + mode + " diagnostics preserve host-task cross-root delivery");
+        }
 
         const statusHost = new DeterministicHost();
         const statusRuntime = fakeRuntime();
@@ -494,6 +592,7 @@ function browserPage() {
         await initializeWasm();
         const { createReactiveCore } = runtimeModule;
         const { createAutomaticRoot, createRoot } = rendererModule;
+        const { createRootExecutionCoordinator } = coordinatorModule;
         const deterministicFailures = deterministicCoordinatorChecks(coordinatorModule);
         if (deterministicFailures.length !== 0) {
           throw new Error("deterministic CoordinatorHost checks failed: " + deterministicFailures.join(", "));
@@ -525,6 +624,36 @@ function browserPage() {
         value(runtime.endBatch(), "outer batch ends");
         await microtask();
         check(container.textContent === "4", "outermost completion wakes automatic work");
+
+        const bootstrapRuntime = value(await createReactiveCore(() => wasm), "bootstrap runtime initializes");
+        const bootstrapSignal = value(bootstrapRuntime.createSignal(0), "bootstrap signal creates");
+        const bootstrapComputation = value(bootstrapRuntime.createComputation(), "bootstrap computation creates");
+        value(bootstrapRuntime.subscribe(bootstrapSignal, bootstrapComputation), "bootstrap computation subscribes");
+        value(bootstrapRuntime.set(bootstrapSignal, 1), "bootstrap pending write succeeds before activation");
+        const bootstrapHost = new DeterministicHost();
+        let bootstrapFlushes = 0;
+        const bootstrapCoordinator = createRootExecutionCoordinator(
+          bootstrapRuntime,
+          () => {
+            const pending = bootstrapRuntime.drainPendingComputations();
+            if (!pending.ok) return pending;
+            bootstrapFlushes += 1;
+            return { ok: true, value: { drainedCount: pending.value.length, executedCount: pending.value.length, skippedCount: 0, pendingAfter: "not-inspected" } };
+          },
+          () => true,
+          { host: bootstrapHost },
+        );
+        check(value(bootstrapRuntime.observeWorkState(), "bootstrap pending state").hasPendingWork, "pending work exists before coordinator activation");
+        value(bootstrapCoordinator.activate(), "bootstrap coordinator activates");
+        check(bootstrapCoordinator.status === "pending", "pre-activation work is visible at coordinator activation");
+        check(bootstrapHost.microtasks.length === 1, "pre-activation work schedules an initial microtask");
+        bootstrapHost.runMicrotasks();
+        check(bootstrapFlushes === 1 && bootstrapCoordinator.status === "idle", "pre-activation work flushes after activation");
+        check(!value(bootstrapRuntime.observeWorkState(), "bootstrap post-flush state").hasPendingWork, "pre-activation work is quiescent after flush");
+        value(bootstrapCoordinator.deactivate(), "bootstrap coordinator deactivates");
+        value(bootstrapRuntime.disposeSignal(bootstrapSignal), "bootstrap signal disposes");
+        value(bootstrapRuntime.disposeComputation(bootstrapComputation), "bootstrap computation disposes");
+        value(bootstrapRuntime.dispose(), "bootstrap runtime disposes");
 
         value(root.dispose(), "primary root disposes");
 
@@ -565,7 +694,30 @@ function browserPage() {
         check(generatedContainer.textContent === "01", "generated work is not recursively flushed");
         await tick();
         check(generatedContainer.textContent === "111", "generated work continues in a future host task");
+        value(scenarioRuntime.beginBatch(), "generated async batch begins");
+        value(scenarioRuntime.set(trigger, 2), "generated async batch write succeeds");
+        await tick();
+        check(generatedContainer.textContent === "111", "open async batch defers generated work");
+        value(scenarioRuntime.endBatch(), "generated async batch ends");
+        await microtask();
+        check(generatedContainer.textContent === "112", "async outermost completion runs one snapshot");
+        await tick();
+        check(generatedContainer.textContent === "122", "async generated work continues at a future host task");
         value(generatedRoot.dispose(), "generated-work root disposes");
+
+        const disposalRuntime = value(await createReactiveCore(() => wasm), "disposal runtime initializes");
+        const disposalSignal = value(disposalRuntime.createSignal(0), "disposal signal creates");
+        const disposalContainer = document.createElement("section");
+        document.body.appendChild(disposalContainer);
+        const disposalBinding = { id: "disposal", signal: disposalSignal, evaluations: 0 };
+        const disposalRoot = value(createAutomaticRoot(disposalContainer, disposalRuntime), "disposal root creates");
+        value(disposalRoot.mount(viewFor([disposalBinding])), "disposal root mounts");
+        value(disposalRuntime.set(disposalSignal, 1), "disposal pending write succeeds");
+        const disposalEvaluations = disposalBinding.evaluations;
+        value(disposalRoot.dispose(), "disposal root disposes before scheduled work");
+        await microtask();
+        check(disposalBinding.evaluations === disposalEvaluations, "disposed root rejects pending scheduled callback");
+        value(disposalRuntime.dispose(), "disposal runtime disposes");
 
         let looping = false;
         const loopSignal = value(scenarioRuntime.createSignal(0), "loop signal creates");

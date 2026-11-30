@@ -910,6 +910,11 @@ RUSEACT_BROWSER_BINDGEN_OUT="$PWD/target/m5.3-browser-bindgen" \
   corepack pnpm test:browser:coordinator
 ```
 
+The latest coordinator proof passed 195 Chromium checks, including
+pre-activation pending work, asynchronous batch gating, disposal invalidation,
+and deterministic host/diagnostic scheduling cases. The hosted Chromium job is
+the authoritative pinned-environment result.
+
 The hosted Chromium job is authoritative where InstaBox loopback binding is
 restricted. This milestone adds no computation execution, priority system,
 time slicing, DOM renderer redesign, public scheduler customization, or React

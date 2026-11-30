@@ -244,7 +244,7 @@ export function createRootExecutionCoordinator(
     }
     deliveringDiagnostics = true;
     try {
-      options.onDiagnostic(diagnostic);
+      runInHostExecutionContext(() => options.onDiagnostic!(diagnostic));
     } catch (error) {
       if (diagnosticLog.length >= MAX_DIAGNOSTICS) {
         diagnosticLog.shift();
@@ -390,6 +390,26 @@ export function createRootExecutionCoordinator(
     return { eligible: true, requestKind };
   }
 
+  function settleAuthoritativeQuiescence(state: ReactiveWorkState): void {
+    if (state.hasPendingWork) {
+      return;
+    }
+    deferredRequestKind = undefined;
+    if (state.batchDepth !== 0) {
+      // An open batch is not an execution-chain boundary. Keep any existing
+      // continuation accounting until authoritative quiescence is observed
+      // after the outermost batch closes.
+      if (executionState !== "paused" && executionState !== "faulted") {
+        executionState = "idle";
+      }
+      return;
+    }
+    if (executionState !== "paused" && executionState !== "faulted") {
+      continuationCount = 0;
+      executionState = "idle";
+    }
+  }
+
   function request(kind: CoordinatorRequestKind): CoreResult<void> {
     const requestKind = effectiveRequestKind(kind);
     if (
@@ -467,9 +487,7 @@ export function createRootExecutionCoordinator(
     }
     const eligibility = stateEligibility(state.value, kind);
     if (!eligibility.eligible) {
-      if (!state.value.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
-        executionState = "idle";
-      }
+      settleAuthoritativeQuiescence(state.value);
       return success(undefined);
     }
     if (executionState !== "paused" && executionState !== "faulted") {
@@ -513,9 +531,7 @@ export function createRootExecutionCoordinator(
     }
     const eligibility = stateEligibility(before.value, current.kind);
     if (!eligibility.eligible) {
-      if (!before.value.hasPendingWork && executionState !== "paused" && executionState !== "faulted") {
-        executionState = "idle";
-      }
+      settleAuthoritativeQuiescence(before.value);
       return;
     }
 
@@ -574,7 +590,7 @@ export function createRootExecutionCoordinator(
     }
     deliveringExecutionError = true;
     try {
-      options.onExecutionError(event);
+      runInHostExecutionContext(() => options.onExecutionError!(event));
     } catch (error) {
       addDiagnostic({
         kind: "delivery",
@@ -617,17 +633,7 @@ export function createRootExecutionCoordinator(
       executionState = "paused";
       return;
     }
-    if (after.value.batchDepth !== 0) {
-      // A manual no-op while a batch is open is not an execution-chain end.
-      // Keep the continuation guard intact until authoritative quiescence is
-      // observed after the outermost batch closes.
-      deferredRequestKind = undefined;
-      executionState = "idle";
-      return;
-    }
-    deferredRequestKind = undefined;
-    continuationCount = 0;
-    executionState = "idle";
+    settleAuthoritativeQuiescence(after.value);
   }
 
   function onInvalidation(): void {

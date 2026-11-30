@@ -1165,6 +1165,13 @@ budget. Notification overflow and observation failures settle paused state
 before producing diagnostics; they are never recovered implicitly and do not
 rewrite already committed signal or batch results.
 
+No-work observations use one quiescence path: closed-batch quiescence resets
+obsolete continuation accounting, while open-batch no-ops preserve it and
+paused/faulted roots remain unchanged. Diagnostic and execution-error delivery
+establishes the host-local execution context at the callback boundary, so
+observer-generated cross-root work retains the future host-task requirement
+even when an initial microtask is already outstanding.
+
 The validated continuation budget defaults to three host-task continuations.
 Exhaustion invalidates the request, enters an internal paused state, emits a
 `continuation_budget_exhausted` diagnostic distinct from runtime

@@ -41,6 +41,16 @@ export interface CoordinatorExecutionError {
   readonly error: CoreError;
 }
 
+export interface CoordinatorExecutionReport {
+  readonly trigger: CoordinatorRequestKind | "manual";
+  readonly drainedCount: number;
+  readonly executedCount: number;
+  readonly skippedCount: number;
+  readonly durationMs: number;
+  readonly continuationCount: number;
+  readonly status: CoordinatorExecutionState;
+}
+
 export interface CoordinatorOptions {
   /** Internal test seam; the public renderer does not expose host scheduling. */
   readonly host?: CoordinatorHost;
@@ -48,6 +58,7 @@ export interface CoordinatorOptions {
   readonly continuationBudget?: number;
   readonly onDiagnostic?: (diagnostic: CoordinatorDiagnostic) => void;
   readonly onExecutionError?: (event: CoordinatorExecutionError) => void;
+  readonly onExecutionReport?: (report: CoordinatorExecutionReport) => void;
 }
 
 export interface RootExecutionCoordinator {
@@ -57,7 +68,7 @@ export interface RootExecutionCoordinator {
   readonly diagnostics: readonly CoordinatorDiagnostic[];
   activate(): CoreResult<void>;
   beforeManualFlush(): CoreResult<void>;
-  afterManualFlush(result: CoreResult<BindingFlushReport>): void;
+  afterManualFlush(result: CoreResult<BindingFlushReport>, durationMs?: number): void;
   deactivate(): CoreResult<void>;
   resume(): CoreResult<void>;
   isExecuting(): boolean;
@@ -203,6 +214,19 @@ function validNotificationStatus(value: unknown): value is ReactiveNotificationS
     typeof candidate.hasPendingBatchCompletion === "boolean" &&
     typeof candidate.hasPendingObserverError === "boolean"
   );
+}
+
+function monotonicNow(): number {
+  const candidate = globalThis.performance;
+  return candidate !== undefined && typeof candidate.now === "function"
+    ? candidate.now()
+    : Date.now();
+}
+
+function numericField(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 export function createRootExecutionCoordinator(
@@ -542,6 +566,53 @@ export function createRootExecutionCoordinator(
     requestFromAuthoritativeState("microtask");
   }
 
+  function executionReport(
+    trigger: CoordinatorRequestKind | "manual",
+    result: CoreResult<BindingFlushReport>,
+    durationMs: number,
+  ): CoordinatorExecutionReport {
+    if (result.ok) {
+      return {
+        trigger,
+        drainedCount: result.value.drainedCount,
+        executedCount: result.value.executedCount,
+        skippedCount: result.value.skippedCount,
+        durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
+        continuationCount,
+        status: executionState,
+      };
+    }
+    const error = result.error as CoreError & Record<string, unknown>;
+    const pendingCount = numericField(error.pendingCount) ?? 0;
+    const processedCount = numericField(error.processedCount) ?? 0;
+    return {
+      trigger,
+      drainedCount: pendingCount,
+      executedCount: processedCount,
+      skippedCount: 0,
+      durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
+      continuationCount,
+      status: executionState,
+    };
+  }
+
+  function deliverExecutionReport(report: CoordinatorExecutionReport): void {
+    if (options.onExecutionReport === undefined) {
+      return;
+    }
+    try {
+      runInHostExecutionContext(() => options.onExecutionReport!(report));
+    } catch (error) {
+      addDiagnostic({
+        kind: "delivery",
+        code: "execution_report_observer_failed",
+        operation: "deliver_execution_report",
+        trigger: report.trigger === "manual" ? "manual" : report.trigger,
+        cause: error,
+      });
+    }
+  }
+
   function runScheduled(current: { readonly id: number; readonly epoch: number; readonly kind: CoordinatorRequestKind }): void {
     // Preflight is authoritative and precedes budget accounting. Empty
     // callbacks, open batches, and observation failures consume nothing. The
@@ -579,6 +650,7 @@ export function createRootExecutionCoordinator(
 
     executionState = "running";
     executing = true;
+    const startedAt = monotonicNow();
     let result: CoreResult<BindingFlushReport>;
     try {
       result = runInHostExecutionContext(() => callResult("automatic_flush", flush));
@@ -589,6 +661,7 @@ export function createRootExecutionCoordinator(
     if (!result.ok) {
       runInHostExecutionContext(() => {
         stopScheduling("faulted");
+        deliverExecutionReport(executionReport(current.kind, result, monotonicNow() - startedAt));
         addDiagnostic({
           kind: "execution",
           code: result.error.code,
@@ -605,6 +678,7 @@ export function createRootExecutionCoordinator(
       return;
     }
     runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
+    deliverExecutionReport(executionReport(current.kind, result, monotonicNow() - startedAt));
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
@@ -796,7 +870,7 @@ export function createRootExecutionCoordinator(
     return success(undefined);
   }
 
-  function afterManualFlush(result: CoreResult<BindingFlushReport>): void {
+  function afterManualFlush(result: CoreResult<BindingFlushReport>, durationMs = 0): void {
     if (!manualExecution) {
       return;
     }
@@ -805,9 +879,11 @@ export function createRootExecutionCoordinator(
     if (!lifecycleActive) return;
     if (!result.ok) {
       stopScheduling("faulted");
+      deliverExecutionReport(executionReport("manual", result, durationMs));
       return;
     }
     coordinateAfterFlush("manual", executionState === "paused");
+    deliverExecutionReport(executionReport("manual", result, durationMs));
   }
 
   function deactivate(): CoreResult<void> {

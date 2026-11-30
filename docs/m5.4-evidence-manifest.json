@@ -1,0 +1,57 @@
+{
+  "milestone": "M5.4",
+  "title": "Lifecycle and failure integration",
+  "branch": "feature/m5.4-lifecycle-failure-integration",
+  "baseline": "c8a102ea15d08a7ad2c0d74d6e27c3ebe9b70e63",
+  "architecture": {
+    "registry": "docs/M5_ARCHITECTURE_DECISIONS.md",
+    "decisions": "G1.1-G7.10; 120 approved IDs",
+    "invariants": "INV-01-INV-15",
+    "adrs": ["M5-001", "M5-002", "M5-003", "M5-004"],
+    "refinements": ["REF-01", "REF-02", "REF-03"],
+    "notificationRefinements": "N1-N12",
+    "status": "approved architecture; production M5.4 implementation under review"
+  },
+  "sourceChanges": [
+    "packages/ruseact-dom/src/root.ts",
+    "packages/ruseact-dom/src/coordinator.ts",
+    "packages/ruseact-dom/src/renderer.ts",
+    "scripts/test_browser_coordinator.mjs",
+    ".github/workflows/agent-config-check.yml"
+  ],
+  "verified": [
+    {
+      "id": "M54-SRC-01",
+      "classification": "source-verified",
+      "claim": "RootContext rejects recursive flush and teardown before lifecycle side effects."
+    },
+    {
+      "id": "M54-SRC-02",
+      "classification": "source-verified",
+      "claim": "Faulted coordinator state is not downgraded by later pause diagnostics."
+    },
+    {
+      "id": "M54-SRC-03",
+      "classification": "source-verified",
+      "claim": "Automatic execution errors are delivered after the execution guard is released."
+    }
+  ],
+  "validation": {
+    "typecheck": "passed locally",
+    "gitDiffCheck": "passed locally",
+    "rust": "cargo fmt, Clippy, workspace tests (36 core + 13 WASM), and wasm32 check passed locally",
+    "nodeWasm": "TypeScript runtime, M5.2 notification and M5.2 overflow suites passed",
+    "chromium": {
+      "local": "Chromium 154.0.8037.57 passed 335 M5.3/M5.4 coordinator lifecycle checks; InstaBox loopback required escalated permission",
+      "regressions": "runtime 94, DOM 79, bindings 128, root 157, public renderer 110, conditional 217, keyed-list 91, end-to-end 147",
+      "hosted": "pending CI"
+    },
+    "packageConsumer": "distribution build, pack, version, archive validation, installed consumer (53 Chromium checks), and runtime-only consumer passed",
+    "pnpmInstallFrozen": "blocked by InstaBox read-only pnpm store operation lock; existing dependencies were used and package checks passed"
+  },
+  "limitations": [
+    "Public M5.5 automatic-root API is not implemented.",
+    "No rollback, replay, retry, priority, concurrency, or time slicing is provided.",
+    "Local Chromium cannot be authoritative when the InstaBox server bind is denied."
+  ]
+}

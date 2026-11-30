@@ -240,6 +240,7 @@ export function createRootContext(
   let lifecycle: RootLifecycleState = "created";
   let bindingContext: BindingContext | undefined;
   let hostDisposed = false;
+  let executing = false;
   const cleanupCallbacks: Array<{
     readonly cleanup: () => CoreResult<unknown> | void;
     completed: boolean;
@@ -291,10 +292,14 @@ export function createRootContext(
       try {
         const bindings = bindingsContext.dispose();
         if (!bindings.ok) {
-          firstError = bindings.error;
+          if (firstError === undefined) {
+            firstError = bindings.error;
+          }
         }
       } catch (error) {
-        firstError = errorFromThrown(error, operation);
+        if (firstError === undefined) {
+          firstError = errorFromThrown(error, operation);
+        }
       }
     }
 
@@ -422,17 +427,26 @@ export function createRootContext(
     if (lifecycle !== "mounted") {
       return rootStateFailure(lifecycle, "flush", "mounted");
     }
+    if (executing) {
+      return failure(rootError("reentrant_flush", "flush", "root flush cannot be called reentrantly"));
+    }
     if (bindingContext === undefined) {
       return failure(rootError("root_invariant", "flush", "mounted root has no binding context"));
     }
+    executing = true;
     try {
       return bindingContext.flush();
     } catch (error) {
       return failure(errorFromThrown(error, "flush"));
+    } finally {
+      executing = false;
     }
   }
 
   function unmount(): CoreResult<void> {
+    if (executing) {
+      return failure(rootError("root_busy", "unmount", "root cannot unmount during execution"));
+    }
     if (lifecycle === "unmounted") {
       return success(undefined);
     }
@@ -444,6 +458,9 @@ export function createRootContext(
   }
 
   function dispose(): CoreResult<void> {
+    if (executing) {
+      return failure(rootError("root_busy", "dispose", "root cannot dispose during execution"));
+    }
     if (lifecycle === "disposed") {
       return success(undefined);
     }

@@ -20,7 +20,8 @@
     "scripts/test_public_api_types.mjs",
     "scripts/test_browser_coordinator.mjs",
     "scripts/test_browser_public_renderer.mjs",
-    "scripts/test_packages.mjs"
+    "scripts/test_packages.mjs",
+    ".github/workflows/agent-config-check.yml"
   ],
   "verified": [
     {

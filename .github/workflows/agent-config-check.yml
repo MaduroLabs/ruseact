@@ -69,6 +69,8 @@ jobs:
         run: pnpm typecheck
       - name: Compiler unit and snapshot checks
         run: pnpm test:compiler
+      - name: Public root API TypeScript contract checks
+        run: pnpm test:public-api:types
 
   browser:
     name: Browser (chromium)

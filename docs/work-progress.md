@@ -867,8 +867,8 @@ and only then update `MaduroLabs/ruseact-example`.
 - Owners: M5.5 corrective implementation owner is the current feature branch;
   AG-15 and AG-16 own independent review/reconciliation; AG-18 owns the
   README remediation; AG-20 owns this checkpoint; a human reviewer owns final
-  approval and merge. The README remediation is present as an uncommitted
-  working-tree change and is pending local commit and re-review.
+  approval and merge. `README.md` and this L3 checkpoint were committed in
+  `45542aa5d26aad359b007fccf202fe069bf35340`; fresh review remains pending.
 - Limitations: this checkpoint does not modify the child-agent records or the
   open follow-up, does not perform hosted reruns, does not inspect the sibling
   example repository, and does not claim installed-package or artifact-build

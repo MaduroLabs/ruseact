@@ -44,3 +44,27 @@ known limitations, and manual approval state.
 
 The machine-checkable examples and required-field checks are maintained by
 `scripts/validate_agent_infrastructure.py`.
+
+## Capability and activation contract
+
+Every capability named by an agent or the shared registry must map to a
+grouped `.agents/skills/*/SKILL.md` through `capability_implementation`. The
+mapped skill must contain required inputs, procedure, acceptance evidence, and
+escalation sections. This is checked positively and through malformed-mapping
+and malformed-contract tests.
+
+Activation is separate from existence and completeness. The
+`activation-readiness.json` record must remain fail-closed while a mandatory
+native capability or integrated evaluation is unverified. A procedure-level
+fixture or a prompt-enforced boundary must not be reported as native ACL
+enforcement.
+
+## Native custom-agent probe
+
+When Codex documents `.codex/agents/*.toml`, the execution environment must be
+probed with a temporary file containing `name`, `description`, and
+`developer_instructions`. Record the installed version, dispatch interface,
+observed selection, errors, and cleanup. Remove the temporary definition after
+the probe unless native project configuration is verified and intentionally
+approved. Do not invent a registration command or claim permission isolation;
+official documentation says custom agents inherit parent permissions.

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "governance_decisions": [
     "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10",
     "D11", "D12", "D13", "D14", "D15", "D16", "D17", "D18", "D19", "D20"
@@ -7,7 +7,14 @@
   "native_backend": {
     "name": "multi_agent_v1",
     "codex_cli_version_audited": "0.160.0",
-    "custom_repository_agent_registration": "unsupported",
+    "custom_repository_agent_registration": "blocked-in-audited-harness",
+    "custom_agent_contract": {
+      "documented": true,
+      "project_path": ".codex/agents/*.toml",
+      "required_fields": ["name", "description", "developer_instructions"],
+      "source": "https://developers.openai.com/codex/subagents"
+    },
+    "selection_probe": "docs/agent-infrastructure/evidence/native-capability-audit.json",
     "role_descriptor_directory": ".agents/agents",
     "native_skill_directory": ".agents/skills",
     "worktree_isolation": "supported",
@@ -41,16 +48,25 @@
     "error-investigation", "risk-classification", "evidence-collection",
     "context-retrieval", "instruction-compliance", "scope-escalation"
   ],
-  "domain_skill_mappings": {
-    "rust-development": ".agents/skills/ruseact-core",
-    "reactive-core": ".agents/skills/ruseact-core",
-    "wasm-development": ".agents/skills/ruseact-wasm-bridge",
-    "abi-management": ".agents/skills/ruseact-wasm-bridge",
-    "dom-rendering": ".agents/skills/ruseact-dom",
-    "scheduler-development": ".agents/skills/ruseact-dom",
-    "compiler-development": ".agents/skills/ruseact-compiler",
-    "performance-profiling": ".agents/skills/ruseact-benchmark",
-    "git-workflow": ".agents/skills/ruseact-pr-publish and .agents/skills/ruseact-post-merge"
+  "capability_implementation": {
+    "agent-orchestration":".agents/skills/agent-orchestration", "scope-control":".agents/skills/agent-orchestration", "conflict-resolution":".agents/skills/agent-orchestration", "task-recovery":".agents/skills/agent-orchestration",
+    "task-decomposition":".agents/skills/agent-planning", "dependency-planning":".agents/skills/agent-planning", "acceptance-criteria":".agents/skills/agent-planning",
+    "architecture-design":".agents/skills/agent-architecture", "technical-tradeoff":".agents/skills/agent-architecture", "adr-authoring":".agents/skills/agent-architecture", "architecture-review":".agents/skills/agent-architecture", "invariant-audit":".agents/skills/agent-architecture", "contract-review":".agents/skills/agent-architecture",
+    "rust-development":".agents/skills/agent-runtime", "reactive-core":".agents/skills/agent-runtime", "rust-memory-safety":".agents/skills/agent-runtime", "wasm-development":".agents/skills/agent-runtime", "abi-management":".agents/skills/agent-runtime", "cross-boundary-interop":".agents/skills/agent-runtime", "typescript-development":".agents/skills/agent-runtime", "runtime-development":".agents/skills/agent-runtime", "dom-rendering":".agents/skills/agent-runtime", "scheduler-development":".agents/skills/agent-runtime", "compiler-development":".agents/skills/agent-runtime", "ast-transformation":".agents/skills/agent-runtime", "code-generation":".agents/skills/agent-runtime",
+    "cross-layer-integration":".agents/skills/agent-integration", "contract-validation":".agents/skills/agent-integration", "integration-debugging":".agents/skills/agent-integration",
+    "performance-profiling":".agents/skills/agent-performance", "benchmark-design":".agents/skills/agent-performance", "performance-optimization":".agents/skills/agent-performance",
+    "public-api-design":".agents/skills/agent-dx", "developer-tooling":".agents/skills/agent-dx", "dx-audit":".agents/skills/agent-dx",
+    "ci-cd-development":".agents/skills/agent-devops", "build-system":".agents/skills/agent-devops", "package-distribution":".agents/skills/agent-devops",
+    "test-design":".agents/skills/agent-qa", "regression-testing":".agents/skills/agent-qa", "fault-injection":".agents/skills/agent-qa", "bug-reproduction":".agents/skills/agent-qa",
+    "security-audit":".agents/skills/agent-security", "dependency-audit":".agents/skills/agent-security", "threat-modeling":".agents/skills/agent-security",
+    "correctness-review":".agents/skills/agent-review", "edge-case-analysis":".agents/skills/agent-review", "regression-analysis":".agents/skills/agent-review", "test-review":".agents/skills/agent-review", "assertion-audit":".agents/skills/agent-review", "evidence-verification":".agents/skills/agent-review",
+    "git-workflow":".agents/skills/agent-git", "worktree-management":".agents/skills/agent-git", "pull-request-management":".agents/skills/agent-git", "ci-monitoring":".agents/skills/agent-git",
+    "technical-documentation":".agents/skills/agent-docs", "api-documentation":".agents/skills/agent-docs", "release-notes":".agents/skills/agent-docs",
+    "technical-research":".agents/skills/agent-research", "source-verification":".agents/skills/agent-research", "comparative-analysis":".agents/skills/agent-research",
+    "knowledge-classification":".agents/skills/agent-knowledge", "context-curation":".agents/skills/agent-knowledge", "knowledge-persistence":".agents/skills/agent-knowledge", "checkpoint-management":".agents/skills/agent-knowledge",
+    "repository-navigation":".agents/skills/agent-repository", "impact-analysis":".agents/skills/agent-repository", "error-investigation":".agents/skills/agent-repository", "risk-classification":".agents/skills/agent-repository", "evidence-collection":".agents/skills/agent-repository", "context-retrieval":".agents/skills/agent-repository", "instruction-compliance":".agents/skills/agent-repository", "task-handoff":".agents/skills/agent-orchestration", "structured-reporting":".agents/skills/agent-orchestration", "scope-escalation":".agents/skills/agent-orchestration"
   },
-  "shared_skill_implementation": ".agents/skills/agent-infrastructure/SKILL.md"
+  "role_descriptor_directory": ".agents/agents",
+  "shared_skill_implementation": ".agents/skills/agent-infrastructure/SKILL.md",
+  "activation_record": "docs/agent-infrastructure/activation-readiness.json"
 }

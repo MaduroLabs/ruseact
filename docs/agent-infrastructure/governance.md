@@ -56,6 +56,7 @@ records here govern engineering work around that architecture.
 
 The D01–D20 text is the human-approved task registry supplied for this
 milestone. Repository role descriptors and the registry are implementation
-records. Native Codex custom-agent registration is not available in the
-audited CLI, so that capability is recorded as unsupported rather than
-represented by an invented configuration field.
+records. The official Codex custom-agent TOML contract is recorded in the
+capability audit, but named-agent dispatch was blocked in the audited 0.160.0
+harness. That evidence-backed status must not be generalized to future CLI
+versions or represented by an invented configuration field.

@@ -20,8 +20,12 @@ and the task packet before acting.
 4. Create a delegation packet with objective, base revision, dependency state,
    behavior scope, write scope, impact limit, acceptance criteria, context,
    validation, resources, deliverables, and escalation conditions.
-5. Use the native `multi_agent_v1` backend when available. Pass role records as
-   context. Do not claim that repository descriptors are native registrations.
+5. Audit the installed Codex version and official project-agent contract. If
+   `.codex/agents/*.toml` is documented, test a disposable named-agent probe
+   through the actual installed dispatch interface before claiming support.
+   Use the native `multi_agent_v1` backend when available. Pass role records as
+   context when named dispatch is unavailable, and label that fallback
+   explicitly rather than claiming descriptors are native registrations.
 6. Keep AG-01 as the only engineering delegator. Reviewers are read-only and
    cannot modify the candidate revision they inspect.
 7. Record facts, hypotheses, failed experiments, and blocked capabilities
@@ -30,6 +34,8 @@ and the task packet before acting.
    verification and independent review.
 9. Use the existing feature-branch, PR, CI, and human-merge workflow. AG-17
    owns delegated GitHub operations and never merges or enables auto-merge.
+10. Keep activation fail-closed until mandatory native capabilities and
+    integrated evaluation cases are verified or explicitly accepted by a human.
 
 ## Scope and permission boundary
 

@@ -1261,7 +1261,9 @@ around the approved Rust, WASM, runtime, renderer, compiler, and workflow
 boundaries. They do not create a second reactive graph, scheduler, or public
 execution API.
 
-Codex 0.160.0 supplies native sub-agent execution and worktree support, while
-repository custom-agent registration and role-specific permission ACLs are not
-available in the installed CLI. The repository records this as a capability
-limitation and does not represent role descriptors as native enforcement.
+Codex 0.160.0 supplies native sub-agent execution and worktree support. The
+official project custom-agent TOML contract is documented, but its named-agent
+dispatch was blocked in the audited execution harness and role-specific
+permission ACLs were not exposed. The repository records the concrete probe,
+uses validated role descriptors as a fallback, and does not represent either
+descriptors or instructions as native enforcement.

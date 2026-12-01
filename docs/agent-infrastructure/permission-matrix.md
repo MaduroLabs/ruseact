@@ -12,7 +12,9 @@
 | Manual merge | AGENTS.md, workflow, rulesets | repository protected workflow and existing tests | repository-enforced gate |
 | Skills | `.agents/skills/**` | `validate_skills.py` and native skill loading convention | repository/native skill path |
 | Context persistence | L1–L4 records and checkpoints | repository files and task reports | repository-enforced procedure |
+| Project custom-agent dispatch | official `.codex/agents/*.toml` contract | 0.160.0 named-agent probe did not dispatch | blocked in audited harness |
 
 No row marked prompt/process enforced may be described as a sandbox or
 operating-system permission. A future Codex capability audit must update this
-matrix if native enforcement becomes available.
+matrix if named-agent dispatch or native enforcement becomes available. A TOML
+instruction is never treated as a separate sandbox or ACL.

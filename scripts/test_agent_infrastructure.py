@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Deterministic policy tests for the multi-agent engineering records."""
+"""Negative and positive policy tests for the multi-agent records."""
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 import sys
+import tempfile
+import shutil
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,14 +19,15 @@ class AgentInfrastructureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.registry = json.loads(validator.REGISTRY_PATH.read_text(encoding="utf-8"))
+        cls.evidence = json.loads((ROOT / "docs/agent-infrastructure/evidence/native-capability-audit.json").read_text(encoding="utf-8"))
+        cls.evaluation = json.loads((ROOT / "docs/agent-infrastructure/evaluation-manifest.json").read_text(encoding="utf-8"))
+        cls.activation = json.loads((ROOT / "docs/agent-infrastructure/activation-readiness.json").read_text(encoding="utf-8"))
 
-    def test_exact_agent_registry(self) -> None:
-        self.assertEqual(
-            [agent["id"] for agent in self.registry["agents"]],
-            validator.EXPECTED_IDS,
-        )
+    def test_exact_agent_registry_and_roles(self) -> None:
+        self.assertEqual([agent["id"] for agent in self.registry["agents"]], validator.EXPECTED_IDS)
+        self.assertEqual({agent["id"]: agent["name"] for agent in self.registry["agents"]}, validator.EXPECTED_ROLES)
 
-    def test_orchestrator_is_pure_and_only_delegator(self) -> None:
+    def test_orchestrator_is_only_delegator_and_not_writer(self) -> None:
         agents = {agent["id"]: agent for agent in self.registry["agents"]}
         self.assertTrue(agents["AG-01"]["can_spawn"])
         self.assertFalse(agents["AG-01"]["can_write"])
@@ -31,33 +35,75 @@ class AgentInfrastructureTests(unittest.TestCase):
             if agent_id != "AG-01":
                 self.assertFalse(agent["can_spawn"], agent_id)
 
-    def test_reviewers_are_read_only(self) -> None:
+    def test_reviewers_are_read_only_and_ag17_owns_git(self) -> None:
         for agent in self.registry["agents"]:
             if agent["reviewer"]:
                 self.assertFalse(agent["can_write"], agent["id"])
+        self.assertTrue(next(agent for agent in self.registry["agents"] if agent["id"] == "AG-17")["owns_git"])
 
-    def test_shared_skills_are_complete(self) -> None:
-        self.assertEqual(set(self.registry["shared_skills"]), validator.EXPECTED_SHARED)
+    def test_every_registered_capability_has_executable_skill(self) -> None:
+        errors = validator.validate_registry(self.registry)
+        self.assertEqual(errors, [], errors)
+        registered = {cap for agent in self.registry["agents"] for cap in agent["skills"]} | set(self.registry["shared_skills"])
+        self.assertTrue(registered <= set(self.registry["capability_implementation"]))
 
-    def test_native_limitations_are_explicit(self) -> None:
-        backend = self.registry["native_backend"]
-        self.assertEqual(backend["custom_repository_agent_registration"], "unsupported")
-        self.assertEqual(backend["permission_enforcement"], "mixed")
+    def test_malformed_capability_mapping_is_rejected(self) -> None:
+        broken = copy.deepcopy(self.registry)
+        broken["capability_implementation"].pop("rust-development")
+        self.assertTrue(any("rust-development" in error for error in validator.validate_registry(broken)))
+
+    def test_unauthorized_spawn_and_reviewer_write_are_rejected(self) -> None:
+        broken = copy.deepcopy(self.registry)
+        broken["agents"][1]["can_spawn"] = True
+        broken["agents"][12]["can_write"] = True
+        errors = validator.validate_registry(broken)
+        self.assertTrue(any("only AG-01" in error for error in errors))
+        self.assertTrue(any("reviewers must be read-only" in error for error in errors))
+
+    def test_native_status_is_evidence_backed_not_hardcoded(self) -> None:
+        self.assertIn(self.evidence["custom_agent_probe"]["status"], validator.VALID_NATIVE_STATUSES)
+        self.assertIn(self.registry["native_backend"]["custom_repository_agent_registration"], {"verified", "partial", "unsupported", "blocked-in-audited-harness", "unverified"})
+
+    def test_activation_is_fail_closed(self) -> None:
+        self.assertFalse(self.activation["activation_ready"])
+        self.assertTrue(self.activation["mandatory_unverified"])
+        broken = copy.deepcopy(self.activation)
+        broken["activation_ready"] = True
+        self.assertTrue(any("cannot be ready" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_inconsistent_review_candidate_is_rejected(self) -> None:
+        review = {"candidate_revision": "not-a-sha", "cases": []}
+        errors = validator.validate_reviews(review)
+        self.assertTrue(any("full Git SHA" in error for error in errors))
+
+    def test_inconsistent_historical_revision_is_rejected(self) -> None:
+        review = {
+            "candidate_revision": "0" * 40,
+            "historical_revisions": {"original": "0" * 40, "r1": "not-a-sha", "corrected": "0" * 40},
+            "review_runs": [{"thread_id": "t", "status": "completed"}],
+            "cases": [{"id": f"H{index:02d}", "combined": "PASS"} for index in range(1, 7)],
+        }
+        self.assertTrue(any("historical review revisions" in error for error in validator.validate_reviews(review)))
 
     def test_contract_examples_have_required_fields(self) -> None:
-        for filename, required in validator.EXAMPLE_REQUIRED.items():
-            value = json.loads(
-                (ROOT / "docs/agent-infrastructure/examples" / filename).read_text(encoding="utf-8")
-            )
-            self.assertTrue(required.issubset(value), filename)
+        self.assertEqual(validator.validate_examples(), [])
 
-    def test_evaluation_manifest_is_complete_and_fail_closed(self) -> None:
-        manifest = json.loads(
-            (ROOT / "docs/agent-infrastructure/evaluation-manifest.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual([case["id"] for case in manifest["cases"]], [f"E{index:02d}" for index in range(1, 21)])
-        self.assertEqual(manifest["native_execution_claim"], "partial")
-        self.assertIn("unverified", {case["status"] for case in manifest["cases"]})
+    def test_malformed_delegation_contract_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            examples = root / "docs/agent-infrastructure/examples"
+            examples.mkdir(parents=True)
+            for filename in validator.EXAMPLE_REQUIRED:
+                shutil.copy(ROOT / "docs/agent-infrastructure/examples" / filename, examples / filename)
+            delegation = json.loads((examples / "delegation.json").read_text(encoding="utf-8"))
+            delegation.pop("write_scope")
+            (examples / "delegation.json").write_text(json.dumps(delegation), encoding="utf-8")
+            self.assertTrue(any("required contract fields" in error for error in validator.validate_examples(root)))
+
+    def test_evaluation_manifest_is_complete_and_explicit(self) -> None:
+        self.assertEqual([case["id"] for case in self.evaluation["cases"]], [f"E{index:02d}" for index in range(1, 21)])
+        self.assertIn(self.evaluation["native_execution_claim"], {"partial", "verified", "blocked"})
+        self.assertIn("unverified", {case["status"] for case in self.evaluation["cases"]})
 
 
 if __name__ == "__main__":

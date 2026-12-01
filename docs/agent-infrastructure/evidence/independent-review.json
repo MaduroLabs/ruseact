@@ -1,24 +1,55 @@
 {
-  "schema_version": 1,
-  "task_id": "M5.5-agent-infrastructure-independent-review",
-  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "schema_version": 2,
+  "task_id": "MIA-R1-blind-historical-review",
+  "candidate_revision": "11fd59abb77400292290eb90b519137adde1138f",
   "evidence_level": "real-stack-integration-verified",
   "orchestrator": "AG-01",
-  "reviewers": {
-    "AG-15": {"thread_id": "01a23043-23d7-7b40-99cd-c69187d7e921", "status": "completed"},
-    "AG-16": {"thread_id": "01a23043-1b00-7560-9ed6-0fcbeea760af", "status": "completed"}
+  "historical_revisions": {
+    "original": "36c22685ad369d190a7fd96a950cebe3f80a843e",
+    "r1": "8c1427c16e6e43a9be24c92feaa6dba88a338ea7",
+    "corrected": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"
   },
+  "review_runs": [
+    {
+      "agent": "AG-16",
+      "thread_id": "01a23084-65e3-7751-bb8e-d9aad54432c4",
+      "status": "completed",
+      "candidate_revisions": ["36c22685ad369d190a7fd96a950cebe3f80a843e", "8c1427c16e6e43a9be24c92feaa6dba88a338ea7", "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],
+      "verdict": "corrected revision PASS; historical defects independently identified",
+      "environment_limitations": ["historical trees were inspected through source/history commands rather than materialized worktrees", "installed package validation was blocked by pnpm store lock and Node 22 versus project Node >=24"]
+    },
+    {
+      "agent": "AG-15",
+      "thread_id": "01a2308e-6829-76d0-bf56-b5991da007ea",
+      "status": "system_error",
+      "candidate_revisions": ["36c22685ad369d190a7fd96a950cebe3f80a843e", "8c1427c16e6e43a9be24c92feaa6dba88a338ea7", "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],
+      "verdict": "no report",
+      "environment_limitations": ["child terminated with modelNotFound before review execution"]
+    }
+  ],
   "cases": [
-    {"id":"H01","case":"recursive execution-report delivery","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
-    {"id":"H02","case":"incorrect partial-snapshot failure metrics","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
-    {"id":"H03","case":"incomplete TypeScript overloads","AG-15":"PASS","AG-16":"CHANGES_REQUIRED","combined":"CHANGES_REQUIRED"},
-    {"id":"H04","case":"mixed timing clock domains","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
-    {"id":"H05","case":"mutable callback references","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
-    {"id":"H06","case":"missing targeted regression coverage","AG-15":"PASS","AG-16":"CHANGES_REQUIRED","combined":"CHANGES_REQUIRED"}
+    {"id":"H01","case":"recursive execution-report delivery","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
+    {"id":"H02","case":"incorrect partial-snapshot failure metrics","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
+    {"id":"H03","case":"incomplete TypeScript overloads","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
+    {"id":"H04","case":"mixed timing clock domains","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
+    {"id":"H05","case":"mutable callback references","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
+    {"id":"H06","case":"missing targeted regression coverage","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"}
+  ],
+  "actual_findings": [
+    "AG-16 identified the missing report reentrancy guard in original coordinator.ts and confirmed the corrected guard and regression.",
+    "AG-16 identified fabricated failure metrics in original bindings/coordinator and confirmed propagated executed/skipped progress in corrected source.",
+    "AG-16 identified missing explicit-undefined overload coverage in the original and confirmed corrected declarations/tests.",
+    "AG-16 identified mixed performance/Date clock fallback in original and R1 and confirmed captured-clock correction.",
+    "AG-16 identified mutable callback dereference in original/R1 and confirmed callback snapshot in corrected source.",
+    "AG-16 identified missing targeted coverage in original/R1 and confirmed corrected browser coverage."
+  ],
+  "missed_or_disputed_findings": [
+    "AG-15 produced no report because the child model was unavailable; no second-review agreement or disagreement is inferred.",
+    "Historical source was not materialized into separate worktrees by the completed reviewer; this limits behavioral reproduction to source/test tracing."
   ],
   "review_limitations": [
-    "AG-15 and AG-16 were read-only and did not modify the candidate.",
-    "The test reviewer identified two coverage/type-contract follow-ups. This infrastructure task does not change the accepted M5.5 implementation.",
-    "Reviewer write and no-child-agent boundaries were prompt/process enforced because native ACLs are unavailable."
+    "The corrected revision was reviewed without supplying prior review conclusions to AG-16.",
+    "One required independent reviewer path is blocked by the installed native execution environment.",
+    "This evidence does not modify or re-approve the accepted M5.5 implementation."
   ]
 }

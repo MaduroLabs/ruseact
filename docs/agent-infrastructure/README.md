@@ -4,13 +4,14 @@ This directory records the approved repository-scoped engineering system for
 Ruseact. The registry is versioned project policy. The native execution
 backend is the installed Codex `multi_agent_v1` tool surface.
 
-Codex 0.160.0 does not expose a supported repository configuration format for
-custom agent registration or a CLI command that discovers role definitions.
-The files under `.agents/agents/` are therefore validated role descriptors,
-not claims of native Codex registration. Main Codex invokes the native
-sub-agent backend and passes the selected role descriptor as task context.
-This boundary is recorded in the capability audit and must be rechecked when
-the installed Codex version changes.
+The official Codex contract documents project-scoped custom agents under
+`.codex/agents/*.toml`. The audited Codex 0.160.0 execution harness exposes no
+named-agent dispatch path: the direct CLI probe failed in this sandbox and the
+native spawn tool has no agent-name field. The repository therefore records
+the documented contract, the concrete blocked probe, and the fallback role
+descriptors separately. This is a version/harness limitation, not a claim
+that the official format is universally unsupported. Re-run the probe after a
+Codex upgrade before treating native custom-agent activation as verified.
 
 ## Records
 
@@ -28,6 +29,11 @@ the installed Codex version changes.
 - [`evidence/native-capability-audit.json`](evidence/native-capability-audit.json)
   records executable native delegation evidence without claiming unsupported
   repository-agent registration.
+- [`evidence/workflow-evaluation.json`](evidence/workflow-evaluation.json)
+  records the latest disposable Git/worktree workflow run.
+- [`activation-readiness.json`](activation-readiness.json) separates
+  infrastructure existence, implementation completeness, native verification,
+  and activation readiness. The current record is fail-closed.
 
 The validation entry point is:
 
@@ -36,5 +42,6 @@ python3 scripts/validate_agent_infrastructure.py
 python3 scripts/test_agent_infrastructure.py
 ```
 
-These checks validate repository records and deterministic policy behavior.
-They cannot turn instruction-only boundaries into operating-system permissions.
+These checks validate repository records, executable grouped skill procedures,
+negative policy behavior, and activation evidence. They cannot turn
+instruction-only boundaries into operating-system permissions.

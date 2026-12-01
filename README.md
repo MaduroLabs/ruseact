@@ -146,6 +146,26 @@ scheduling, root execution coordinator, priority, continuation, or new
 renderer API is included in M5.2. See
 [the M5.2 contract record](docs/m5.2-runtime-notification.md).
 
+## Multi-agent engineering infrastructure
+
+The repository records the approved D01–D20 governance system and exact
+AG-01–AG-20 role registry in `docs/agent-infrastructure/`. Every specialized
+and shared capability maps to a grouped skill with an executable procedure;
+the validator also exercises negative cases for unauthorized spawning,
+reviewer writes, malformed mappings, inconsistent review SHAs, and fail-closed
+activation.
+
+The installed Codex 0.160.0 environment has executed the native AG-01
+delegation backend and exposes worktree support. The official project custom
+agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
+blocked by the audited harness and subagents inherit parent permissions. The
+repository therefore keeps native evidence, fallback role descriptors, and
+activation readiness separate. Mandatory orchestration automation is not
+activated until native capability is verified or a human accepts the recorded
+limitation. Run `python3 scripts/validate_agent_infrastructure.py`,
+`python3 scripts/test_agent_infrastructure.py`, and
+`python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.
+
 ## Development status
 
 | Milestone                  | Status          |

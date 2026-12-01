@@ -851,10 +851,19 @@ and only then update `MaduroLabs/ruseact-example`.
   Main Codex invoked AG-01, which delegated bounded read-only planning and
   architecture-review tasks to AG-02 and AG-14. No delegated writes or Git
   operations were reported.
-- [ ] Native repository custom-agent registration and role-specific permission
-  ACLs remain unavailable in Codex 0.160.0. Role descriptors and write/review
-  boundaries are therefore instruction/process enforced and the infrastructure
-  remains partial pending explicit human acceptance or a supported native
-  capability.
+- [x] Re-audited the official `.codex/agents/*.toml` contract against Codex
+  0.160.0. A temporary `ruseact_probe` definition was tested and removed;
+  direct CLI dispatch failed in the restricted app-server harness and the
+  native `multi_agent_v1` spawn interface could not select the named project
+  agent. The evidence is version- and harness-specific, not a universal
+  unsupported claim.
+- [x] Added grouped executable skills for every specialized and shared
+  capability, a machine-checked capability map, negative policy tests, and a
+  disposable Git/worktree workflow fixture.
+- [ ] Native custom-agent dispatch and role-specific permission ACLs remain
+  blocked in the audited harness. Activation is fail-closed; role descriptors,
+  task packets, read-only review procedures, and protected Git workflow remain
+  instruction/process boundaries until a human accepts the limitation or a
+  supported native capability is verified.
 - [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
   scheduling changes, or production behavior.

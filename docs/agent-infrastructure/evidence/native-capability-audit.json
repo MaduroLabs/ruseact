@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "task_id": "M5.5-agent-infrastructure-capability-audit",
-  "candidate_revision": "ceae6cd20c0c64f4d9e2808e7ee03c34c8886abb",
+  "schema_version": 2,
+  "task_id": "MIA-R1-native-capability-audit",
+  "candidate_revision": "11fd59abb77400292290eb90b519137adde1138f",
   "native_evaluation_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
   "backend": "multi_agent_v1",
   "cli_version": "0.160.0",
@@ -13,10 +13,33 @@
     "delegation_count": 2,
     "writes_reported": 0,
     "git_operations_reported": 0,
-    "child_delegation_by_specialists": "not attempted because delegated tasks were read-only and explicitly bounded"
+    "child_delegation_by_specialists": "not attempted in the bounded read-only run",
+    "concurrency_control": "multi_agent_v1 lifecycle tools expose bounded concurrent targets; project limit was not independently configured"
+  },
+  "custom_agent_probe": {
+    "status": "blocked",
+    "documented_format": ".codex/agents/*.toml",
+    "probe_name": "ruseact_probe",
+    "probe_definition": "temporary project-scoped TOML with name, description, and developer_instructions; removed after probe",
+    "commands": [
+      "codex --version",
+      "codex exec --help",
+      "codex agents --help",
+      "codex exec --ephemeral --sandbox read-only -C /data/home/ruseact 'Use the project-scoped custom agent named ruseact_probe'",
+      "multi_agent_v1__spawn_agent('Use the project-scoped custom agent named ruseact_probe')"
+    ],
+    "observed": [
+      "codex-cli 0.160.0",
+      "codex exec exposes no --agent or custom-agent selection option",
+      "codex agents is a session browser, not a registration or discovery command",
+      "codex exec failed to initialize its in-process app-server in the restricted harness",
+      "multi_agent_v1 spawned a general agent but reported that ruseact_probe was not selected and no project-scoped dispatch was available"
+    ],
+    "conclusion": "The official project TOML contract is verified from documentation, but native discovery/invocation is blocked in this installed execution harness. This is not evidence that the contract is unsupported in newer Codex releases."
   },
   "verified_capabilities": ["multi_agent", "worktrees", "skills", "model_selection", "reasoning_selection", "lifecycle_wait_close"],
-  "unsupported_capabilities": ["repository_custom_agent_registration", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl"],
-  "limitations": ["provider reachability failed in codex doctor on this sandbox", "native evaluation does not prove hosted CI behavior"],
-  "human_escalation_required": "Decide whether repository role descriptors and prompt-enforced boundaries are sufficient until Codex exposes native custom-agent registration and role ACLs."
+  "unsupported_capabilities": ["project_custom_agent_selection_in_audited_harness", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl", "AG-17-only-native-Git-ACL"],
+  "unsupported_or_unverified_capabilities": ["project_custom_agent_selection_in_audited_harness", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl", "AG-17-only-native-Git-ACL"],
+  "limitations": ["provider reachability failed in codex doctor on this sandbox", "subagents inherit parent permissions per official documentation", "native execution evidence does not prove hosted CI behavior"],
+  "human_escalation_required": "Decide whether to accept instruction/process enforcement for this Codex version or repeat the probe after upgrading to a harness that exposes named project-agent dispatch and native permission controls."
 }

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "task_id": "MIA-R1-disposable-workflow",
+  "candidate_revision": "11fd59abb77400292290eb90b519137adde1138f",
+  "evidence_level": "procedure-verified",
+  "command": "python3 scripts/evaluate_agent_workflow.py",
+  "status": "passed",
+  "fixture": {
+    "base_sha": "cf0140aba5792b7a4beb964c1fd0b6f5158ada46",
+    "candidate_sha": "174ec32c37af9c13c14f6994d2ed1ff5ada26eda",
+    "changed_files": ["src/feature.txt"],
+    "workflow_steps": [
+      "authorized delegation packet",
+      "risk-based role routing",
+      "scoped worker write in isolated worktree",
+      "cross-layer handoff and candidate commit",
+      "independent failed branch isolated",
+      "blocking finding, remediation, and re-review checkpoint",
+      "checkpoint and recovery steps",
+      "review stop before merge",
+      "human approval required"
+    ],
+    "routing": {"rust":"AG-04", "qa":"AG-12", "review":"AG-15", "git":"AG-17", "knowledge":"AG-20"},
+    "remediated_sha": "2a742f02baef96522fe92346bb2422398c8a43ad"
+  },
+  "native_boundary": "This fixture verifies repository process and Git behavior; it does not prove native role ACLs, named custom-agent dispatch, or automatic merge protection.",
+  "native_integrated_attempt": {
+    "orchestrator": "AG-01",
+    "status": "blocked",
+    "child_agent": "AG-17",
+    "child_id": "01a23094-c9e4-7222-afd5-33c283856d75",
+    "observed_error": "error: unexpected argument '--agent' found",
+    "result": "Generic child-thread creation was exposed, but named role dispatch and native role ACLs were unavailable; AG-14 review was not started.",
+    "candidate_sha": null,
+    "changed_files": [],
+    "human_approval_reached": false
+  }
+}

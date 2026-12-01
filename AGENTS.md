@@ -178,11 +178,12 @@ specialized agents. AG-01 is a pure orchestrator and cannot write, commit,
 push, or create PRs. AG-17 owns delegated GitHub operations and cannot merge
 or enable auto-merge. Review agents are independent and read-only.
 
-Codex 0.160.0 does not expose a supported repository custom-agent registration
-format or role-specific permission ACLs. `.agents/agents/` therefore contains
-validated role descriptors passed as task context. This is not native runtime
-permission enforcement. The native capability audit and any future Codex
-upgrade must preserve that distinction. Run
+The official Codex configuration documents `.codex/agents/*.toml`, but the
+audited 0.160.0 execution harness could not select a named project agent and
+does not expose role-specific permission ACLs. `.agents/agents/` therefore
+contains validated fallback role descriptors passed as task context. This is
+not native runtime permission enforcement. The native capability audit and any
+future Codex upgrade must preserve that distinction. Run
 `python3 scripts/validate_agent_infrastructure.py` and
 `python3 scripts/test_agent_infrastructure.py` when changing these records.
 

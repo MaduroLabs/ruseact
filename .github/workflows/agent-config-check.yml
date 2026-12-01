@@ -387,6 +387,8 @@ jobs:
         run: |
           python3 scripts/validate_agent_infrastructure.py
           python3 scripts/test_agent_infrastructure.py
+      - name: Run disposable multi-agent workflow fixture
+        run: python3 scripts/evaluate_agent_workflow.py
       - name: Test workflow policy
         run: |
           python3 scripts/test_workflow_policy.py

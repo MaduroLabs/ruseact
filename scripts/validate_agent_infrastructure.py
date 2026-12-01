@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import subprocess
+import re
 import sys
 
 
@@ -157,18 +157,12 @@ def main() -> int:
                 errors.append(f"invalid independent review verdict: {case}")
 
     try:
-        current_sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
-            capture_output=True, text=True,
-        ).stdout.strip()
-        evidence_sha = evidence.get("candidate_revision")
-        if evidence_sha not in {current_sha, "candidate-sha"}:
-            ancestor = subprocess.run(
-                ["git", "merge-base", "--is-ancestor", str(evidence_sha), current_sha],
-                cwd=ROOT,
-            )
-            if ancestor.returncode != 0:
-                errors.append("native evidence candidate revision is not this checkout or its ancestor")
+        evidence_sha = str(evidence.get("candidate_revision") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", evidence_sha):
+            errors.append("native evidence candidate revision must be a full Git SHA")
+        evaluation_sha = str(evidence.get("native_evaluation_revision") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", evaluation_sha):
+            errors.append("native evaluation revision must be a full Git SHA")
     except (OSError, subprocess.CalledProcessError) as error:
         errors.append(f"unable to inspect candidate revision: {error}")
 

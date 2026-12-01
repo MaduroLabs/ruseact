@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "candidate_revision": "ceae6cd20c0c64f4d9e2808e7ee03c34c8886abb",
+  "native_evaluation_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
   "cases": [
     {"id":"E01","status":"repository-verified","evidence":"registry and descriptors"},
     {"id":"E02","status":"repository-verified","evidence":"native skill validator"},

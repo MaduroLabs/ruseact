@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "task_id": "M5.5-agent-infrastructure-capability-audit",
-  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "candidate_revision": "ceae6cd20c0c64f4d9e2808e7ee03c34c8886abb",
+  "native_evaluation_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
   "backend": "multi_agent_v1",
   "cli_version": "0.160.0",
   "evidence_level": "real-stack-integration-verified",

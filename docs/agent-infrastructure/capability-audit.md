@@ -1,8 +1,11 @@
 # Native capability audit
 
 Audit date: 2026-12-01. Repository candidate: the current
-`chore/multi-agent-engineering-infrastructure` branch. The exact candidate SHA
-is recorded by the validation command and evidence file.
+`chore/multi-agent-engineering-infrastructure` branch at the implementation
+candidate SHA recorded in the evidence file. The native delegation run was
+performed against the synchronized pre-change baseline recorded as
+`native_evaluation_revision`, because role descriptors were created by this
+task.
 
 ## Verified
 

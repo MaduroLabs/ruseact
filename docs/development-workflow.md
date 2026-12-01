@@ -52,6 +52,22 @@ workflow, skill, ruleset, permissions, security, ABI, public API, and
 RustReactiveCore architecture changes—require explicit human approval. Labels
 and PR text cannot override the trusted risk policy.
 
+## Multi-agent engineering
+
+The approved multi-agent governance and evidence records live in
+`docs/agent-infrastructure/`. Main Codex invokes AG-01. Only AG-01 delegates
+engineering work. AG-01 coordinates and escalates but does not write, commit,
+push, or create PRs. AG-08 integrates, AG-17 owns delegated GitHub operations,
+and AG-13 through AG-16 provide independent review. Role descriptors are
+versioned task context because the installed Codex CLI has no supported
+repository custom-agent registration or role-specific permission ACL.
+
+Every delegation uses the required task packet fields and records its
+candidate revision. The infrastructure validator and policy tests run in the
+skill-validation job. Native sub-agent execution evidence is kept separate
+from repository-record validation. Prompt-enforced boundaries must never be
+reported as operating-system permissions.
+
 ## Manual merge and post-merge verification
 
 The former `auto-merge-develop.yml` and `promote-main.yml` workflows are

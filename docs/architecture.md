@@ -1250,3 +1250,18 @@ existing host-task continuation and cross-root yielding rules. No public host
 adapter, scheduler token, priority, budget, queue, replay, rollback, or second
 reactive engine is exposed. The generated-WASM and installed-package evidence
 is recorded in [the M5.5 evidence manifest](m5.5-evidence-manifest.json).
+
+## Engineering infrastructure boundary
+
+The M5 execution architecture remains unchanged by the repository-scoped
+multi-agent engineering system. D01–D20, AG-01 through AG-20, and the
+task-scoped review and knowledge contracts are recorded in
+[`docs/agent-infrastructure`](agent-infrastructure/README.md). Agents operate
+around the approved Rust, WASM, runtime, renderer, compiler, and workflow
+boundaries. They do not create a second reactive graph, scheduler, or public
+execution API.
+
+Codex 0.160.0 supplies native sub-agent execution and worktree support, while
+repository custom-agent registration and role-specific permission ACLs are not
+available in the installed CLI. The repository records this as a capability
+limitation and does not represent role descriptors as native enforcement.

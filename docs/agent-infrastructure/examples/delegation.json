@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-agent-infrastructure-example",
+  "parent_task_id": "M5.5-agent-infrastructure",
+  "assigned_agent": "AG-12",
+  "objective": "Produce a deterministic regression fixture for a scoped behavior.",
+  "base_revision": "candidate-sha",
+  "dependency_status": "ready",
+  "behavior_scope": ["fixture design", "assertion integrity"],
+  "write_scope": ["scripts/fixtures/agent-evaluation/**"],
+  "impact_limit": "No production code, public API, ABI, workflow, or dependency changes.",
+  "acceptance_criteria": ["fixture is deterministic", "failure is observable"],
+  "mandatory_context": ["AGENTS.md", "approved contract", "candidate source"],
+  "validation_requirements": ["run focused fixture", "report evidence level"],
+  "resource_constraints": {"parallelism": 1, "timeout_seconds": 120},
+  "expected_deliverables": ["changed files", "commands", "handoff"],
+  "escalation_conditions": ["scope expansion", "architecture conflict"],
+  "permissions": {"can_spawn": false, "can_write": true, "can_git": false, "can_github": false}
+}

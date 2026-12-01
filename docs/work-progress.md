@@ -2,11 +2,11 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.5-public-api-observability`
+- Branch: `chore/multi-agent-engineering-infrastructure`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `d24427ffad5d707b9f717c4944576ecf6c739a79`
-- Last verified on: Linux x86_64, 2026-11-30 for M5.5 public API and observability
-  distribution;
+- Baseline: `origin/main` at `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`
+- Last verified on: Linux x86_64, 2026-12-01 for multi-agent engineering
+  infrastructure;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
   M1.1–M1.5, M2.1, M2.2, M2.2.1, M2.3, M2.4, and M2.5 are merged into this baseline
@@ -837,3 +837,24 @@ and only then update `MaduroLabs/ruseact-example`.
   M5.6
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
+
+## Multi-agent engineering infrastructure checkpoint
+
+- [x] Verified PR #76 merged into `main` at
+  `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe` and created
+  `chore/multi-agent-engineering-infrastructure` from synchronized `main`.
+- [x] Recorded the approved D01–D20 governance registry, AG-01 through AG-20
+  descriptors, capability mappings, shared-skill procedure, structured task
+  contracts, L1–L4 knowledge layers, permission matrix, evaluation plan, and
+  native capability audit.
+- [x] Executed the native hierarchy evaluation through `multi_agent_v1`.
+  Main Codex invoked AG-01, which delegated bounded read-only planning and
+  architecture-review tasks to AG-02 and AG-14. No delegated writes or Git
+  operations were reported.
+- [ ] Native repository custom-agent registration and role-specific permission
+  ACLs remain unavailable in Codex 0.160.0. Role descriptors and write/review
+  boundaries are therefore instruction/process enforced and the infrastructure
+  remains partial pending explicit human acceptance or a supported native
+  capability.
+- [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
+  scheduling changes, or production behavior.

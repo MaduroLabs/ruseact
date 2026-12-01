@@ -1,0 +1,18 @@
+# Permission and enforcement matrix
+
+| Boundary | Repository record | Native enforcement evidence | Status |
+| --- | --- | --- | --- |
+| Main Codex invokes AG-01 | D02, role descriptors | `multi_agent_v1__spawn_agent` executed | verified for this evaluation |
+| Only AG-01 delegates | D03, role descriptors, task packets | AG-01 delegated two bounded tasks | prompt/process enforced |
+| AG-01 is pure | D05, AG-01 descriptor | read-only evaluation report | prompt/process enforced |
+| Task-scoped writes | D06, packet fields | no native per-agent write ACL exposed | prompt/process enforced |
+| Reviewer read-only | D11, reviewer descriptors | no native reviewer permission mode exposed | prompt/process enforced |
+| Worktree isolation | D07 | Codex feature `worktrees` is stable | native capability available |
+| AG-17 Git ownership | D17, descriptor, workflow skill | no role-specific Git ACL exposed | prompt/process enforced |
+| Manual merge | AGENTS.md, workflow, rulesets | repository protected workflow and existing tests | repository-enforced gate |
+| Skills | `.agents/skills/**` | `validate_skills.py` and native skill loading convention | repository/native skill path |
+| Context persistence | L1–L4 records and checkpoints | repository files and task reports | repository-enforced procedure |
+
+No row marked prompt/process enforced may be described as a sandbox or
+operating-system permission. A future Codex capability audit must update this
+matrix if native enforcement becomes available.

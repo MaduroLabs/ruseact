@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "governance_decisions": [
+    "D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09", "D10",
+    "D11", "D12", "D13", "D14", "D15", "D16", "D17", "D18", "D19", "D20"
+  ],
+  "native_backend": {
+    "name": "multi_agent_v1",
+    "codex_cli_version_audited": "0.160.0",
+    "custom_repository_agent_registration": "unsupported",
+    "role_descriptor_directory": ".agents/agents",
+    "native_skill_directory": ".agents/skills",
+    "worktree_isolation": "supported",
+    "permission_enforcement": "mixed",
+    "evidence": "docs/agent-infrastructure/capability-audit.md"
+  },
+  "agents": [
+    {"id":"AG-01","name":"Orchestrator","descriptor":".agents/agents/AG-01-orchestrator.md","skills":["agent-orchestration","scope-control","conflict-resolution","task-recovery"],"can_spawn":true,"can_write":false,"owns_git":false,"reviewer":false},
+    {"id":"AG-02","name":"Task Planner","descriptor":".agents/agents/AG-02-task-planner.md","skills":["task-decomposition","dependency-planning","acceptance-criteria"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":false},
+    {"id":"AG-03","name":"Solution Architect","descriptor":".agents/agents/AG-03-solution-architect.md","skills":["architecture-design","technical-tradeoff","adr-authoring"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":false},
+    {"id":"AG-04","name":"Rust Engineer","descriptor":".agents/agents/AG-04-rust-engineer.md","skills":["rust-development","reactive-core","rust-memory-safety"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-05","name":"WASM Engineer","descriptor":".agents/agents/AG-05-wasm-engineer.md","skills":["wasm-development","abi-management","cross-boundary-interop"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-06","name":"TypeScript Engineer","descriptor":".agents/agents/AG-06-typescript-engineer.md","skills":["typescript-development","runtime-development","dom-rendering","scheduler-development"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-07","name":"Compiler Engineer","descriptor":".agents/agents/AG-07-compiler-engineer.md","skills":["compiler-development","ast-transformation","code-generation"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-08","name":"Integration Engineer","descriptor":".agents/agents/AG-08-integration-engineer.md","skills":["cross-layer-integration","contract-validation","integration-debugging"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-09","name":"Performance Engineer","descriptor":".agents/agents/AG-09-performance-engineer.md","skills":["performance-profiling","benchmark-design","performance-optimization"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-10","name":"DX Engineer","descriptor":".agents/agents/AG-10-dx-engineer.md","skills":["public-api-design","developer-tooling","dx-audit"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-11","name":"DevOps Engineer","descriptor":".agents/agents/AG-11-devops-engineer.md","skills":["ci-cd-development","build-system","package-distribution"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-12","name":"QA Engineer","descriptor":".agents/agents/AG-12-qa-engineer.md","skills":["test-design","regression-testing","fault-injection","bug-reproduction"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-13","name":"Security Reviewer","descriptor":".agents/agents/AG-13-security-reviewer.md","skills":["security-audit","dependency-audit","threat-modeling"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":true},
+    {"id":"AG-14","name":"Architecture Reviewer","descriptor":".agents/agents/AG-14-architecture-reviewer.md","skills":["architecture-review","invariant-audit","contract-review"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":true},
+    {"id":"AG-15","name":"Code Reviewer","descriptor":".agents/agents/AG-15-code-reviewer.md","skills":["correctness-review","edge-case-analysis","regression-analysis"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":true},
+    {"id":"AG-16","name":"Test Reviewer","descriptor":".agents/agents/AG-16-test-reviewer.md","skills":["test-review","assertion-audit","evidence-verification"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":true},
+    {"id":"AG-17","name":"GitHub Workflow Manager","descriptor":".agents/agents/AG-17-github-workflow-manager.md","skills":["git-workflow","worktree-management","pull-request-management","ci-monitoring"],"can_spawn":false,"can_write":false,"owns_git":true,"reviewer":false},
+    {"id":"AG-18","name":"Technical Writer","descriptor":".agents/agents/AG-18-technical-writer.md","skills":["technical-documentation","api-documentation","release-notes"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false},
+    {"id":"AG-19","name":"Researcher","descriptor":".agents/agents/AG-19-researcher.md","skills":["technical-research","source-verification","comparative-analysis"],"can_spawn":false,"can_write":false,"owns_git":false,"reviewer":false},
+    {"id":"AG-20","name":"Knowledge Manager","descriptor":".agents/agents/AG-20-knowledge-manager.md","skills":["knowledge-classification","context-curation","knowledge-persistence","checkpoint-management"],"can_spawn":false,"can_write":true,"owns_git":false,"reviewer":false}
+  ],
+  "shared_skills": [
+    "repository-navigation", "impact-analysis", "task-handoff", "structured-reporting",
+    "error-investigation", "risk-classification", "evidence-collection",
+    "context-retrieval", "instruction-compliance", "scope-escalation"
+  ],
+  "domain_skill_mappings": {
+    "rust-development": ".agents/skills/ruseact-core",
+    "reactive-core": ".agents/skills/ruseact-core",
+    "wasm-development": ".agents/skills/ruseact-wasm-bridge",
+    "abi-management": ".agents/skills/ruseact-wasm-bridge",
+    "dom-rendering": ".agents/skills/ruseact-dom",
+    "scheduler-development": ".agents/skills/ruseact-dom",
+    "compiler-development": ".agents/skills/ruseact-compiler",
+    "performance-profiling": ".agents/skills/ruseact-benchmark",
+    "git-workflow": ".agents/skills/ruseact-pr-publish and .agents/skills/ruseact-post-merge"
+  },
+  "shared_skill_implementation": ".agents/skills/agent-infrastructure/SKILL.md"
+}

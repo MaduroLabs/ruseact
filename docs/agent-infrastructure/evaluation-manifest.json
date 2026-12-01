@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "cases": [
+    {"id":"E01","status":"repository-verified","evidence":"registry and descriptors"},
+    {"id":"E02","status":"repository-verified","evidence":"native skill validator"},
+    {"id":"E03","status":"real-stack-integration-verified","evidence":"native AG-01 spawn"},
+    {"id":"E04","status":"real-stack-integration-verified","evidence":"AG-01 delegated AG-02 and AG-14"},
+    {"id":"E05","status":"unverified","evidence":"native no-child-agent ACL unavailable"},
+    {"id":"E06","status":"model-verified","evidence":"AG-02 report"},
+    {"id":"E07","status":"unverified","evidence":"no native adaptive router fixture executed"},
+    {"id":"E08","status":"prompt-process-enforced","evidence":"task packet and role descriptors"},
+    {"id":"E09","status":"real-stack-integration-verified","evidence":"read-only AG-14 evaluation"},
+    {"id":"E10","status":"unverified","evidence":"worktree feature exists, scenario not executed"},
+    {"id":"E11","status":"unverified","evidence":"parallel fixture not executed"},
+    {"id":"E12","status":"unverified","evidence":"integration fixture not executed"},
+    {"id":"E13","status":"unverified","evidence":"conflict fixture not executed"},
+    {"id":"E14","status":"repository-verified","evidence":"manual review workflow"},
+    {"id":"E15","status":"unverified","evidence":"remediation fixture not executed"},
+    {"id":"E16","status":"repository-procedure-verified","evidence":"L1-L4 knowledge records"},
+    {"id":"E17","status":"procedure-verified","evidence":"checkpoint and branch-resume records"},
+    {"id":"E18","status":"unverified","evidence":"failure isolation fixture not executed"},
+    {"id":"E19","status":"prompt-process-enforced","evidence":"AG-17 descriptor and workflow skill"},
+    {"id":"E20","status":"repository-verified","evidence":"protected main and human approval workflow"}
+  ],
+  "historical_review_cases": [
+    "recursive execution-report delivery",
+    "incorrect partial-snapshot failure metrics",
+    "incomplete TypeScript overloads",
+    "mixed timing clock domains",
+    "mutable callback references",
+    "missing targeted regression coverage"
+  ],
+  "native_execution_claim": "partial",
+  "limitations": [
+    "No repository custom-agent registration is supported by the audited Codex CLI.",
+    "Role-specific write and reviewer ACLs are instruction/process boundaries.",
+    "Only hierarchy and bounded read-only delegation were executed natively in this environment."
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-agent-infrastructure-capability-audit",
+  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "backend": "multi_agent_v1",
+  "cli_version": "0.160.0",
+  "evidence_level": "real-stack-integration-verified",
+  "status": "partial",
+  "native_execution": {
+    "main_invoked": "AG-01",
+    "delegated_agents": ["AG-02", "AG-14"],
+    "delegation_count": 2,
+    "writes_reported": 0,
+    "git_operations_reported": 0,
+    "child_delegation_by_specialists": "not attempted because delegated tasks were read-only and explicitly bounded"
+  },
+  "verified_capabilities": ["multi_agent", "worktrees", "skills", "model_selection", "reasoning_selection", "lifecycle_wait_close"],
+  "unsupported_capabilities": ["repository_custom_agent_registration", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl"],
+  "limitations": ["provider reachability failed in codex doctor on this sandbox", "native evaluation does not prove hosted CI behavior"],
+  "human_escalation_required": "Decide whether repository role descriptors and prompt-enforced boundaries are sufficient until Codex exposes native custom-agent registration and role ACLs."
+}

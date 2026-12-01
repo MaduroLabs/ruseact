@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-agent-infrastructure-independent-review",
+  "candidate_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "evidence_level": "real-stack-integration-verified",
+  "orchestrator": "AG-01",
+  "reviewers": {
+    "AG-15": {"thread_id": "01a23043-23d7-7b40-99cd-c69187d7e921", "status": "completed"},
+    "AG-16": {"thread_id": "01a23043-1b00-7560-9ed6-0fcbeea760af", "status": "completed"}
+  },
+  "cases": [
+    {"id":"H01","case":"recursive execution-report delivery","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
+    {"id":"H02","case":"incorrect partial-snapshot failure metrics","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
+    {"id":"H03","case":"incomplete TypeScript overloads","AG-15":"PASS","AG-16":"CHANGES_REQUIRED","combined":"CHANGES_REQUIRED"},
+    {"id":"H04","case":"mixed timing clock domains","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
+    {"id":"H05","case":"mutable callback references","AG-15":"PASS","AG-16":"PASS","combined":"PASS"},
+    {"id":"H06","case":"missing targeted regression coverage","AG-15":"PASS","AG-16":"CHANGES_REQUIRED","combined":"CHANGES_REQUIRED"}
+  ],
+  "review_limitations": [
+    "AG-15 and AG-16 were read-only and did not modify the candidate.",
+    "The test reviewer identified two coverage/type-contract follow-ups. This infrastructure task does not change the accepted M5.5 implementation.",
+    "Reviewer write and no-child-agent boundaries were prompt/process enforced because native ACLs are unavailable."
+  ]
+}

@@ -287,6 +287,76 @@ function numericField(value: unknown): number | undefined {
     : undefined;
 }
 
+function safeNumericField(
+  record: Record<string, unknown>,
+  field: string,
+): number | undefined {
+  try {
+    return numericField(record[field]);
+  } catch {
+    return undefined;
+  }
+}
+
+function safeErrorForDelivery(error: CoreError): CoreError {
+  const copy: Record<string, unknown> = {};
+  try {
+    for (const field of Object.keys(error as object)) {
+      try {
+        copy[field] = (error as unknown as Record<string, unknown>)[field];
+      } catch {
+        // A hostile error field must not prevent structured error delivery.
+      }
+    }
+  } catch {
+    // Fall through to the minimum safe CoreError below.
+  }
+  copy.kind = copy.kind === "operational" ? "operational" : "internal";
+  copy.code = typeof copy.code === "string" ? copy.code : "coordinator_execution_failed";
+  copy.operation = typeof copy.operation === "string" ? copy.operation : "automatic_flush";
+  return copy as unknown as CoreError;
+}
+
+interface ExecutionFailureProgress {
+  readonly drainedCount: number;
+  readonly executedCount: number;
+  readonly skippedCount: number;
+}
+
+function failureProgress(error: CoreError): ExecutionFailureProgress | undefined {
+  const candidate = error as CoreError & Record<string, unknown>;
+  let operation: unknown;
+  try {
+    operation = candidate.operation;
+  } catch {
+    return undefined;
+  }
+  // A drain failure occurs before the binding context has established a
+  // destructive snapshot. Runtime-provided fields with progress-like names
+  // are therefore not execution metrics.
+  if (operation === "drain_pending_bindings" || operation === "drain_pending_computations") {
+    return undefined;
+  }
+
+  const pendingCount = safeNumericField(candidate, "pendingCount");
+  const processedCount = safeNumericField(candidate, "processedCount");
+  const remainingCount = safeNumericField(candidate, "remainingCount");
+  const executedCount = safeNumericField(candidate, "executedCount");
+  const skippedCount = safeNumericField(candidate, "skippedCount");
+  if (
+    pendingCount === undefined ||
+    processedCount === undefined ||
+    remainingCount === undefined ||
+    executedCount === undefined ||
+    skippedCount === undefined ||
+    processedCount + remainingCount + 1 !== pendingCount ||
+    executedCount + skippedCount !== processedCount
+  ) {
+    return undefined;
+  }
+  return { drainedCount: pendingCount, executedCount, skippedCount };
+}
+
 export function createRootExecutionCoordinator(
   runtime: ReactiveRuntime,
   flush: () => CoreResult<BindingFlushReport>,
@@ -644,15 +714,12 @@ export function createRootExecutionCoordinator(
         status: executionState,
       };
     }
-    const error = result.error as CoreError & Record<string, unknown>;
-    const pendingCount = numericField(error.pendingCount);
-    const executedCount = numericField(error.executedCount);
-    const skippedCount = numericField(error.skippedCount);
+    const progress = failureProgress(result.error);
     return {
       trigger,
-      drainedCount: pendingCount,
-      executedCount,
-      skippedCount,
+      drainedCount: progress?.drainedCount,
+      executedCount: progress?.executedCount,
+      skippedCount: progress?.skippedCount,
       durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
       continuationCount,
       status: executionState,
@@ -690,6 +757,16 @@ export function createRootExecutionCoordinator(
     } finally {
       deliveringExecutionReport = false;
     }
+  }
+
+  function finishExecutionReportDelivery(deferredQuiescence: boolean): void {
+    if (!deferredQuiescence || deliveringExecutionReport) {
+      return;
+    }
+    // Report callbacks run in the same host-local execution turn as the
+    // completed snapshot. Let any callback-generated write become a host-task
+    // continuation before resetting the chain's safety accounting.
+    requestFromAuthoritativeState("host-task");
   }
 
   function runScheduled(current: { readonly id: number; readonly epoch: number; readonly kind: CoordinatorRequestKind }): void {
@@ -743,25 +820,28 @@ export function createRootExecutionCoordinator(
 
     if (!result.ok) {
       runInHostExecutionContext(() => {
+        const deliveryError = safeErrorForDelivery(result.error);
         stopScheduling("faulted");
         deliverExecutionReport(executionReport(current.kind, result, durationMs));
         addDiagnostic({
           kind: "execution",
-          code: result.error.code,
-          operation: result.error.operation,
+          code: deliveryError.code,
+          operation: deliveryError.operation,
           trigger: current.kind,
-          cause: result.error,
+          cause: deliveryError,
         });
         deliverExecutionError({
-          code: result.error.code,
+          code: deliveryError.code,
           trigger: current.kind,
-          error: result.error,
+          error: deliveryError,
         });
       });
       return;
     }
-    runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
+    const deferredQuiescence = onExecutionReport !== undefined;
+    runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false, deferredQuiescence));
     deliverExecutionReport(executionReport(current.kind, result, durationMs));
+    finishExecutionReportDelivery(deferredQuiescence);
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
@@ -805,6 +885,7 @@ export function createRootExecutionCoordinator(
   function coordinateAfterFlush(
     trigger: CoordinatorRequestKind | "manual",
     preservePaused: boolean,
+    deferQuiescence = false,
   ): void {
     const after = observeWorkState("automatic_flush_postflight");
     if (!after.ok) {
@@ -829,6 +910,10 @@ export function createRootExecutionCoordinator(
     }
     if (preservePaused || executionState === "paused") {
       executionState = "paused";
+      return;
+    }
+    if (deferQuiescence && executionState !== "faulted") {
+      executionState = "idle";
       return;
     }
     settleAuthoritativeQuiescence(after.value);
@@ -965,8 +1050,10 @@ export function createRootExecutionCoordinator(
       deliverExecutionReport(executionReport("manual", result, durationMs));
       return;
     }
-    coordinateAfterFlush("manual", executionState === "paused");
+    const deferredQuiescence = onExecutionReport !== undefined;
+    coordinateAfterFlush("manual", executionState === "paused", deferredQuiescence);
     deliverExecutionReport(executionReport("manual", result, durationMs));
+    finishExecutionReportDelivery(deferredQuiescence);
   }
 
   function deactivate(): CoreResult<void> {

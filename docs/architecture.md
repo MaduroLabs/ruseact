@@ -1250,3 +1250,28 @@ existing host-task continuation and cross-root yielding rules. No public host
 adapter, scheduler token, priority, budget, queue, replay, rollback, or second
 reactive engine is exposed. The generated-WASM and installed-package evidence
 is recorded in [the M5.5 evidence manifest](m5.5-evidence-manifest.json).
+
+## Engineering infrastructure boundary
+
+The M5 execution architecture remains unchanged by the repository-scoped
+multi-agent engineering system. D01–D20, AG-01 through AG-20, and the
+task-scoped review and knowledge contracts are recorded in
+[`docs/agent-infrastructure`](agent-infrastructure/README.md). Agents operate
+around the approved Rust, WASM, runtime, renderer, compiler, and workflow
+boundaries. They do not create a second reactive graph, scheduler, or public
+execution API.
+
+Codex 0.160.0 supplies native sub-agent execution and worktree support. The
+official project custom-agent TOML contract is documented, but its named-agent
+dispatch was blocked in the audited execution harness and role-specific
+permission ACLs were not exposed. The repository records the concrete probe,
+uses validated role descriptors as a fallback, and does not represent either
+descriptors or instructions as native enforcement.
+
+The current infrastructure mode is the human-approved
+`process-enforced` mode. A generic role-context path is active under typed
+packets, canonical policy validation, independent review, and protected Git
+workflow, but it does not provide native AG-17 Git ownership, native role ACLs,
+or isolated child worktrees. `native-verified` activation requires new
+evidence and approval. Human review and protected manual merge remain
+mandatory.

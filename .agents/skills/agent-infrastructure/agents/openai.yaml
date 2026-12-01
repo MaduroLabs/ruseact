@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ruseact Agent Infrastructure"
+  short_description: "Apply repository-scoped multi-agent governance and evidence contracts"
+  default_prompt: "Use $agent-infrastructure to validate a scoped Ruseact delegation, preserve review gates, and report evidence without merging or bypassing repository policy."
+policy:
+  allow_implicit_invocation: false

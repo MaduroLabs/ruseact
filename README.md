@@ -146,6 +146,29 @@ scheduling, root execution coordinator, priority, continuation, or new
 renderer API is included in M5.2. See
 [the M5.2 contract record](docs/m5.2-runtime-notification.md).
 
+## Multi-agent engineering infrastructure
+
+The repository records the approved D01–D20 governance system and exact
+AG-01–AG-20 role registry in `docs/agent-infrastructure/`. Every specialized
+and shared capability maps to a grouped skill with an executable procedure;
+the validator also exercises negative cases for unauthorized spawning,
+reviewer writes, malformed mappings, inconsistent review SHAs, and fail-closed
+activation.
+
+The installed Codex 0.160.0 environment has executed the native AG-01
+delegation backend and exposes worktree support. The official project custom
+agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
+blocked by the audited harness and subagents inherit parent permissions. The
+generic fallback can execute explicit role-context child tasks, but it does
+not provide native role ACLs or child worktree isolation. The current
+human-approved activation mode is `process-enforced`: typed packets, canonical
+policy validation, independent review, and protected Git workflow are active
+without claiming native verification. A later `native-verified` mode requires
+new evidence and approval. Run
+`python3 scripts/validate_agent_infrastructure.py`,
+`python3 scripts/test_agent_infrastructure.py`, and
+`python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.
+
 ## Development status
 
 | Milestone                  | Status          |
@@ -1076,6 +1099,28 @@ source squash SHA, source and target branches, resulting main SHA if any,
 failed operation, and whether a remote write completed. Resolve the cause,
 rerun the exact manual verification, and never force-push, bypass protection,
 or merge around a failed check.
+
+## Multi-agent engineering infrastructure
+
+The repository now carries the approved D01–D20 engineering governance
+registry, AG-01 through AG-20 role descriptors, task and review contracts,
+four-layer knowledge procedure, and deterministic validation under
+[`docs/agent-infrastructure`](docs/agent-infrastructure/README.md). Main
+Codex invokes the dedicated AG-01 orchestrator, which routes bounded work to
+specialized roles. AG-17 owns delegated GitHub operations and human merge
+approval remains mandatory.
+
+The installed Codex 0.160.0 provides native sub-agent execution through the
+`multi_agent_v1` tool surface, stable worktrees, and repository skills. It does
+not provide supported repository custom-agent registration or role-specific
+permission ACLs. The checked-in `.agents/agents/` files are validated role
+descriptors and task context, with those limitations recorded explicitly.
+Run the infrastructure checks with:
+
+```bash
+python3 scripts/validate_agent_infrastructure.py
+python3 scripts/test_agent_infrastructure.py
+```
 
 ## Architecture
 

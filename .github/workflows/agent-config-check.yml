@@ -383,6 +383,12 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
       - name: Validate skills
         run: python3 scripts/validate_skills.py
+      - name: Validate multi-agent registry and contracts
+        run: |
+          python3 scripts/validate_agent_infrastructure.py
+          python3 scripts/test_agent_infrastructure.py
+      - name: Run disposable multi-agent workflow fixture
+        run: python3 scripts/evaluate_agent_workflow.py
       - name: Test workflow policy
         run: |
           python3 scripts/test_workflow_policy.py

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-agent-infrastructure-checkpoint-example",
+  "candidate_revision": "candidate-sha",
+  "branch": "chore/multi-agent-engineering-infrastructure",
+  "base_sha": "main-sha",
+  "head_sha": "candidate-sha",
+  "worktree": "/workspace/task",
+  "active_tasks": ["E10"],
+  "completed_tasks": ["E01", "E02"],
+  "open_findings": ["native custom-agent registration unavailable"],
+  "recovery_steps": ["read the latest registry", "revalidate the candidate SHA"]
+}

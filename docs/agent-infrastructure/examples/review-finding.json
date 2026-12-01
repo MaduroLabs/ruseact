@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-agent-infrastructure-review-example",
+  "candidate_revision": "candidate-sha",
+  "assigned_agent": "AG-15",
+  "finding_id": "EXAMPLE-001",
+  "severity": "high",
+  "confidence": "high",
+  "file": "packages/example.ts",
+  "line_or_symbol": "flush",
+  "violated_contract": "one-pass execution",
+  "failure_scenario": "A callback recursively executes a second snapshot.",
+  "evidence": [{"level": "source-verified", "reference": "candidate source"}],
+  "reproduction": "Run the focused regression fixture.",
+  "expected_behavior": "Reject recursive execution without corrupting the guard.",
+  "blocking": true,
+  "verdict": "CHANGES_REQUIRED"
+}

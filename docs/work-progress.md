@@ -2,11 +2,11 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.5-public-api-observability`
+- Branch: `chore/multi-agent-engineering-infrastructure`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `d24427ffad5d707b9f717c4944576ecf6c739a79`
-- Last verified on: Linux x86_64, 2026-11-30 for M5.5 public API and observability
-  distribution;
+- Baseline: `origin/main` at `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`
+- Last verified on: Linux x86_64, 2026-12-01 for multi-agent engineering
+  infrastructure;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
   M1.1–M1.5, M2.1, M2.2, M2.2.1, M2.3, M2.4, and M2.5 are merged into this baseline
@@ -837,3 +837,51 @@ and only then update `MaduroLabs/ruseact-example`.
   M5.6
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
+
+## Multi-agent engineering infrastructure checkpoint
+
+- [x] Verified PR #76 merged into `main` at
+  `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe` and created
+  `chore/multi-agent-engineering-infrastructure` from synchronized `main`.
+- [x] Recorded the approved D01–D20 governance registry, AG-01 through AG-20
+  descriptors, capability mappings, shared-skill procedure, structured task
+  contracts, L1–L4 knowledge layers, permission matrix, evaluation plan, and
+  native capability audit.
+- [x] Executed the native hierarchy evaluation through `multi_agent_v1`.
+  Main Codex invoked AG-01, which delegated bounded read-only planning and
+  architecture-review tasks to AG-02 and AG-14. No delegated writes or Git
+  operations were reported.
+- [x] Re-audited the official `.codex/agents/*.toml` contract against Codex
+  0.160.0. A temporary `ruseact_probe` definition was tested and removed;
+  direct CLI dispatch failed in the restricted app-server harness and the
+  native `multi_agent_v1` spawn interface could not select the named project
+  agent. The evidence is version- and harness-specific, not a universal
+  unsupported claim.
+- [x] Added grouped executable skills for every specialized and shared
+  capability, a machine-checked capability map, negative policy tests, and a
+  disposable Git/worktree workflow fixture.
+- [x] Native custom-agent dispatch and role-specific permission ACLs remain
+  unverified in the audited harness. Human approval selected the explicit
+  `process-enforced` activation mode; role descriptors, typed task packets,
+  canonical policy validation, read-only review procedures, and protected Git
+  workflow are active without being represented as native ACLs.
+- [x] R2 strengthened activation derivation against native evidence and all
+  evaluation records, added an independent canonical permission/capability
+  policy, and added mutation-based negative tests.
+- [x] The disposable workflow fixture now verifies observable routing, scoped
+  writes, cross-layer handoff, failure isolation, checkpoint restoration,
+  blocking remediation/re-review, scope rejection, and the human merge gate.
+- [x] A generic native AG-01 evaluation spawned explicit AG-02, AG-12, AG-15,
+  and AG-17 role-context children. Child completion was observed, but native
+  ACL and isolated-worktree enforcement remain unavailable.
+- [x] AG-15 blind historical review was retried with `gpt-6.2-sol`; structured
+  findings and disputed corrected-revision findings are preserved without
+  changing M5.5.
+- [x] R3 records the human-approved `process-enforced` activation mode with
+  explicit safeguards, waivers, limitations, and outstanding native-evidence
+  gaps. `native_capability_verified` remains false; native-verified activation
+  is deferred.
+- [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
+  corrected-revision findings without modifying M5.5 production code.
+- [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
+  scheduling changes, or production behavior.

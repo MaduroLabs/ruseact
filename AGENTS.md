@@ -167,5 +167,41 @@ Support Ubuntu Linux and Apple macOS (including Apple Silicon). Use relative pat
 ## Codex skills
 Use a focused skill in `.agents/skills/` when the task matches its description. Do not invoke every skill for an unrelated change.
 
+## Multi-agent engineering infrastructure
+
+The repository-scoped multi-agent policy is recorded in
+`docs/agent-infrastructure/`. It preserves D01–D20, AG-01 through AG-20, the
+approved capability mappings, structured task contracts, L1–L4 knowledge
+layers, and executable validation. Main Codex is the human-facing entry point
+and invokes AG-01 for engineering orchestration. Only AG-01 delegates to
+specialized agents. AG-01 is a pure orchestrator and cannot write, commit,
+push, or create PRs. AG-17 owns delegated GitHub operations and cannot merge
+or enable auto-merge. Review agents are independent and read-only.
+
+The official Codex configuration documents `.codex/agents/*.toml`, but the
+audited 0.160.0 execution harness could not select a named project agent and
+does not expose role-specific permission ACLs. `.agents/agents/` therefore
+contains validated fallback role descriptors passed as task context. This is
+not native runtime permission enforcement. The native capability audit and any
+future Codex upgrade must preserve that distinction. Run
+`python3 scripts/validate_agent_infrastructure.py` and
+`python3 scripts/test_agent_infrastructure.py` when changing these records.
+
+The initial branch, commit, push, and PR setup for this infrastructure is a
+documented bootstrap exception because AG-17 did not exist before this branch.
+The exception does not weaken the standing branch-protection, manual-merge, or
+review rules and expires after this PR is reviewed.
+
+Activation has three explicit modes in
+`docs/agent-infrastructure/activation-readiness.json`: `disabled`,
+`process-enforced`, and `native-verified`. The approved current mode is
+`process-enforced`: Markdown role descriptors, typed task packets, canonical
+policy validation, independent review, and protected Git workflow are active,
+but none of these are represented as native role ACLs or sandbox isolation.
+`native-verified` requires a separate evidence review and human approval.
+AG-17 remains the process owner for delegated Git operations and human merge
+protection remains mandatory at all times; the current harness does not
+natively enforce that ownership.
+
 ## Branch resume across Ubuntu and macOS
 Use `$ruseact-branch-resume` when fetching/checking out work from another machine or restoring a branch-specific environment. Read the checked-out branch's `.ruseact/branch-env.json` (if present) and `docs/work-progress.md`; never assume every branch runs the same setup. Inspect working-tree status before switching and do not force-reset or auto-stash. `docs/work-progress.md` is branch-local and must be committed/pushed to appear on the other machine.

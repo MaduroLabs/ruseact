@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "task_id": "MIA-R1-native-capability-audit",
+  "candidate_revision": "8504f96a68fee1189cc114dfeb50b110d951c2c7",
+  "native_evaluation_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "backend": "multi_agent_v1",
+  "cli_version": "0.160.0",
+  "evidence_level": "real-stack-integration-verified",
+  "status": "partial",
+  "native_execution": {
+    "main_invoked": "AG-01",
+    "delegated_agents": ["AG-02", "AG-14"],
+    "delegation_count": 2,
+    "writes_reported": 0,
+    "git_operations_reported": 0,
+    "child_delegation_by_specialists": "not attempted in the bounded read-only run",
+    "concurrency_control": "multi_agent_v1 lifecycle tools expose bounded concurrent targets; project limit was not independently configured"
+  },
+  "generic_role_context_attempt": {
+    "status": "partial",
+    "orchestrator_thread_id": "01a230a2-c1ca-7012-8239-62b481075272",
+    "children": [
+      {"agent":"AG-02", "thread_id":"01a230a3-fa78-7143-b0eb-dfd74eb2f2b3", "status":"completed"},
+      {"agent":"AG-12", "thread_id":"01a230a4-f2ce-71b1-836d-fc6f630778cd", "status":"completed"},
+      {"agent":"AG-15", "thread_id":"01a230a6-371b-77c1-af77-302377134019", "status":"completed"},
+      {"agent":"AG-17", "thread_id":"01a230a7-0cd7-7403-975c-3afa9be504fa", "status":"completed"}
+    ],
+    "observed": ["generic child completion/status reporting", "explicit role context", "no native role ACL", "no isolated child worktree", "no Git or merge action"]
+  },
+  "custom_agent_probe": {
+    "status": "blocked",
+    "documented_format": ".codex/agents/*.toml",
+    "probe_name": "ruseact_probe",
+    "probe_definition": "temporary project-scoped TOML with name, description, and developer_instructions; removed after probe",
+    "commands": [
+      "codex --version",
+      "codex exec --help",
+      "codex agents --help",
+      "codex exec --ephemeral --sandbox read-only -C /data/home/ruseact 'Use the project-scoped custom agent named ruseact_probe'",
+      "multi_agent_v1__spawn_agent('Use the project-scoped custom agent named ruseact_probe')"
+    ],
+    "observed": [
+      "codex-cli 0.160.0",
+      "codex exec exposes no --agent or custom-agent selection option",
+      "codex agents is a session browser, not a registration or discovery command",
+      "codex exec failed to initialize its in-process app-server in the restricted harness",
+      "multi_agent_v1 spawned a general agent but reported that ruseact_probe was not selected and no project-scoped dispatch was available"
+    ],
+    "conclusion": "The official project TOML contract is verified from documentation, but native discovery/invocation is blocked in this installed execution harness. This is not evidence that the contract is unsupported in newer Codex releases."
+  },
+  "verified_capabilities": ["multi_agent", "worktrees", "skills", "model_selection", "reasoning_selection", "lifecycle_wait_close"],
+  "unsupported_capabilities": ["project_custom_agent_selection_in_audited_harness", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl", "AG-17-only-native-Git-ACL"],
+  "unsupported_or_unverified_capabilities": ["project_custom_agent_selection_in_audited_harness", "role_specific_permission_acl", "native_no_child_agent_acl", "native_reviewer_read_only_acl", "AG-17-only-native-Git-ACL"],
+  "limitations": ["provider reachability failed in codex doctor on this sandbox", "subagents inherit parent permissions per official documentation", "native execution evidence does not prove hosted CI behavior"],
+  "human_escalation_required": "Decide whether to accept instruction/process enforcement for this Codex version or repeat the probe after upgrading to a harness that exposes named project-agent dispatch and native permission controls."
+}

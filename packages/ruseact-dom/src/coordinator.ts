@@ -217,33 +217,68 @@ function validNotificationStatus(value: unknown): value is ReactiveNotificationS
   );
 }
 
-export function readExecutionTime(): number | undefined {
-  try {
-    const candidate = globalThis.performance;
-    if (candidate !== undefined && typeof candidate.now === "function") {
-      const value = candidate.now();
-      if (typeof value === "number" && Number.isFinite(value)) {
-        return value;
+type ExecutionClock = "performance" | "date";
+
+export interface ExecutionTimeSample {
+  readonly clock: ExecutionClock;
+  readonly value: number;
+}
+
+function readExecutionSample(clock?: ExecutionClock): ExecutionTimeSample | undefined {
+  if (clock === undefined || clock === "performance") {
+    try {
+      const candidate = globalThis.performance;
+      if (candidate !== undefined && typeof candidate.now === "function") {
+        const value = candidate.now();
+        if (typeof value === "number" && Number.isFinite(value)) {
+          return { clock: "performance", value };
+        }
       }
+    } catch {
+      // Timing is observational only. A host timing failure must not affect
+      // execution guards or committed renderer results.
     }
-  } catch {
-    // Timing is observational only. A host timing failure must not affect
-    // execution guards or committed renderer results.
+    if (clock === "performance") {
+      return undefined;
+    }
   }
   try {
     const value = Date.now();
-    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    return typeof value === "number" && Number.isFinite(value)
+      ? { clock: "date", value }
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function measureExecutionDuration(startedAt: number | undefined): number {
-  const finishedAt = readExecutionTime();
-  if (startedAt === undefined || finishedAt === undefined || finishedAt < startedAt) {
+/** Reads a host time for diagnostics; each measurement uses its own clock sample. */
+export function readExecutionTime(): number | undefined {
+  return readExecutionSample()?.value;
+}
+
+/** Captures the clock source as well as the start value for one measurement. */
+export function startExecutionMeasurement(): ExecutionTimeSample | undefined {
+  return readExecutionSample();
+}
+
+/**
+ * Measures only with the clock selected at start. If that clock fails,
+ * becomes malformed, or moves backwards, the documented safe fallback is 0.
+ */
+export function measureExecutionDuration(startedAt: ExecutionTimeSample | undefined): number {
+  if (startedAt === undefined) {
     return 0;
   }
-  return finishedAt - startedAt;
+  const finishedAt = readExecutionSample(startedAt.clock);
+  if (
+    finishedAt === undefined ||
+    finishedAt.clock !== startedAt.clock ||
+    finishedAt.value < startedAt.value
+  ) {
+    return 0;
+  }
+  return finishedAt.value - startedAt.value;
 }
 
 function numericField(value: unknown): number | undefined {
@@ -694,18 +729,22 @@ export function createRootExecutionCoordinator(
 
     executionState = "running";
     executing = true;
-    const startedAt = readExecutionTime();
+    const startedAt = startExecutionMeasurement();
     let result: CoreResult<BindingFlushReport>;
+    let durationMs = 0;
     try {
       result = runInHostExecutionContext(() => callResult("automatic_flush", flush));
     } finally {
+      // Capture the end timestamp at the binding boundary. Coordination and
+      // observer delivery are intentionally excluded from execution time.
+      durationMs = measureExecutionDuration(startedAt);
       executing = false;
     }
 
     if (!result.ok) {
       runInHostExecutionContext(() => {
         stopScheduling("faulted");
-        deliverExecutionReport(executionReport(current.kind, result, measureExecutionDuration(startedAt)));
+        deliverExecutionReport(executionReport(current.kind, result, durationMs));
         addDiagnostic({
           kind: "execution",
           code: result.error.code,
@@ -722,7 +761,7 @@ export function createRootExecutionCoordinator(
       return;
     }
     runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
-    deliverExecutionReport(executionReport(current.kind, result, measureExecutionDuration(startedAt)));
+    deliverExecutionReport(executionReport(current.kind, result, durationMs));
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {

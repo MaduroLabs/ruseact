@@ -225,7 +225,7 @@ function browserPage() {
       }
 
       function deterministicCoordinatorChecks(coordinatorModule) {
-        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime } = coordinatorModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime, startExecutionMeasurement } = coordinatorModule;
         const failures = [];
         const expect = (condition, name) => {
           if (!condition) failures.push(name);
@@ -648,7 +648,7 @@ function browserPage() {
         await initializeWasm();
         const { createReactiveCore } = runtimeModule;
         const { createRootForTests, createRoot } = rendererModule;
-        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime } = coordinatorModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime, startExecutionMeasurement } = coordinatorModule;
         const deterministicFailures = deterministicCoordinatorChecks(coordinatorModule);
         if (deterministicFailures.length !== 0) {
           throw new Error("deterministic CoordinatorHost checks failed: " + deterministicFailures.join(", "));
@@ -671,11 +671,64 @@ function browserPage() {
         check(throwingTimingInstalled, "browser timing source can be fault-injected");
         if (throwingTimingInstalled) {
           check(Number.isFinite(readExecutionTime()), "throwing timing source falls back safely");
-          check(measureExecutionDuration(0) >= 0, "throwing timing source cannot produce an invalid duration");
+          const throwingStart = startExecutionMeasurement();
+          check(throwingStart?.clock === "date", "failed performance source selects the date clock at measurement start");
+          check(Number.isFinite(measureExecutionDuration(throwingStart)), "date-clock fallback produces a safe duration");
           if (performanceDescriptor === undefined) {
             delete globalThis.performance;
           } else {
             Object.defineProperty(globalThis, "performance", performanceDescriptor);
+          }
+        }
+
+        const timingClockDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let timingClockInstalled = false;
+        let timingClockCalls = 0;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => {
+              timingClockCalls += 1;
+              if (timingClockCalls === 1) return 100;
+              throw new Error("finish timing source unavailable");
+            } },
+          });
+          timingClockInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object. The
+          // production helper remains covered by its fallback path.
+        }
+        if (timingClockInstalled) {
+          const consistentClockStart = startExecutionMeasurement();
+          check(consistentClockStart?.clock === "performance", "measurement captures its clock source");
+          check(measureExecutionDuration(consistentClockStart) === 0, "clock failure between start and finish returns zero without mixing clocks");
+          if (timingClockDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", timingClockDescriptor);
+          }
+        }
+
+        const nonMonotonicDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let nonMonotonicInstalled = false;
+        let nonMonotonicCalls = 0;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => (nonMonotonicCalls++ === 0 ? 200 : 199) },
+          });
+          nonMonotonicInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object.
+        }
+        if (nonMonotonicInstalled) {
+          const nonMonotonicStart = startExecutionMeasurement();
+          check(nonMonotonicStart?.clock === "performance", "non-monotonic test captures performance clock");
+          check(measureExecutionDuration(nonMonotonicStart) === 0, "non-monotonic timestamps return the safe duration fallback");
+          if (nonMonotonicDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", nonMonotonicDescriptor);
           }
         }
 
@@ -1274,6 +1327,172 @@ function browserPage() {
         value(automaticPartialRoot.dispose(), "automatic partial fault permits teardown");
         value(automaticPartialRuntime.dispose(), "automatic partial-snapshot runtime disposes");
         document.body.removeChild(automaticPartialContainer);
+
+        const skippedBeforeFailureRuntime = value(await createReactiveCore(() => wasm), "skipped-before-failure runtime initializes");
+        const skippedToggle = value(skippedBeforeFailureRuntime.createSignal(true), "skipped-before-failure toggle creates");
+        const skippedBranchSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure branch signal creates");
+        const skippedFailureSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure failure signal creates");
+        const skippedTailSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure tail signal creates");
+        let skippedShouldFail = false;
+        let skippedBranchEvaluations = 0;
+        let skippedFailureEvaluations = 0;
+        let skippedTailEvaluations = 0;
+        let skippedError;
+        const skippedReports = [];
+        const skippedContainer = document.createElement("section");
+        document.body.appendChild(skippedContainer);
+        const skippedTrueBranch = () => ({
+          ok: true,
+          value: {
+            protocol: "ruseact.template",
+            version: 1,
+            templateId: "skipped-before-failure-branch",
+            instantiate: () => ({
+              nodes: [{ id: "skipped-branch-text", kind: "text", text: "" }],
+              bindings: [{
+                kind: "text",
+                slot: "skipped-branch-binding",
+                targetId: "skipped-branch-text",
+                dependencies: [skippedBranchSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedBranchSignal);
+                  if (!current.ok) return current;
+                  skippedBranchEvaluations += 1;
+                  return { ok: true, value: String(current.value) };
+                },
+              }],
+              listeners: [],
+            }),
+          },
+        });
+        const skippedFalseBranch = () => ({
+          ok: true,
+          value: {
+            protocol: "ruseact.template",
+            version: 1,
+            templateId: "skipped-before-failure-empty",
+            instantiate: () => ({ nodes: [], bindings: [], listeners: [] }),
+          },
+        });
+        const skippedView = {
+          protocol: "ruseact.template",
+          version: 3,
+          templateId: "skipped-before-failure-view",
+          instantiate: () => ({
+            nodes: [
+              { id: "skipped-failure-text", kind: "text", text: "", order: 1 },
+              { id: "skipped-tail-text", kind: "text", text: "", order: 2 },
+            ],
+            bindings: [
+              {
+                kind: "text",
+                slot: "skipped-failure-binding",
+                targetId: "skipped-failure-text",
+                dependencies: [skippedFailureSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedFailureSignal);
+                  if (!current.ok) return current;
+                  skippedFailureEvaluations += 1;
+                  if (skippedShouldFail) {
+                    return {
+                      ok: false,
+                      error: {
+                        kind: "internal",
+                        code: "skipped_before_failure",
+                        operation: "execute_binding",
+                        resource: "computation",
+                      },
+                    };
+                  }
+                  return { ok: true, value: String(current.value) };
+                },
+              },
+              {
+                kind: "text",
+                slot: "skipped-tail-binding",
+                targetId: "skipped-tail-text",
+                dependencies: [skippedTailSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedTailSignal);
+                  if (!current.ok) return current;
+                  skippedTailEvaluations += 1;
+                  return { ok: true, value: String(current.value) };
+                },
+              },
+            ],
+            listeners: [],
+            components: [],
+            conditions: [{
+              kind: "conditional",
+              id: "skipped-condition",
+              order: 0,
+              dependencies: [skippedToggle],
+              evaluate: ({ runtime: currentRuntime }) => currentRuntime.get(skippedToggle),
+              whenTrue: skippedTrueBranch,
+              whenFalse: skippedFalseBranch,
+            }],
+          }),
+        };
+        const skippedRoot = value(createRoot(skippedContainer, skippedBeforeFailureRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => { skippedError = event.error; },
+          onExecutionReport: (report) => skippedReports.push(report),
+        }), "skipped-before-failure root creates");
+        value(skippedRoot.mount(skippedView), "skipped-before-failure root mounts");
+        check(skippedBranchEvaluations === 1 && skippedFailureEvaluations === 1 && skippedTailEvaluations === 1, "skipped-before-failure entries execute once during mount");
+        skippedShouldFail = true;
+        value(skippedBeforeFailureRuntime.set(skippedToggle, false), "skipped-before-failure toggle write commits");
+        value(skippedBeforeFailureRuntime.set(skippedBranchSignal, 1), "skipped-before-failure branch write commits");
+        value(skippedBeforeFailureRuntime.set(skippedFailureSignal, 1), "skipped-before-failure failure write commits");
+        value(skippedBeforeFailureRuntime.set(skippedTailSignal, 1), "skipped-before-failure tail write commits");
+        await microtask();
+        expectError({ ok: skippedError === undefined, error: skippedError }, "skipped_before_failure", "skipped-before-failure execution error is delivered");
+        const skippedFailureReport = skippedReports.find((report) => report.executionStatus === "faulted");
+        check(
+          skippedFailureReport?.drainedCount === 4 && skippedFailureReport.executedCount === 1 && skippedFailureReport.skippedCount === 1,
+          "failure report counts executed, renderer-skipped, failed, and unexecuted snapshot entries exactly",
+        );
+        check(skippedFailureReport?.executionStatus === "faulted" && skippedRoot.executionStatus === "faulted", "skipped-before-failure enters faulted state");
+        check(skippedFailureEvaluations === 2 && skippedBranchEvaluations === 1 && skippedTailEvaluations === 1, "skipped and unexecuted entries are not replayed");
+        check(skippedContainer.textContent === "00", "skipped-before-failure leaves failed and unexecuted DOM entries unchanged");
+        expectError(skippedRoot.flush(), "faulted_root", "skipped-before-failure root rejects replay flush");
+        value(skippedRoot.dispose(), "skipped-before-failure root disposes");
+        value(skippedBeforeFailureRuntime.dispose(), "skipped-before-failure runtime disposes");
+        document.body.removeChild(skippedContainer);
+
+        const callbackSnapshotRuntime = value(await createReactiveCore(() => wasm), "callback snapshot runtime initializes");
+        const callbackSnapshotSignal = value(callbackSnapshotRuntime.createSignal(0), "callback snapshot signal creates");
+        const callbackSnapshotContainer = document.createElement("section");
+        document.body.appendChild(callbackSnapshotContainer);
+        let callbackSnapshotShouldFail = false;
+        let capturedReportCallbacks = 0;
+        let capturedErrorCallbacks = 0;
+        let replacedReportCallbacks = 0;
+        let replacedErrorCallbacks = 0;
+        const callbackOptions = {
+          execution: "automatic",
+          onExecutionReport: () => { capturedReportCallbacks += 1; },
+          onExecutionError: () => { capturedErrorCallbacks += 1; },
+        };
+        const callbackSnapshotRoot = value(createRoot(callbackSnapshotContainer, callbackSnapshotRuntime, callbackOptions), "callback snapshot root creates");
+        callbackOptions.onExecutionReport = () => { replacedReportCallbacks += 1; };
+        callbackOptions.onExecutionError = () => { replacedErrorCallbacks += 1; };
+        value(callbackSnapshotRoot.mount(viewFor([{
+          id: "callback-snapshot",
+          signal: callbackSnapshotSignal,
+          evaluations: 0,
+          onEvaluate: () => callbackSnapshotShouldFail
+            ? { ok: false, error: { kind: "internal", code: "callback_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined,
+        }])), "callback snapshot root mounts");
+        callbackSnapshotShouldFail = true;
+        value(callbackSnapshotRuntime.set(callbackSnapshotSignal, 1), "callback snapshot write commits");
+        await microtask();
+        check(capturedReportCallbacks === 1 && capturedErrorCallbacks === 1, "root snapshots validated execution callbacks at creation");
+        check(replacedReportCallbacks === 0 && replacedErrorCallbacks === 0, "mutating original root options cannot replace captured callbacks");
+        value(callbackSnapshotRoot.dispose(), "callback snapshot root disposes");
+        value(callbackSnapshotRuntime.dispose(), "callback snapshot runtime disposes");
+        document.body.removeChild(callbackSnapshotContainer);
 
         const obsoleteRuntime = value(await createReactiveCore(() => wasm), "obsolete-request runtime initializes");
         const obsoleteSignal = value(obsoleteRuntime.createSignal(0), "obsolete-request signal creates");

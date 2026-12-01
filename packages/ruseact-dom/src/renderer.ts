@@ -18,7 +18,7 @@ import type { BindingHandle, StructuralHandle } from "./bindings.js";
 import {
   createRootExecutionCoordinator,
   measureExecutionDuration,
-  readExecutionTime,
+  startExecutionMeasurement,
   runInHostExecutionContext,
   type CoordinatorDiagnostic,
   type CoordinatorExecutionError,
@@ -495,15 +495,20 @@ function normalizeRootOptions(
     return failure(rendererError("unsupported_runtime", "create_root", "automatic execution requires the M5.2 runtime notification contract"));
   }
   const publicOptions = options as AutomaticRootOptions;
+  // Snapshot validated public callbacks at root creation. The coordinator
+  // owns the wrapper closures, but delivery must not later observe mutations
+  // to the caller's options object.
+  const onExecutionError = publicOptions.onExecutionError;
+  const onExecutionReport = publicOptions.onExecutionReport;
   return success({
     execution: "automatic",
     coordinatorOptions: {
-      onExecutionError: publicOptions.onExecutionError === undefined
+      onExecutionError: onExecutionError === undefined
         ? undefined
-        : (event) => publicOptions.onExecutionError!(publicExecutionError(event)),
-      onExecutionReport: publicOptions.onExecutionReport === undefined
+        : (event) => onExecutionError(publicExecutionError(event)),
+      onExecutionReport: onExecutionReport === undefined
         ? undefined
-        : (report) => publicOptions.onExecutionReport!(publicExecutionReport(report)),
+        : (report) => onExecutionReport(publicExecutionReport(report)),
     },
   });
 }
@@ -1872,9 +1877,12 @@ function createRendererRoot(
         if (!started.ok) {
           return normalizeResult<FlushReport>(started, "flush");
         }
-        const startedAt = readExecutionTime();
+        const startedAt = startExecutionMeasurement();
         const result = context.flush();
-        coordinator.afterManualFlush(result, measureExecutionDuration(startedAt));
+        // Measure at the binding boundary, before coordinator coordination or
+        // report delivery can add observational overhead.
+        const durationMs = measureExecutionDuration(startedAt);
+        coordinator.afterManualFlush(result, durationMs);
         return normalizeResult<FlushReport>(result, "flush");
       });
     },

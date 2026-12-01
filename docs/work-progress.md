@@ -815,7 +815,7 @@ and only then update `MaduroLabs/ruseact-example`.
   is not exported by the package façade.
 - [x] TypeScript overload compilation, fresh generated-WASM Chromium
   coordinator/public-renderer coverage, and installed alpha.1 package tests
-  passed. The fresh coordinator proof passed 438 checks; the public renderer
+  passed. The fresh coordinator proof passed 440 checks; the public renderer
   proof passed 114 checks; the installed consumer passed 63 Chromium checks.
 - [ ] Hosted current-head CI and human review remain pending. M5.6 performance
   and distribution validation and M5.7 release readiness remain out of scope.

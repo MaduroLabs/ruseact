@@ -724,6 +724,7 @@ function browserPage() {
           legacyRuntime[method] = undefined;
         }
         expectError(createRoot(document.createElement("section"), legacyRuntime, { execution: "automatic" }), "unsupported_runtime", "legacy runtime rejects automatic mode");
+        expectError(createRoot(document.createElement("section"), null, { execution: "automatic" }), "unsupported_runtime", "null runtime rejects automatic mode");
         expectError(createRoot(document.createElement("section"), runtime, { execution: "invalid" }), "invalid_execution_mode", "invalid execution option is rejected");
         expectError(createRoot(document.createElement("section"), runtime, { execution: "manual", onExecutionReport: () => {} }), "invalid_root_options", "manual root rejects automatic callback options");
         expectError(createRoot(document.createElement("section"), runtime, { execution: "automatic", onExecutionReport: 1 }), "invalid_root_options", "automatic root rejects invalid callback options");

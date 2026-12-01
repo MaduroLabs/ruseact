@@ -49,7 +49,7 @@
     "typecheck": "passed locally",
     "publicApiTypes": "passed locally",
     "generatedWasmChromium": {
-      "coordinator": "Chromium 154.0.8037.57 passed 438 checks",
+      "coordinator": "Chromium 154.0.8037.57 passed 440 checks",
       "publicRenderer": "Chromium 154.0.8037.57 passed 114 checks"
     },
     "distribution": {
@@ -57,7 +57,7 @@
       "sourceTree": "clean at sourceCommit",
       "artifacts": [
         { "name": "ruseact", "file": "ruseact-0.1.0-alpha.1.tgz", "bytes": 86675, "sha256": "e54d702a9c66e87a4a83b6886e0e92fe1998881e8ae96d059dd52ed4850ca4c4" },
-        { "name": "ruseact-dom", "file": "ruseact-dom-0.1.0-alpha.1.tgz", "bytes": 100351, "sha256": "742418a6b2cd7669ce4bb2fe069fe599522c7c5e3213e309b17db74e9506385a" },
+        { "name": "ruseact-dom", "file": "ruseact-dom-0.1.0-alpha.1.tgz", "bytes": 100468, "sha256": "aeef5a8b240ea991a9f24be82b899b95a97208e8ef2a32ea5426dc9925ee257" },
         { "name": "ruseact-compiler", "file": "ruseact-compiler-0.1.0-alpha.1.tgz", "bytes": 22832, "sha256": "bb180975b41099cea8ce428126b04aec28dc9d08bb569f4805b705f374ef06d1" }
       ],
       "manifestValidation": "passed",
@@ -65,7 +65,7 @@
     },
     "installedPackageChromium": "isolated consumer passed 63 checks",
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
-    "hosted": "pending current-head CI"
+    "hosted": "previous branch head passed 11 required jobs; correction head pending CI"
   },
   "limitations": [
     "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",

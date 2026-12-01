@@ -79,7 +79,14 @@ export interface FlushReport {
   readonly pendingAfter: "not-inspected";
 }
 
-export type ExecutionStatus = CoordinatorExecutionState;
+/** Public execution-state vocabulary; coordinator implementation types stay private. */
+export type ExecutionStatus =
+  | "inactive"
+  | "idle"
+  | "pending"
+  | "running"
+  | "paused"
+  | "faulted";
 export type ExecutionTrigger = "microtask" | "host-task" | "manual";
 
 export interface ExecutionDiagnostic {
@@ -441,6 +448,7 @@ type NormalizedRootOptions =
   };
 
 function hasAutomaticRuntime(runtime: ReactiveCore): runtime is ReactiveRuntime {
+  if (!isObject(runtime)) return false;
   const required: readonly (keyof ReactiveRuntime)[] = [
     "observeWorkState",
     "observeNotificationStatus",

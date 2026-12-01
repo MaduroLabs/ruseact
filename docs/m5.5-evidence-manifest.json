@@ -72,7 +72,7 @@
     },
     "installedPackageChromium": "isolated consumer passed 63 checks",
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
-    "hosted": "run 46564766862 passed all 11 jobs at validationHead"
+    "hosted": "run 46564766862 passed all 11 jobs at validationHead; rerun 46565303322 attempt 2 passed all 11 jobs after attempt 1 stopped before result validation with CDP Cannot find default execution context"
   },
   "limitations": [
     "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",

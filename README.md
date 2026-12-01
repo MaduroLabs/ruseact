@@ -1013,6 +1013,11 @@ when the host clock is unavailable or throws. Notification overflow,
 continuation-budget exhaustion, work-state observation failure, host scheduling
 failure, and observer-delivery failure remain distinguishable diagnostic codes.
 
+The final M5.5 correction also verifies a renderer-managed skipped computation
+before a later failure (`drainedCount` 4, `executedCount` 1, `skippedCount` 1),
+uses one consistent clock source per duration measurement, and snapshots public
+error/report callbacks at root creation.
+
 The public package façade exports the approved root options, root result types,
 status/report/error types, and no host adapter, scheduler token, queue, budget
 configuration, or test-only root helper. The generated-WASM Chromium proof and

@@ -823,11 +823,17 @@ and only then update `MaduroLabs/ruseact-example`.
   coordinator/public-renderer coverage, and installed alpha.1 package tests
   passed. The fresh coordinator proof passed 459 checks; the public renderer
   proof passed 117 checks; the installed consumer passed 63 Chromium checks.
+- [x] M5.5-R2 added generated-WASM coverage for a successfully executed
+  snapshot entry, a renderer-managed skipped entry, a later failed entry, and
+  an unexecuted consumed entry. The final coordinator proof passed 495 checks
+  with exact drained/executed/skipped metrics, FAULTED no-replay behavior,
+  single-clock timing fallbacks, and callback-option mutation protection.
 - [x] Hosted review-correction validation run `46564766862` passed all 11
-  jobs at the correction head. The unchanged rerun `46565303322`, attempt 2,
-  also passed all 11 jobs after attempt 1 stopped before result validation
-  with the benchmark harness CDP error `Cannot find default execution
-  context`; no thresholds or scenarios were changed. The preceding
-  current-head run `46559409665` also passed all 11 jobs; M5.6
+  jobs at the previous correction head. M5.5-R2 hosted run `46571951849`
+  passed all 11 jobs at the final implementation head; no thresholds or
+  scenarios were changed. The earlier benchmark rerun `46565303322`, attempt
+  2, also passed all 11 jobs after attempt 1 stopped before result validation
+  with the benchmark harness CDP error `Cannot find default execution context`;
+  M5.6
   performance and distribution validation and M5.7 release readiness remain
   out of scope.

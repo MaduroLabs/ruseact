@@ -954,7 +954,11 @@ function browserPage() {
         const explicitDrainSignal = value(explicitDrainBaseRuntime.createSignal(0), "explicit drain failure signal creates");
         const explicitDrainContainer = document.createElement("section");
         document.body.appendChild(explicitDrainContainer);
-        const explicitDrainRoot = value(createRoot(explicitDrainContainer, explicitDrainRuntime), "explicit drain failure root creates");
+        let explicitDrainErrorCallbacks = 0;
+        const explicitDrainRoot = value(createRoot(explicitDrainContainer, explicitDrainRuntime, {
+          execution: "automatic",
+          onExecutionError: () => { explicitDrainErrorCallbacks += 1; },
+        }), "explicit drain failure root creates");
         value(explicitDrainRoot.mount(viewFor([{
           id: "explicit-drain-failure",
           signal: explicitDrainSignal,
@@ -964,6 +968,7 @@ function browserPage() {
         const explicitDrainResult = explicitDrainRoot.flush();
         correctiveExpectError(explicitDrainResult, "explicit_pre_snapshot_failure", "explicit flush returns its structured pre-snapshot failure");
         correctiveCheck(explicitDrainResult?.error?.failureMarker === "explicit-structured-failure", "explicit flush preserves the underlying structured failure");
+        correctiveCheck(explicitDrainErrorCallbacks === 0, "explicit flush does not invoke the automatic error callback");
         value(explicitDrainRoot.dispose(), "explicit drain failure root disposes");
         value(explicitDrainBaseRuntime.dispose(), "explicit drain failure runtime disposes");
         document.body.removeChild(explicitDrainContainer);

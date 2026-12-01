@@ -839,14 +839,15 @@ and only then update `MaduroLabs/ruseact-example`.
 ## M5.5-CORRECTION-S1-S2 task checkpoint
 
 - Checkpoint state: this is the corrected L3 record for the candidate at
-  `b1792bf33be6eb75f55a2bfe18f53575f55a8a26181`. Independent review remains
+  `269c35c1029873d27a324307be2c92b6401f96ab`. Independent review remains
   pending; do not mark the task complete or promote its findings to canonical
   knowledge. No push, PR, or CI run has been performed for this candidate.
 - Branch and provenance: `feature/m5.5-corrective-s1-s2`, based on
   `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`. The candidate
   chain is `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`, then
   `45542aa5d26aad359b007fccf202fe069bf35340`, then
-  `b1792bf33be6eb75f55a2bfe18f53575f55a8a26181`; the last commit is the
+  `b1792bf33be6eb75f55a2bfe18f53575a8a26181`, then
+  `269c35c1029873d27a324307be2c92b6401f96ab`; the last commit is the
   current exact candidate.
 - Historical review provenance: AG-15's terminal blind review was
   `CHANGES_REQUIRED` for O1–O6, R1, and S1–S4. AG-16's terminal review

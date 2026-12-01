@@ -817,5 +817,6 @@ and only then update `MaduroLabs/ruseact-example`.
   coordinator/public-renderer coverage, and installed alpha.1 package tests
   passed. The fresh coordinator proof passed 440 checks; the public renderer
   proof passed 114 checks; the installed consumer passed 63 Chromium checks.
-- [ ] Hosted current-head CI and human review remain pending. M5.6 performance
-  and distribution validation and M5.7 release readiness remain out of scope.
+- [x] Hosted current-head CI run `46558791690` passed all 11 jobs. Human review
+  remains pending; M5.6 performance and distribution validation and M5.7
+  release readiness remain out of scope.

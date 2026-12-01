@@ -4,7 +4,7 @@
   "branch": "feature/m5.5-public-api-observability",
   "baseline": "d24427ffad5d707b9f717c4944576ecf6c739a79",
   "sourceCommit": "27d166c98efa4d2b6e7638c0647616f7b37bcf4a",
-  "validationHead": "13030f903ea4fcccbd6fe4d071c6ffe7d820b0fa",
+  "validationHead": "8c1427c16e6e43a9be24c92feaa6dba88a338ea7",
   "architecture": {
     "registry": "docs/M5_ARCHITECTURE_DECISIONS.md",
     "decisions": "G1.1-G7.10; 120 approved IDs",
@@ -72,7 +72,7 @@
     },
     "installedPackageChromium": "isolated consumer passed 63 checks",
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
-    "hosted": "review-correction validation pending after push; preceding run 46559409665 passed all 11 jobs"
+    "hosted": "run 46564766862 passed all 11 jobs at validationHead"
   },
   "limitations": [
     "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",

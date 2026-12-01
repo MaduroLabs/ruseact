@@ -823,7 +823,8 @@ and only then update `MaduroLabs/ruseact-example`.
   coordinator/public-renderer coverage, and installed alpha.1 package tests
   passed. The fresh coordinator proof passed 459 checks; the public renderer
   proof passed 117 checks; the installed consumer passed 63 Chromium checks.
-- [ ] Hosted validation for this review correction is pending after push.
-  The preceding current-head run `46559409665` passed all 11 jobs; M5.6
+- [x] Hosted review-correction validation run `46564766862` passed all 11
+  jobs at the correction head. The preceding current-head run
+  `46559409665` also passed all 11 jobs; M5.6
   performance and distribution validation and M5.7 release readiness remain
   out of scope.

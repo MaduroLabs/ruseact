@@ -838,6 +838,50 @@ and only then update `MaduroLabs/ruseact-example`.
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
 
+## M5.5-CORRECTION-S1-S2 task checkpoint
+
+- Checkpoint state: corrective S1/S2 implementation evidence is supplied and
+  locally validated; documentation and independent re-review remain open. Do
+  not mark this task complete or promote its findings to canonical knowledge.
+- Candidate: `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`
+  (`fix(dom): harden M5.5 coordinator corrective paths`), based directly on
+  `2068a4ae13d64fc7040d42b997e4906212ce7499` (`origin/main` / `main`).
+- Review provenance: AG-15's terminal blind review was
+  `CHANGES_REQUIRED` for O1–O6, R1, and S1–S4. AG-16's terminal review
+  retained `CHANGES_REQUIRED` findings for the pre-correction candidate's
+  historical defect classes and supplied corrected-path PASS evidence for the
+  resolved classes. S1 and S2 were the remaining corrected-revision findings
+  requiring reconciliation; the supplied corrective-candidate evidence records
+  both S1 and S2 as PASS.
+- S1 PASS evidence covers same-root report-callback writes becoming host-task
+  continuations, consumption of the root safety budget, pause at exhaustion,
+  diagnostic delivery, and preservation of authoritative pending work. S2 PASS
+  evidence covers unavailable pre-snapshot progress remaining undefined,
+  structured automatic error delivery despite hostile progress metadata,
+  explicit structured failure without duplicate automatic delivery, and safe
+  handling of throwing progress accessors.
+- Supplied validation: TypeScript typecheck PASS; browser-harness syntax and
+  diff checks PASS; elevated Chromium `154.0.8037.57` passed `544` checks,
+  including the corrective S1/S2 coverage. These are recorded as supplied
+  evidence for this candidate; hosted CI and human approval are still required.
+- Owners: M5.5 corrective implementation owner is the current feature branch;
+  AG-15 and AG-16 own independent review/reconciliation; AG-18 owns the
+  README remediation; AG-20 owns this checkpoint; a human reviewer owns final
+  approval and merge. The README remediation is present as an uncommitted
+  working-tree change and is pending local commit and re-review.
+- Limitations: this checkpoint does not modify the child-agent records or the
+  open follow-up, does not perform hosted reruns, does not inspect the sibling
+  example repository, and does not claim installed-package or artifact-build
+  provenance beyond the supplied evidence. M5.6 remains suspended and no
+  additional scheduling or runtime scope is included.
+- Recovery: preserve the uncommitted README and checkpoint changes; inspect the
+  complete diff and rerun typecheck, syntax/diff checks, and elevated Chromium
+  validation from the candidate SHA; commit the README remediation and this
+  record together; obtain independent AG-15/AG-16 or human reconciliation of
+  S1/S2; then open or update the PR targeting `main` and wait for required CI.
+  Any failed check returns the task to validation and must not be bypassed by
+  merging, auto-merge, or M5.6 work.
+
 ## Multi-agent engineering infrastructure checkpoint
 
 - [x] Verified PR #76 merged into `main` at

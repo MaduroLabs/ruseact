@@ -17,7 +17,12 @@ import { createRootOwner, type ComponentOwner } from "./ownership.js";
 import type { BindingHandle, StructuralHandle } from "./bindings.js";
 import {
   createRootExecutionCoordinator,
+  measureExecutionDuration,
+  startExecutionMeasurement,
   runInHostExecutionContext,
+  type CoordinatorDiagnostic,
+  type CoordinatorExecutionError,
+  type CoordinatorExecutionReport,
   type CoordinatorExecutionState,
   type CoordinatorOptions,
   type RootExecutionCoordinator,
@@ -39,6 +44,14 @@ export type RendererErrorCode =
   | "invalid_attribute" | "invalid_attribute_value" | "invalid_element_name" | "invalid_insertion_anchor"
   | "invalid_listener" | "invalid_listener_options" | "invalid_parent" | "invalid_parent_child"
   | "invalid_property" | "invalid_property_value" | "unsupported_namespace"
+  | "invalid_root_options" | "unsupported_runtime" | "invalid_execution_mode"
+  | "coordinator_active" | "coordinator_inactive" | "coordinator_busy"
+  | "invalid_coordinator_option" | "internal_invariant"
+  | "deactivate_coordinator" | "resume_not_allowed" | "resume_reentrant"
+  | "faulted_root" | "notification_overflow" | "continuation_budget_exhausted"
+  | "coordinator_schedule_failed" | "invalid_work_state" | "invalid_notification_status"
+  | "execution_error_observer_failed" | "execution_report_observer_failed"
+  | "coordinator_diagnostic_observer_failed"
   | "invalid_component_type" | "invalid_component_instance" | "duplicate_component_identity"
   | "invalid_component_props" | "invalid_component_plan" | "child_mount_failed"
   | "child_cleanup_failed" | "foreign_owner" | "invalid_conditional_plan"
@@ -68,6 +81,56 @@ export interface FlushReport {
   readonly pendingAfter: "not-inspected";
 }
 
+/** Public execution-state vocabulary; coordinator implementation types stay private. */
+export type ExecutionStatus =
+  | "inactive"
+  | "idle"
+  | "pending"
+  | "running"
+  | "paused"
+  | "faulted";
+export type ExecutionTrigger = "microtask" | "host-task" | "manual";
+
+export interface ExecutionDiagnostic {
+  readonly kind: "notification" | "observation" | "safety" | "execution" | "delivery";
+  readonly code: string;
+  readonly operation: string;
+  readonly trigger?: ExecutionTrigger;
+  readonly cause?: unknown;
+  readonly pendingWork?: boolean;
+  readonly batchDepth?: number;
+  readonly continuationCount?: number;
+}
+
+export interface ExecutionErrorEvent {
+  readonly code: string;
+  readonly trigger: "microtask" | "host-task";
+  readonly error: RendererError;
+}
+
+export interface ExecutionReport {
+  readonly trigger: ExecutionTrigger;
+  /** Undefined means the binding boundary could not establish this metric. */
+  readonly drainedCount: number | undefined;
+  readonly executedCount: number | undefined;
+  readonly skippedCount: number | undefined;
+  readonly durationMs: number;
+  readonly continuationCount: number;
+  readonly executionStatus: ExecutionStatus;
+}
+
+export interface ManualRootOptions {
+  readonly execution?: "manual";
+}
+
+export interface AutomaticRootOptions {
+  readonly execution: "automatic";
+  readonly onExecutionError?: (event: ExecutionErrorEvent) => void;
+  readonly onExecutionReport?: (report: ExecutionReport) => void;
+}
+
+export type RootOptions = ManualRootOptions | AutomaticRootOptions;
+
 export interface RendererRoot {
   readonly state: RendererRootState;
   mount(view: ViewDescription): RendererResult<void>;
@@ -76,14 +139,14 @@ export interface RendererRoot {
   dispose(): RendererResult<void>;
 }
 
-/**
- * Internal M5.3 automatic root shape. It is intentionally not re-exported by
- * the package façade until the public M5.5 API and lifecycle contract are
- * reviewed.
- */
+export interface ManualRendererRoot extends RendererRoot {
+  readonly execution: "manual";
+}
+
 export interface AutomaticRendererRoot extends RendererRoot {
   readonly execution: "automatic";
-  readonly executionStatus: CoordinatorExecutionState;
+  readonly executionStatus: ExecutionStatus;
+  readonly executionDiagnostics: readonly ExecutionDiagnostic[];
   resume(): RendererResult<void>;
 }
 
@@ -349,6 +412,105 @@ function normalizeThrown(thrown: unknown, code: string, operation: string): Rend
 function normalizeResult<T>(value: unknown, operation: string): RendererResult<T> {
   if (!isCoreResult(value)) return failure(rendererError("invalid_renderer_result", operation, "renderer operation returned a malformed CoreResult"));
   return value as RendererResult<T>;
+}
+
+function publicDiagnostic(diagnostic: CoordinatorDiagnostic): ExecutionDiagnostic {
+  return { ...diagnostic };
+}
+
+function publicExecutionError(event: CoordinatorExecutionError): ExecutionErrorEvent {
+  return {
+    code: event.code,
+    trigger: event.trigger,
+    error: {
+      ...event.error,
+      resource: event.error.resource ?? "renderer",
+    } as RendererError,
+  };
+}
+
+function publicExecutionReport(report: CoordinatorExecutionReport): ExecutionReport {
+  return {
+    trigger: report.trigger,
+    drainedCount: report.drainedCount,
+    executedCount: report.executedCount,
+    skippedCount: report.skippedCount,
+    durationMs: report.durationMs,
+    continuationCount: report.continuationCount,
+    executionStatus: report.status,
+  };
+}
+
+type NormalizedRootOptions =
+  | { readonly execution: "manual" }
+  | {
+    readonly execution: "automatic";
+    readonly coordinatorOptions: CoordinatorOptions;
+  };
+
+function hasAutomaticRuntime(runtime: ReactiveCore): runtime is ReactiveRuntime {
+  if (!isObject(runtime)) return false;
+  const required: readonly (keyof ReactiveRuntime)[] = [
+    "observeWorkState",
+    "observeNotificationStatus",
+    "resumeNotificationDelivery",
+    "onInvalidation",
+    "onBatchComplete",
+    "onObserverError",
+  ];
+  return required.every((name) => typeof runtime[name] === "function");
+}
+
+function validOptionKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
+function normalizeRootOptions(
+  runtime: ReactiveCore,
+  options: RootOptions | undefined,
+): RendererResult<NormalizedRootOptions> {
+  if (options === undefined) return success({ execution: "manual" });
+  if (!isObject(options)) return failure(rendererError("invalid_root_options", "create_root", "root options must be an object"));
+  const record = options as Record<string, unknown>;
+  const execution = record.execution;
+  if (execution === undefined || execution === "manual") {
+    if (!validOptionKeys(record, ["execution"])) {
+      return failure(rendererError("invalid_root_options", "create_root", "manual root options contain an unsupported property"));
+    }
+    return success({ execution: "manual" });
+  }
+  if (execution !== "automatic") {
+    return failure(rendererError("invalid_execution_mode", "create_root", "root execution must be manual or automatic"));
+  }
+  if (!validOptionKeys(record, ["execution", "onExecutionError", "onExecutionReport"])) {
+    return failure(rendererError("invalid_root_options", "create_root", "automatic root options contain an unsupported property"));
+  }
+  if (record.onExecutionError !== undefined && typeof record.onExecutionError !== "function") {
+    return failure(rendererError("invalid_root_options", "create_root", "onExecutionError must be a function"));
+  }
+  if (record.onExecutionReport !== undefined && typeof record.onExecutionReport !== "function") {
+    return failure(rendererError("invalid_root_options", "create_root", "onExecutionReport must be a function"));
+  }
+  if (!hasAutomaticRuntime(runtime)) {
+    return failure(rendererError("unsupported_runtime", "create_root", "automatic execution requires the M5.2 runtime notification contract"));
+  }
+  const publicOptions = options as AutomaticRootOptions;
+  // Snapshot validated public callbacks at root creation. The coordinator
+  // owns the wrapper closures, but delivery must not later observe mutations
+  // to the caller's options object.
+  const onExecutionError = publicOptions.onExecutionError;
+  const onExecutionReport = publicOptions.onExecutionReport;
+  return success({
+    execution: "automatic",
+    coordinatorOptions: {
+      onExecutionError: onExecutionError === undefined
+        ? undefined
+        : (event) => onExecutionError(publicExecutionError(event)),
+      onExecutionReport: onExecutionReport === undefined
+        ? undefined
+        : (report) => onExecutionReport(publicExecutionReport(report)),
+    },
+  });
 }
 
 function disposeOwnedBinding(
@@ -1627,25 +1789,26 @@ function instantiateAndValidate(view: ViewDescription, runtime: ReactiveCore): R
 function createRendererRoot(
   container: RendererContainer,
   runtime: ReactiveCore,
-  coordinatorOptions?: CoordinatorOptions,
-): RendererResult<RendererRoot | AutomaticRendererRoot> {
+  options: NormalizedRootOptions,
+): RendererResult<ManualRendererRoot | AutomaticRendererRoot> {
   let created: CoreResult<RootContext>;
   try { created = createRootContext(container, runtime); }
   catch (error) { return failure(normalizeThrown(error, "invalid_root", "create_root")); }
-  if (!created.ok) return created as RendererResult<RendererRoot | AutomaticRendererRoot>;
+  if (!created.ok) return created as RendererResult<ManualRendererRoot | AutomaticRendererRoot>;
   const context = created.value;
   let coordinator: RootExecutionCoordinator | undefined;
-  if (coordinatorOptions !== undefined) {
+  if (options.execution === "automatic") {
     coordinator = createRootExecutionCoordinator(
       runtime as ReactiveRuntime,
       () => context.flush(),
       () => context.state === "mounted",
-      coordinatorOptions,
+      options.coordinatorOptions,
     );
   }
 
-  const root: RendererRoot | AutomaticRendererRoot = coordinator === undefined
+  const root: ManualRendererRoot | AutomaticRendererRoot = coordinator === undefined
     ? {
+    get execution(): "manual" { return "manual"; },
     get state(): RendererRootState { return context.state; },
     mount(view: ViewDescription): RendererResult<void> {
       const valid = validateView(view);
@@ -1669,6 +1832,9 @@ function createRendererRoot(
     get state(): RendererRootState { return context.state; },
     get execution(): "automatic" { return "automatic"; },
     get executionStatus(): CoordinatorExecutionState { return coordinator.status; },
+    get executionDiagnostics(): readonly ExecutionDiagnostic[] {
+      return coordinator.diagnostics.map(publicDiagnostic);
+    },
     resume(): RendererResult<void> {
       return normalizeResult<void>(coordinator.resume(), "resume");
     },
@@ -1711,8 +1877,12 @@ function createRendererRoot(
         if (!started.ok) {
           return normalizeResult<FlushReport>(started, "flush");
         }
+        const startedAt = startExecutionMeasurement();
         const result = context.flush();
-        coordinator.afterManualFlush(result);
+        // Measure at the binding boundary, before coordinator coordination or
+        // report delivery can add observational overhead.
+        const durationMs = measureExecutionDuration(startedAt);
+        coordinator.afterManualFlush(result, durationMs);
         return normalizeResult<FlushReport>(result, "flush");
       });
     },
@@ -1738,18 +1908,42 @@ function createRendererRoot(
   return success(root);
 }
 
-export function createRoot(container: RendererContainer, runtime: ReactiveCore): RendererResult<RendererRoot> {
-  return createRendererRoot(container, runtime) as RendererResult<RendererRoot>;
+export function createRoot(
+  container: RendererContainer,
+  runtime: ReactiveCore,
+  options?: ManualRootOptions,
+): RendererResult<ManualRendererRoot>;
+
+export function createRoot(
+  container: RendererContainer,
+  runtime: ReactiveRuntime,
+  options: AutomaticRootOptions,
+): RendererResult<AutomaticRendererRoot>;
+
+export function createRoot(
+  container: RendererContainer,
+  runtime: ReactiveRuntime,
+  options: RootOptions,
+): RendererResult<ManualRendererRoot | AutomaticRendererRoot>;
+
+export function createRoot(
+  container: RendererContainer,
+  runtime: ReactiveCore,
+  options?: RootOptions,
+): RendererResult<ManualRendererRoot | AutomaticRendererRoot> {
+  const normalized = normalizeRootOptions(runtime, options);
+  if (!normalized.ok) return normalized;
+  return createRendererRoot(container, runtime, normalized.value);
 }
 
-/**
- * Internal M5.3 entry point used by the browser integration proof. The public
- * package keeps createRoot() manual-only until the M5.5 API review.
- */
-export function createAutomaticRoot(
+/** @internal Test-only access for deterministic host and budget coverage. */
+export function createRootForTests(
   container: RendererContainer,
   runtime: ReactiveRuntime,
   options: CoordinatorOptions = {},
 ): RendererResult<AutomaticRendererRoot> {
-  return createRendererRoot(container, runtime, options) as RendererResult<AutomaticRendererRoot>;
+  return createRendererRoot(container, runtime, {
+    execution: "automatic",
+    coordinatorOptions: options,
+  }) as RendererResult<AutomaticRendererRoot>;
 }

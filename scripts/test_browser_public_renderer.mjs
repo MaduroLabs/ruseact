@@ -199,6 +199,7 @@ function browserPage() {
         document.body.appendChild(helloContainer);
         const helloRoot = value(domModule.createRoot(helloContainer, runtime), "public root creation");
         activeRoot = helloRoot;
+        check(helloRoot.execution === "manual", "two-argument root defaults to manual execution");
         check(helloRoot.state === "created", "public root starts in created state");
         expectError(domModule.createRoot(helloContainer, runtime), "duplicate_root", "duplicate root is rejected");
         value(helloRoot.mount(staticView), "static Hello World mount");
@@ -215,6 +216,18 @@ function browserPage() {
         expectError(helloRoot.mount(staticView), "invalid_root_state", "one-shot mount is enforced");
         value(helloRoot.dispose(), "public root disposal");
         check(helloRoot.state === "disposed", "public root becomes disposed");
+
+        const explicitManualContainer = document.createElement("main");
+        document.body.appendChild(explicitManualContainer);
+        const explicitManualRoot = value(domModule.createRoot(explicitManualContainer, runtime, { execution: "manual" }), "explicit manual root creation");
+        check(explicitManualRoot.execution === "manual", "explicit manual root reports manual execution");
+        value(explicitManualRoot.dispose(), "explicit manual root disposal");
+
+        const explicitUndefinedContainer = document.createElement("main");
+        document.body.appendChild(explicitUndefinedContainer);
+        const explicitUndefinedRoot = value(domModule.createRoot(explicitUndefinedContainer, runtime, undefined), "explicit undefined root creation");
+        check(explicitUndefinedRoot.execution === "manual", "explicit undefined options preserve manual execution");
+        value(explicitUndefinedRoot.dispose(), "explicit undefined root disposal");
 
         let instantiateCount = 0;
         const count = value(runtime.createSignal(0), "count signal creation");

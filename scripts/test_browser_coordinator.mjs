@@ -225,7 +225,7 @@ function browserPage() {
       }
 
       function deterministicCoordinatorChecks(coordinatorModule) {
-        const { createRootExecutionCoordinator } = coordinatorModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime, startExecutionMeasurement } = coordinatorModule;
         const failures = [];
         const expect = (condition, name) => {
           if (!condition) failures.push(name);
@@ -647,26 +647,113 @@ function browserPage() {
         ]);
         await initializeWasm();
         const { createReactiveCore } = runtimeModule;
-        const { createAutomaticRoot, createRoot } = rendererModule;
-        const { createRootExecutionCoordinator } = coordinatorModule;
+        const { createRootForTests, createRoot } = rendererModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime, startExecutionMeasurement } = coordinatorModule;
         const deterministicFailures = deterministicCoordinatorChecks(coordinatorModule);
         if (deterministicFailures.length !== 0) {
           throw new Error("deterministic CoordinatorHost checks failed: " + deterministicFailures.join(", "));
         }
         checks.push("deterministic CoordinatorHost checks pass");
 
+        check(Number.isFinite(measureExecutionDuration(undefined)) && measureExecutionDuration(undefined) === 0, "unavailable timing produces a safe zero duration");
+        const performanceDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let throwingTimingInstalled = false;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => { throw new Error("timing source unavailable"); } },
+          });
+          throwingTimingInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object; the
+          // production helper remains covered by its fallback path.
+        }
+        check(throwingTimingInstalled, "browser timing source can be fault-injected");
+        if (throwingTimingInstalled) {
+          check(Number.isFinite(readExecutionTime()), "throwing timing source falls back safely");
+          const throwingStart = startExecutionMeasurement();
+          check(throwingStart?.clock === "date", "failed performance source selects the date clock at measurement start");
+          check(Number.isFinite(measureExecutionDuration(throwingStart)), "date-clock fallback produces a safe duration");
+          if (performanceDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", performanceDescriptor);
+          }
+        }
+
+        const timingClockDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let timingClockInstalled = false;
+        let timingClockCalls = 0;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => {
+              timingClockCalls += 1;
+              if (timingClockCalls === 1) return 100;
+              throw new Error("finish timing source unavailable");
+            } },
+          });
+          timingClockInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object. The
+          // production helper remains covered by its fallback path.
+        }
+        if (timingClockInstalled) {
+          const consistentClockStart = startExecutionMeasurement();
+          check(consistentClockStart?.clock === "performance", "measurement captures its clock source");
+          check(measureExecutionDuration(consistentClockStart) === 0, "clock failure between start and finish returns zero without mixing clocks");
+          if (timingClockDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", timingClockDescriptor);
+          }
+        }
+
+        const nonMonotonicDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let nonMonotonicInstalled = false;
+        let nonMonotonicCalls = 0;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => (nonMonotonicCalls++ === 0 ? 200 : 199) },
+          });
+          nonMonotonicInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object.
+        }
+        if (nonMonotonicInstalled) {
+          const nonMonotonicStart = startExecutionMeasurement();
+          check(nonMonotonicStart?.clock === "performance", "non-monotonic test captures performance clock");
+          check(measureExecutionDuration(nonMonotonicStart) === 0, "non-monotonic timestamps return the safe duration fallback");
+          if (nonMonotonicDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", nonMonotonicDescriptor);
+          }
+        }
+
         const runtime = value(await createReactiveCore(() => wasm), "runtime initializes");
         const signal = value(runtime.createSignal(0), "signal creates");
         const container = document.createElement("main");
         document.body.appendChild(container);
         const binding = { id: "value", signal, evaluations: 0 };
-        const root = value(createAutomaticRoot(container, runtime), "automatic root creates");
+        const executionReports = [];
+        let throwFromReportObserver = false;
+        const root = value(createRoot(container, runtime, {
+          execution: "automatic",
+          onExecutionReport: (report) => {
+            executionReports.push(report);
+            if (throwFromReportObserver) throw new Error("report observer isolation probe");
+          },
+        }), "automatic root creates");
         value(root.mount(viewFor([binding])), "automatic root mounts");
         check(root.execution === "automatic", "automatic root is opt-in");
         check(root.executionStatus === "idle", "automatic root starts idle after a clean mount");
         value(runtime.set(signal, 1), "changed write succeeds");
         await microtask();
         check(container.textContent === "1", "changed write flushes in a microtask");
+        check(executionReports.some((report) => report.trigger === "microtask" && Number.isFinite(report.durationMs) && report.executionStatus === "idle"), "public execution report describes automatic work");
+        check(executionReports.every((report) => !("status" in report)), "public execution report does not leak coordinator status fields");
         const beforeCoalesced = binding.evaluations;
         value(runtime.set(signal, 2), "first coalesced write succeeds");
         value(runtime.set(signal, 3), "second coalesced write succeeds");
@@ -680,6 +767,86 @@ function browserPage() {
         value(runtime.endBatch(), "outer batch ends");
         await microtask();
         check(container.textContent === "4", "outermost completion wakes automatic work");
+        throwFromReportObserver = true;
+        value(runtime.set(signal, 5), "report observer isolation write succeeds");
+        await microtask();
+        check(root.executionStatus === "idle", "report observer failure does not invalidate execution");
+        check(root.executionDiagnostics.some((diagnostic) => diagnostic.code === "execution_report_observer_failed"), "report observer failure is diagnosed");
+
+        const reportReentrantRuntime = value(await createReactiveCore(() => wasm), "reentrant report runtime initializes");
+        const reportReentrantSignal = value(reportReentrantRuntime.createSignal(0), "reentrant report signal creates");
+        const reportReentrantContainer = document.createElement("section");
+        document.body.appendChild(reportReentrantContainer);
+        let reportReentrantRoot;
+        let reportReentrantWrites = 0;
+        let reportReentrantCallbacks = 0;
+        const reportReentrantFlushes = [];
+        const reportReentrantBinding = {
+          id: "reentrant-report",
+          signal: reportReentrantSignal,
+          evaluations: 0,
+          onEvaluate: () => undefined,
+        };
+        reportReentrantRoot = value(createRoot(reportReentrantContainer, reportReentrantRuntime, {
+          execution: "automatic",
+          onExecutionReport: () => {
+            reportReentrantCallbacks += 1;
+            if (reportReentrantWrites === 0) {
+              reportReentrantWrites += 1;
+              const generated = reportReentrantRuntime.set(reportReentrantSignal, 2);
+              if (!generated.ok) throw new Error("reentrant report write failed");
+            }
+            reportReentrantFlushes.push(reportReentrantRoot.flush());
+          },
+        }), "reentrant report root creates");
+        value(reportReentrantRoot.mount(viewFor([reportReentrantBinding])), "reentrant report root mounts");
+        value(reportReentrantRuntime.set(reportReentrantSignal, 1), "reentrant report write succeeds");
+        await microtask();
+        check(reportReentrantCallbacks === 1, "reentrant report callback does not recurse through nested flush reports");
+        check(reportReentrantFlushes.length === 1 && reportReentrantFlushes[0]?.ok === true, "nested report flush commits successfully");
+        check(reportReentrantRoot.executionDiagnostics.some((diagnostic) => diagnostic.code === "execution_report_reentrant"), "nested report suppression is diagnosed");
+        await tick();
+        check(reportReentrantContainer.textContent === "2", "callback-generated work remains usable after report suppression");
+        value(reportReentrantRuntime.set(reportReentrantSignal, 3), "second reentrant report write succeeds");
+        await microtask();
+        check(reportReentrantCallbacks === 2 && reportReentrantFlushes.length === 2, "later report delivery remains bounded and usable");
+        value(reportReentrantRoot.dispose(), "reentrant report root disposes");
+        value(reportReentrantRuntime.dispose(), "reentrant report runtime disposes");
+        document.body.removeChild(reportReentrantContainer);
+
+        const reportSourceRuntime = value(await createReactiveCore(() => wasm), "report source runtime initializes");
+        const reportTargetRuntime = value(await createReactiveCore(() => wasm), "report target runtime initializes");
+        const reportSourceSignal = value(reportSourceRuntime.createSignal(0), "report source signal creates");
+        const reportTargetSignal = value(reportTargetRuntime.createSignal(0), "report target signal creates");
+        const reportTargetContainer = document.createElement("section");
+        const reportSourceContainer = document.createElement("section");
+        document.body.append(reportTargetContainer, reportSourceContainer);
+        const reportTargetRoot = value(createRoot(reportTargetContainer, reportTargetRuntime, { execution: "automatic" }), "report target root creates");
+        const reportSourceRoot = value(createRoot(reportSourceContainer, reportSourceRuntime, {
+          execution: "automatic",
+          onExecutionReport: () => reportTargetRuntime.set(reportTargetSignal, 42),
+        }), "report source root creates");
+        value(reportTargetRoot.mount(viewFor([{ id: "report-target", signal: reportTargetSignal, evaluations: 0 }])), "report target root mounts");
+        value(reportSourceRoot.mount(viewFor([{ id: "report-source", signal: reportSourceSignal, evaluations: 0 }])), "report source root mounts");
+        value(reportSourceRuntime.set(reportSourceSignal, 1), "report source write succeeds");
+        await microtask();
+        check(reportTargetContainer.textContent === "0", "report observer cross-root work is not recursive");
+        await tick();
+        check(reportTargetContainer.textContent === "42", "report observer cross-root work yields to a host task");
+        value(reportSourceRoot.dispose(), "report source root disposes");
+        value(reportTargetRoot.dispose(), "report target root disposes");
+        value(reportSourceRuntime.dispose(), "report source runtime disposes");
+        value(reportTargetRuntime.dispose(), "report target runtime disposes");
+
+        const legacyRuntime = Object.create(runtime);
+        for (const method of ["observeWorkState", "observeNotificationStatus", "resumeNotificationDelivery", "onInvalidation", "onBatchComplete", "onObserverError"]) {
+          legacyRuntime[method] = undefined;
+        }
+        expectError(createRoot(document.createElement("section"), legacyRuntime, { execution: "automatic" }), "unsupported_runtime", "legacy runtime rejects automatic mode");
+        expectError(createRoot(document.createElement("section"), null, { execution: "automatic" }), "unsupported_runtime", "null runtime rejects automatic mode");
+        expectError(createRoot(document.createElement("section"), runtime, { execution: "invalid" }), "invalid_execution_mode", "invalid execution option is rejected");
+        expectError(createRoot(document.createElement("section"), runtime, { execution: "manual", onExecutionReport: () => {} }), "invalid_root_options", "manual root rejects automatic callback options");
+        expectError(createRoot(document.createElement("section"), runtime, { execution: "automatic", onExecutionReport: 1 }), "invalid_root_options", "automatic root rejects invalid callback options");
 
         const bootstrapRuntime = value(await createReactiveCore(() => wasm), "bootstrap runtime initializes");
         const bootstrapSignal = value(bootstrapRuntime.createSignal(0), "bootstrap signal creates");
@@ -717,7 +884,7 @@ function browserPage() {
         const mountFailureSignal = value(mountFailureRuntime.createSignal(0), "mount-failure signal creates");
         const mountFailureContainer = document.createElement("section");
         document.body.appendChild(mountFailureContainer);
-        const mountFailureRoot = value(createAutomaticRoot(mountFailureContainer, mountFailureRuntime), "mount-failure automatic root creates");
+        const mountFailureRoot = value(createRootForTests(mountFailureContainer, mountFailureRuntime), "mount-failure automatic root creates");
         const mountFailure = mountFailureRoot.mount(viewFor([{
           id: "mount-failure",
           signal: mountFailureSignal,
@@ -754,7 +921,7 @@ function browserPage() {
             return undefined;
           },
         };
-        reentrantLifecycleRoot = value(createAutomaticRoot(reentrantContainer, reentrantRuntime), "reentrant lifecycle root creates");
+        reentrantLifecycleRoot = value(createRootForTests(reentrantContainer, reentrantRuntime), "reentrant lifecycle root creates");
         value(reentrantLifecycleRoot.mount(viewFor([reentrantLifecycleBinding])), "reentrant lifecycle root mounts");
         value(reentrantRuntime.set(reentrantSignal, 1), "reentrant lifecycle write succeeds");
         await microtask();
@@ -821,7 +988,7 @@ function browserPage() {
           },
           { id: "explicit-nested-generated", signal: explicitNestedGenerated, evaluations: 0 },
         ];
-        explicitNestedRoot = value(createAutomaticRoot(explicitNestedContainer, explicitNestedRuntime), "explicit nested-flush root creates");
+        explicitNestedRoot = value(createRootForTests(explicitNestedContainer, explicitNestedRuntime), "explicit nested-flush root creates");
         value(explicitNestedRoot.mount(viewFor(explicitNestedBindings)), "explicit nested-flush root mounts");
         value(explicitNestedRuntime.set(explicitNestedSignal, 1), "explicit nested-flush write succeeds");
         value(explicitNestedRoot.flush(), "explicit outer flush succeeds after nested rejection");
@@ -853,7 +1020,7 @@ function browserPage() {
           },
           { id: "automatic-running-generated", signal: automaticRunningGenerated, evaluations: 0 },
         ];
-        automaticRunningRoot = value(createAutomaticRoot(automaticRunningContainer, automaticRunningRuntime), "automatic running-state root creates");
+        automaticRunningRoot = value(createRootForTests(automaticRunningContainer, automaticRunningRuntime), "automatic running-state root creates");
         value(automaticRunningRoot.mount(viewFor(automaticRunningBindings)), "automatic running-state root mounts");
         value(automaticRunningRuntime.set(automaticRunningTrigger, 1), "automatic running-state write succeeds");
         await microtask();
@@ -868,7 +1035,7 @@ function browserPage() {
         const staleBinding = { id: "stale", signal: staleSignal, evaluations: 0 };
         const staleContainer = document.createElement("section");
         document.body.appendChild(staleContainer);
-        const staleRoot = value(createAutomaticRoot(staleContainer, scenarioRuntime), "second automatic root creates");
+        const staleRoot = value(createRootForTests(staleContainer, scenarioRuntime), "second automatic root creates");
         value(staleRoot.mount(viewFor([staleBinding])), "second automatic root mounts");
         value(scenarioRuntime.set(staleSignal, 11), "stale callback write succeeds");
         value(staleRoot.flush(), "explicit flush wins over scheduled callback");
@@ -892,7 +1059,7 @@ function browserPage() {
         };
         const generatedContainer = document.createElement("section");
         document.body.appendChild(generatedContainer);
-        const generatedRoot = value(createAutomaticRoot(generatedContainer, scenarioRuntime), "generated-work root creates");
+        const generatedRoot = value(createRootForTests(generatedContainer, scenarioRuntime), "generated-work root creates");
         value(generatedRoot.mount(viewFor([generatedBinding, triggerBinding])), "generated-work root mounts");
         generatedEnabled = true;
         value(scenarioRuntime.set(trigger, 1), "generated-work trigger succeeds");
@@ -938,7 +1105,7 @@ function browserPage() {
           },
           { id: "chain-next", signal: chainNext, evaluations: 0 },
         ];
-        const chainRoot = value(createAutomaticRoot(chainContainer, chainRuntime, {
+        const chainRoot = value(createRootForTests(chainContainer, chainRuntime, {
           continuationBudget: 1,
           onDiagnostic: (diagnostic) => chainDiagnostics.push(diagnostic),
         }), "quiescence-chain root creates");
@@ -964,7 +1131,7 @@ function browserPage() {
         let explicitShouldFail = false;
         const explicitFailureContainer = document.createElement("section");
         document.body.appendChild(explicitFailureContainer);
-        const explicitFailureRoot = value(createAutomaticRoot(explicitFailureContainer, explicitFailureRuntime, {
+        const explicitFailureRoot = value(createRootForTests(explicitFailureContainer, explicitFailureRuntime, {
           continuationBudget: 0,
         }), "explicit-failure root creates");
         const explicitFailureBindings = [
@@ -994,7 +1161,8 @@ function browserPage() {
         let automaticErrorCalls = 0;
         const automaticFailureContainer = document.createElement("section");
         document.body.appendChild(automaticFailureContainer);
-        automaticFailureRoot = value(createAutomaticRoot(automaticFailureContainer, automaticFailureRuntime, {
+        automaticFailureRoot = value(createRoot(automaticFailureContainer, automaticFailureRuntime, {
+          execution: "automatic",
           onExecutionError: () => {
             automaticErrorCalls += 1;
             automaticErrorStatus = automaticFailureRoot.executionStatus;
@@ -1033,7 +1201,7 @@ function browserPage() {
         globalThis.reportError = (error) => { reportedHostError = error; };
         const fallbackContainer = document.createElement("section");
         document.body.appendChild(fallbackContainer);
-        const fallbackRoot = value(createAutomaticRoot(fallbackContainer, fallbackRuntime), "host-error fallback root creates");
+        const fallbackRoot = value(createRoot(fallbackContainer, fallbackRuntime, { execution: "automatic" }), "host-error fallback root creates");
         value(fallbackRoot.mount(viewFor([{
           id: "host-error-fallback",
           signal: fallbackSignal,
@@ -1114,10 +1282,13 @@ function browserPage() {
         let automaticPartialShouldFail = false;
         const automaticPartialEvaluations = [0, 0, 0, 0];
         let automaticPartialError;
+        const automaticPartialReports = [];
         const automaticPartialContainer = document.createElement("section");
         document.body.appendChild(automaticPartialContainer);
-        const automaticPartialRoot = value(createAutomaticRoot(automaticPartialContainer, automaticPartialRuntime, {
+        const automaticPartialRoot = value(createRoot(automaticPartialContainer, automaticPartialRuntime, {
+          execution: "automatic",
           onExecutionError: (event) => { automaticPartialError = event.error; },
+          onExecutionReport: (report) => automaticPartialReports.push(report),
         }), "automatic partial-snapshot root creates");
         const automaticPartialBindings = automaticPartialSignals.map((signal, index) => ({
           id: "automatic-partial-" + index,
@@ -1141,6 +1312,11 @@ function browserPage() {
         }
         await microtask();
         expectError({ ok: automaticPartialError === undefined, error: automaticPartialError }, "automatic_partial_snapshot_failure", "automatic partial snapshot failure is delivered");
+        const partialFailureReport = automaticPartialReports.find((report) => report.executionStatus === "faulted");
+        check(
+          partialFailureReport?.drainedCount === 3 && partialFailureReport.executedCount === 1 && partialFailureReport.skippedCount === 0,
+          "failed execution report preserves executed and unexecuted snapshot counts",
+        );
         check(automaticPartialRoot.executionStatus === "faulted", "automatic partial snapshot enters faulted state");
         check(automaticPartialContainer.textContent === "1000", "successful earlier partial mutation remains committed");
         check(automaticPartialEvaluations[0] === 2 && automaticPartialEvaluations[1] === 2 && automaticPartialEvaluations[2] === 1 && automaticPartialEvaluations[3] === 1, "automatic partial snapshot does not replay or requeue unexecuted entries");
@@ -1151,6 +1327,172 @@ function browserPage() {
         value(automaticPartialRoot.dispose(), "automatic partial fault permits teardown");
         value(automaticPartialRuntime.dispose(), "automatic partial-snapshot runtime disposes");
         document.body.removeChild(automaticPartialContainer);
+
+        const skippedBeforeFailureRuntime = value(await createReactiveCore(() => wasm), "skipped-before-failure runtime initializes");
+        const skippedToggle = value(skippedBeforeFailureRuntime.createSignal(true), "skipped-before-failure toggle creates");
+        const skippedBranchSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure branch signal creates");
+        const skippedFailureSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure failure signal creates");
+        const skippedTailSignal = value(skippedBeforeFailureRuntime.createSignal(0), "skipped-before-failure tail signal creates");
+        let skippedShouldFail = false;
+        let skippedBranchEvaluations = 0;
+        let skippedFailureEvaluations = 0;
+        let skippedTailEvaluations = 0;
+        let skippedError;
+        const skippedReports = [];
+        const skippedContainer = document.createElement("section");
+        document.body.appendChild(skippedContainer);
+        const skippedTrueBranch = () => ({
+          ok: true,
+          value: {
+            protocol: "ruseact.template",
+            version: 1,
+            templateId: "skipped-before-failure-branch",
+            instantiate: () => ({
+              nodes: [{ id: "skipped-branch-text", kind: "text", text: "" }],
+              bindings: [{
+                kind: "text",
+                slot: "skipped-branch-binding",
+                targetId: "skipped-branch-text",
+                dependencies: [skippedBranchSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedBranchSignal);
+                  if (!current.ok) return current;
+                  skippedBranchEvaluations += 1;
+                  return { ok: true, value: String(current.value) };
+                },
+              }],
+              listeners: [],
+            }),
+          },
+        });
+        const skippedFalseBranch = () => ({
+          ok: true,
+          value: {
+            protocol: "ruseact.template",
+            version: 1,
+            templateId: "skipped-before-failure-empty",
+            instantiate: () => ({ nodes: [], bindings: [], listeners: [] }),
+          },
+        });
+        const skippedView = {
+          protocol: "ruseact.template",
+          version: 3,
+          templateId: "skipped-before-failure-view",
+          instantiate: () => ({
+            nodes: [
+              { id: "skipped-failure-text", kind: "text", text: "", order: 1 },
+              { id: "skipped-tail-text", kind: "text", text: "", order: 2 },
+            ],
+            bindings: [
+              {
+                kind: "text",
+                slot: "skipped-failure-binding",
+                targetId: "skipped-failure-text",
+                dependencies: [skippedFailureSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedFailureSignal);
+                  if (!current.ok) return current;
+                  skippedFailureEvaluations += 1;
+                  if (skippedShouldFail) {
+                    return {
+                      ok: false,
+                      error: {
+                        kind: "internal",
+                        code: "skipped_before_failure",
+                        operation: "execute_binding",
+                        resource: "computation",
+                      },
+                    };
+                  }
+                  return { ok: true, value: String(current.value) };
+                },
+              },
+              {
+                kind: "text",
+                slot: "skipped-tail-binding",
+                targetId: "skipped-tail-text",
+                dependencies: [skippedTailSignal],
+                evaluate: ({ runtime: currentRuntime }) => {
+                  const current = currentRuntime.get(skippedTailSignal);
+                  if (!current.ok) return current;
+                  skippedTailEvaluations += 1;
+                  return { ok: true, value: String(current.value) };
+                },
+              },
+            ],
+            listeners: [],
+            components: [],
+            conditions: [{
+              kind: "conditional",
+              id: "skipped-condition",
+              order: 0,
+              dependencies: [skippedToggle],
+              evaluate: ({ runtime: currentRuntime }) => currentRuntime.get(skippedToggle),
+              whenTrue: skippedTrueBranch,
+              whenFalse: skippedFalseBranch,
+            }],
+          }),
+        };
+        const skippedRoot = value(createRoot(skippedContainer, skippedBeforeFailureRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => { skippedError = event.error; },
+          onExecutionReport: (report) => skippedReports.push(report),
+        }), "skipped-before-failure root creates");
+        value(skippedRoot.mount(skippedView), "skipped-before-failure root mounts");
+        check(skippedBranchEvaluations === 1 && skippedFailureEvaluations === 1 && skippedTailEvaluations === 1, "skipped-before-failure entries execute once during mount");
+        skippedShouldFail = true;
+        value(skippedBeforeFailureRuntime.set(skippedToggle, false), "skipped-before-failure toggle write commits");
+        value(skippedBeforeFailureRuntime.set(skippedBranchSignal, 1), "skipped-before-failure branch write commits");
+        value(skippedBeforeFailureRuntime.set(skippedFailureSignal, 1), "skipped-before-failure failure write commits");
+        value(skippedBeforeFailureRuntime.set(skippedTailSignal, 1), "skipped-before-failure tail write commits");
+        await microtask();
+        expectError({ ok: skippedError === undefined, error: skippedError }, "skipped_before_failure", "skipped-before-failure execution error is delivered");
+        const skippedFailureReport = skippedReports.find((report) => report.executionStatus === "faulted");
+        check(
+          skippedFailureReport?.drainedCount === 4 && skippedFailureReport.executedCount === 1 && skippedFailureReport.skippedCount === 1,
+          "failure report counts executed, renderer-skipped, failed, and unexecuted snapshot entries exactly",
+        );
+        check(skippedFailureReport?.executionStatus === "faulted" && skippedRoot.executionStatus === "faulted", "skipped-before-failure enters faulted state");
+        check(skippedFailureEvaluations === 2 && skippedBranchEvaluations === 1 && skippedTailEvaluations === 1, "skipped and unexecuted entries are not replayed");
+        check(skippedContainer.textContent === "00", "skipped-before-failure leaves failed and unexecuted DOM entries unchanged");
+        expectError(skippedRoot.flush(), "faulted_root", "skipped-before-failure root rejects replay flush");
+        value(skippedRoot.dispose(), "skipped-before-failure root disposes");
+        value(skippedBeforeFailureRuntime.dispose(), "skipped-before-failure runtime disposes");
+        document.body.removeChild(skippedContainer);
+
+        const callbackSnapshotRuntime = value(await createReactiveCore(() => wasm), "callback snapshot runtime initializes");
+        const callbackSnapshotSignal = value(callbackSnapshotRuntime.createSignal(0), "callback snapshot signal creates");
+        const callbackSnapshotContainer = document.createElement("section");
+        document.body.appendChild(callbackSnapshotContainer);
+        let callbackSnapshotShouldFail = false;
+        let capturedReportCallbacks = 0;
+        let capturedErrorCallbacks = 0;
+        let replacedReportCallbacks = 0;
+        let replacedErrorCallbacks = 0;
+        const callbackOptions = {
+          execution: "automatic",
+          onExecutionReport: () => { capturedReportCallbacks += 1; },
+          onExecutionError: () => { capturedErrorCallbacks += 1; },
+        };
+        const callbackSnapshotRoot = value(createRoot(callbackSnapshotContainer, callbackSnapshotRuntime, callbackOptions), "callback snapshot root creates");
+        callbackOptions.onExecutionReport = () => { replacedReportCallbacks += 1; };
+        callbackOptions.onExecutionError = () => { replacedErrorCallbacks += 1; };
+        value(callbackSnapshotRoot.mount(viewFor([{
+          id: "callback-snapshot",
+          signal: callbackSnapshotSignal,
+          evaluations: 0,
+          onEvaluate: () => callbackSnapshotShouldFail
+            ? { ok: false, error: { kind: "internal", code: "callback_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+            : undefined,
+        }])), "callback snapshot root mounts");
+        callbackSnapshotShouldFail = true;
+        value(callbackSnapshotRuntime.set(callbackSnapshotSignal, 1), "callback snapshot write commits");
+        await microtask();
+        check(capturedReportCallbacks === 1 && capturedErrorCallbacks === 1, "root snapshots validated execution callbacks at creation");
+        check(replacedReportCallbacks === 0 && replacedErrorCallbacks === 0, "mutating original root options cannot replace captured callbacks");
+        value(callbackSnapshotRoot.dispose(), "callback snapshot root disposes");
+        value(callbackSnapshotRuntime.dispose(), "callback snapshot runtime disposes");
+        document.body.removeChild(callbackSnapshotContainer);
 
         const obsoleteRuntime = value(await createReactiveCore(() => wasm), "obsolete-request runtime initializes");
         const obsoleteSignal = value(obsoleteRuntime.createSignal(0), "obsolete-request signal creates");
@@ -1199,7 +1541,7 @@ function browserPage() {
         const disposalContainer = document.createElement("section");
         document.body.appendChild(disposalContainer);
         const disposalBinding = { id: "disposal", signal: disposalSignal, evaluations: 0 };
-        const disposalRoot = value(createAutomaticRoot(disposalContainer, disposalRuntime), "disposal root creates");
+        const disposalRoot = value(createRoot(disposalContainer, disposalRuntime, { execution: "automatic" }), "disposal root creates");
         value(disposalRoot.mount(viewFor([disposalBinding])), "disposal root mounts");
         value(disposalRuntime.set(disposalSignal, 1), "disposal pending write succeeds");
         const disposalEvaluations = disposalBinding.evaluations;
@@ -1213,7 +1555,7 @@ function browserPage() {
         const cleanupFailureContainer = document.createElement("section");
         document.body.appendChild(cleanupFailureContainer);
         const cleanupFailureBinding = { id: "cleanup-failure", signal: cleanupFailureSignal, evaluations: 0 };
-        const cleanupFailureRoot = value(createAutomaticRoot(cleanupFailureContainer, cleanupFailureRuntime), "cleanup-failure root creates");
+        const cleanupFailureRoot = value(createRoot(cleanupFailureContainer, cleanupFailureRuntime, { execution: "automatic" }), "cleanup-failure root creates");
         value(cleanupFailureRoot.mount(viewFor([cleanupFailureBinding])), "cleanup-failure root mounts");
         value(cleanupFailureRuntime.set(cleanupFailureSignal, 1), "cleanup-failure pending write succeeds");
         const cleanupFailureEvaluations = cleanupFailureBinding.evaluations;
@@ -1231,7 +1573,7 @@ function browserPage() {
         await microtask();
         check(cleanupFailureBinding.evaluations === cleanupFailureEvaluations, "cleanup failure invalidates stale scheduled callbacks");
         expectError(cleanupFailureRoot.dispose(), "root_cleanup_failed", "cleanup_failed root rejects unsafe reuse");
-        expectError(createAutomaticRoot(cleanupFailureContainer, cleanupFailureRuntime), "duplicate_root", "cleanup_failed root retains container ownership");
+        expectError(createRoot(cleanupFailureContainer, cleanupFailureRuntime, { execution: "automatic" }), "duplicate_root", "cleanup_failed root retains container ownership");
         value(cleanupFailureRuntime.dispose(), "cleanup-failure runtime disposes");
         document.body.removeChild(cleanupFailureContainer);
 
@@ -1249,7 +1591,7 @@ function browserPage() {
         };
         const loopContainer = document.createElement("section");
         document.body.appendChild(loopContainer);
-        const loopRoot = value(createAutomaticRoot(loopContainer, scenarioRuntime, {
+        const loopRoot = value(createRootForTests(loopContainer, scenarioRuntime, {
           continuationBudget: 2,
           onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
         }), "bounded root creates");
@@ -1280,12 +1622,10 @@ function browserPage() {
         const overflowContainer = document.createElement("section");
         document.body.appendChild(overflowContainer);
         const overflowBinding = { id: "overflow", signal: overflowSignal, evaluations: 0 };
-        const overflowRoot = value(createAutomaticRoot(overflowContainer, overflowRuntime, {
-          onDiagnostic: (diagnostic) => overflowDiagnostics.push(diagnostic),
-        }), "overflow root creates");
+        const overflowRoot = value(createRoot(overflowContainer, overflowRuntime, { execution: "automatic" }), "overflow root creates");
         value(overflowRoot.mount(viewFor([overflowBinding])), "overflow root mounts");
         check(overflowRoot.executionStatus === "paused", "pre-existing notification overflow pauses the coordinator");
-        check(overflowDiagnostics.some((diagnostic) => diagnostic.code === "notification_overflow"), "coordinator records notification overflow");
+        check(overflowRoot.executionDiagnostics.some((diagnostic) => diagnostic.code === "notification_overflow"), "public root exposes notification overflow diagnostics");
         value(overflowRuntime.resumeNotificationDelivery(), "runtime notification recovery is explicit");
         value(overflowRoot.resume(), "coordinator recovery follows notification recovery");
         check(overflowRoot.executionStatus === "idle", "coordinator remains idle after recovered quiescence");
@@ -1297,7 +1637,7 @@ function browserPage() {
         const otherContainer = document.createElement("section");
         document.body.appendChild(otherContainer);
         const otherBinding = { id: "other", signal: otherSignal, evaluations: 0 };
-        const otherRoot = value(createAutomaticRoot(otherContainer, otherRuntime), "independent root creates");
+        const otherRoot = value(createRootForTests(otherContainer, otherRuntime), "independent root creates");
         value(otherRoot.mount(viewFor([otherBinding])), "independent root mounts");
         expectError(otherRuntime.get(signal), "foreign_instance", "cross-runtime signal access is rejected");
         check(value(otherRuntime.set(otherSignal, "other"), "independent runtime remains usable") === "unchanged", "unchanged write remains isolated");
@@ -1318,8 +1658,8 @@ function browserPage() {
         const crossTargetContainer = document.createElement("section");
         const crossSourceContainer = document.createElement("section");
         document.body.append(crossTargetContainer, crossSourceContainer);
-        const crossTargetRoot = value(createAutomaticRoot(crossTargetContainer, crossRuntimeB), "cross-root target creates");
-        const crossSourceRoot = value(createAutomaticRoot(crossSourceContainer, crossRuntimeA), "cross-root source creates");
+        const crossTargetRoot = value(createRootForTests(crossTargetContainer, crossRuntimeB), "cross-root target creates");
+        const crossSourceRoot = value(createRootForTests(crossSourceContainer, crossRuntimeA), "cross-root source creates");
         value(crossTargetRoot.mount(viewFor([crossTargetBinding])), "cross-root target mounts");
         value(crossSourceRoot.mount(viewFor([crossSourceBinding])), "cross-root source mounts");
         crossEnabled = true;
@@ -1350,7 +1690,7 @@ function browserPage() {
         const manualCrossSourceContainer = document.createElement("section");
         const manualCrossTargetContainer = document.createElement("section");
         document.body.append(manualCrossSourceContainer, manualCrossTargetContainer);
-        const manualCrossTargetRoot = value(createAutomaticRoot(manualCrossTargetContainer, manualCrossRuntimeB), "manual cross-root target creates");
+        const manualCrossTargetRoot = value(createRootForTests(manualCrossTargetContainer, manualCrossRuntimeB), "manual cross-root target creates");
         const manualCrossSourceRoot = value(createRoot(manualCrossSourceContainer, manualCrossRuntimeA), "manual cross-root source creates");
         value(manualCrossTargetRoot.mount(viewFor([manualCrossTargetBinding])), "manual cross-root target mounts");
         value(manualCrossSourceRoot.mount(viewFor([manualCrossSourceBinding])), "manual cross-root source mounts");

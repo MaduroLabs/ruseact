@@ -179,8 +179,9 @@ renderer API is included in M5.2. See
 | M4.5.1.1 — Alpha.1 distribution refresh | Complete; promoted to main |
 | M5.1 — Technical validation and architecture freeze | Complete; architecture frozen and approved for closure; production execution remains unimplemented |
 | M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
-| M5.3 — Root execution coordinator | Implemented internally; manual public root remains compatible; lifecycle/failure integration under review |
-| M5.4 — Lifecycle and failure integration | In implementation review; public automatic-root API remains deferred to M5.5 |
+| M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
+| M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
+| M5.5 — Public API and observability | Implemented on the review branch; public automatic-root surface and installed-package evidence recorded |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -877,11 +878,10 @@ bundler compatibility and DOM integration are deferred to M2.4.
 
 ## M5.3 root execution coordinator
 
-M5.3 adds an internal, root-local automatic execution coordinator above the
-M5.2 notification source. The existing public `createRoot()` remains manual;
-the internal `createAutomaticRoot()` path is used for production-stack browser
-verification while the final public automatic-root options and status API stay
-deferred to M5.5.
+M5.3 added an internal, root-local automatic execution coordinator above the
+M5.2 notification source. Its implementation record intentionally described a
+manual-only public boundary; M5.5 now exposes the approved automatic-root
+options and status surface through the same public `createRoot()` entry point.
 
 The coordinator observes authoritative Rust work state before activation and
 before every flush. It requests one initial microtask for eligible work and
@@ -900,7 +900,7 @@ safety boundary is hit, the coordinator settles the paused state before
 delivering diagnostics and preserves authoritative pending work. Runtime
 notification overflow is diagnosed separately and is never recovered
 implicitly. PAUSED/FAULTED public lifecycle recovery, automatic-root overloads,
-and error-reporting API details remain M5.4–M5.5 work. During an active
+and error-reporting API details were deferred to M5.5. During an active
 destructive binding snapshot, a temporarily empty Rust queue does not settle
 the chain; the coordinator remains running until post-flush observation. A
 confirmed closed-batch quiescence invalidates obsolete callbacks before new
@@ -946,8 +946,9 @@ and resume calls are rejected while controlled teardown remains available.
 Destructively consumed binding snapshots are not replayed or rolled back, and
 their progress metadata remains the failure evidence boundary. Automatic
 errors are delivered after fault state and guard settlement, with a host error
-fallback when no internal observer is supplied. The public automatic-root API
-and final status/error surface remain M5.5 work.
+fallback when no internal observer is supplied. At the M5.4 boundary the
+public automatic-root API and final status/error surface were still deferred;
+M5.5 records their approved implementation.
 
 The generated-WASM Chromium lifecycle and coordinator proof is run by the
 hosted browser job with:
@@ -973,6 +974,59 @@ invalidation, fail-closed ownership retention, and genuine cleanup diagnostics.
 The local Chromium proof passed 411 checks. A local Node and Chromium M2.5
 rerun each produced 263 valid rows; the benchmark validator and dispersion
 thresholds were not changed.
+
+## M5.5 public root API and observability
+
+M5.5 exposes the approved automatic execution contract through the existing
+`createRoot()` entry point. Two-argument calls remain manual, and explicit
+`{ execution: "manual" }` is equivalent. Automatic execution is opt-in and
+requires the M5.2 notification-capable `ReactiveRuntime` at the TypeScript and
+runtime boundaries:
+
+```ts
+const result = createRoot(container, runtime, {
+  execution: "automatic",
+  onExecutionError: (event) => console.error(event.error),
+  onExecutionReport: (report) => console.log(report.executionStatus),
+});
+```
+
+The returned `AutomaticRendererRoot` has immutable `execution: "automatic"`,
+read-only `executionStatus`, bounded read-only `executionDiagnostics`, and
+`resume()`. Manual roots retain synchronous one-snapshot `flush()` semantics;
+automatic roots reject `flush()` and `resume()` after `faulted`, while an
+eligible `paused` root can recover explicitly without synchronously draining
+work. `FlushReport.pendingAfter` remains `"not-inspected"`.
+
+`ExecutionReport` is separate from `FlushReport` and contains only root-local
+execution counts, trigger, observed duration, continuation count, and the
+resulting execution status. Counts are exact when the binding boundary has
+progress evidence and are `undefined` when a failure occurs before that
+boundary can establish a metric; processed indices are never presented as
+executed counts. Automatic execution errors settle state and release the
+execution guard before callback delivery. Report callbacks are bounded and
+non-recursive: a synchronous nested flush commits normally, while its nested
+report is suppressed and diagnosed. Callback exceptions are isolated; manual
+flush failures remain structured return values and are not delivered a second
+time through the automatic error callback. Timing is observational and safe
+when the host clock is unavailable or throws. Notification overflow,
+continuation-budget exhaustion, work-state observation failure, host scheduling
+failure, and observer-delivery failure remain distinguishable diagnostic codes.
+
+The final M5.5 correction also verifies a renderer-managed skipped computation
+before a later failure (`drainedCount` 4, `executedCount` 1, `skippedCount` 1),
+uses one consistent clock source per duration measurement, and snapshots public
+error/report callbacks at root creation.
+
+The public package façade exports the approved root options, root result types,
+status/report/error types, and no host adapter, scheduler token, queue, budget
+configuration, or test-only root helper. The generated-WASM Chromium proof and
+isolated installed-package consumer cover manual compatibility, automatic
+microtask execution, host-task continuation, pause/fault recovery boundaries,
+public reports and diagnostics, callback isolation, observer-generated
+cross-root work, and teardown. See
+[the M5.5 public API record](docs/m5.5-public-api-observability.md) and
+[the M5.5 evidence manifest](docs/m5.5-evidence-manifest.json).
 
 ## Manual-approval main-only workflow
 

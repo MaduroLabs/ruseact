@@ -102,12 +102,12 @@ function value(result, name, root) {
 }
 function success(value) { return { ok: true, value }; }
 try {
-  const [{ default: initializeWasm, ...wasm }, runtimeModule, dom, v1, v2, v3, v4, v3NestedOuter, v3NestedInner] = await Promise.all([
+  const [{ default: initializeWasm, ...wasm }, runtimeModule, dom, v1, v2, v3, v4, v3NestedOuter, v3NestedInner, automatic] = await Promise.all([
     import("/node_modules/ruseact/wasm/web/ruseact_wasm.js"),
     import("/node_modules/ruseact/dist/index.js"),
     import("/node_modules/ruseact-dom/dist/index.js"),
     import("/v1.mjs"), import("/v2.mjs"), import("/v3.mjs"), import("/v4.mjs"),
-    import("/v3-nested-outer.mjs"), import("/v3-nested-inner.mjs"),
+    import("/v3-nested-outer.mjs"), import("/v3-nested-inner.mjs"), import("/automatic.mjs"),
   ]);
   await initializeWasm();
 
@@ -156,6 +156,22 @@ try {
   check(nestedContainer.textContent === "on" && nestedSetupCount === 1, "nested packaged duplicate r0 updates independently");
   value(nestedRoot.dispose(), "nested packaged cleanup", nestedRoot); value(nestedRuntime.dispose(), "nested packaged runtime cleanup");
 
+  const automaticRuntime = value(await runtimeModule.createReactiveCore(() => wasm), "automatic packaged runtime initializes");
+  const automaticSignal = value(automaticRuntime.createSignal("before"), "automatic packaged signal creates");
+  const automaticReports = [];
+  const automaticContainer = document.createElement("main"); document.body.append(automaticContainer);
+  const automaticRoot = value(dom.createRoot(automaticContainer, automaticRuntime, {
+    execution: "automatic",
+    onExecutionReport: (report) => automaticReports.push(report),
+  }), "installed automatic root creates");
+  check(automaticRoot.execution === "automatic", "installed automatic root exposes execution mode");
+  value(automaticRoot.mount(automatic.createView({ value: automaticSignal })), "installed automatic root mounts", automaticRoot);
+  value(automaticRuntime.set(automaticSignal, "after"), "installed automatic write succeeds");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  check(automaticContainer.textContent === "after", "installed automatic root flushes packaged WASM work");
+  check(automaticReports.some((report) => report.trigger === "microtask" && Number.isFinite(report.durationMs)), "installed execution report is delivered");
+  value(automaticRoot.dispose(), "installed automatic root cleanup", automaticRoot); value(automaticRuntime.dispose(), "installed automatic runtime cleanup");
+
   const runtime4 = value(await runtimeModule.createReactiveCore(() => wasm), "version 4 runtime initializes");
   const revision = value(runtime4.createSignal(0), "version 4 revision signal");
   const items = { value: [{ id: "a", label: "A" }, { id: "b", label: "B" }] };
@@ -178,9 +194,10 @@ function writeConsumerFiles(consumerRoot, compiler) {
   const componentResult = compileFixture(compiler, `export function createView({ Badge }) { return <main><Badge /></main>; }`, "v2.tsx", fixtureRoot);
   const conditionalResult = compileFixture(compiler, `export function createView({ visible }) { return <main><header>Header</header>{ruseact.conditional([visible], ({ runtime }) => runtime.get(visible), () => <p>On</p>, () => <p>Off</p>)}<footer>Footer</footer></main>; }`, "v3.tsx", fixtureRoot);
   const keyedResult = compileFixture(compiler, `export function createView({ revision, items }) { return <ul>{ruseact.keyed([revision], ({ runtime }) => ({ ok: true, value: items.value.map((item) => ({ key: item.id, fields: { label: item.label } })) }), ({ fields }) => <li>{ruseact.bindText([fields.label], ({ runtime: currentRuntime }) => currentRuntime.get(fields.label))}</li>)}</ul>; }`, "v4.tsx", fixtureRoot);
+  const automaticResult = compileFixture(compiler, `export function createView({ value }) { return <p>{ruseact.bindText([value], ({ runtime }) => runtime.get(value))}</p>; }`, "automatic.tsx", fixtureRoot);
   const nestedOuterResult = compileFixture(compiler, `export function createView({ selector, Nested }) { return <div>{ruseact.conditional([selector], ({ runtime }) => runtime.get(selector), () => <Nested />, () => <p>off</p>)}</div>; }`, "v3-nested-outer.tsx", fixtureRoot);
   const nestedInnerResult = compileFixture(compiler, `export function createView({ selector }) { return <section>{ruseact.conditional([selector], ({ runtime }) => runtime.get(selector), () => <b>on</b>, () => <i>off</i>)}</section>; }`, "v3-nested-inner.tsx", fixtureRoot);
-  for (const result of [staticResult, componentResult, conditionalResult, keyedResult, nestedOuterResult, nestedInnerResult]) assert.equal(result.result.ok, true);
+  for (const result of [staticResult, componentResult, conditionalResult, keyedResult, nestedOuterResult, nestedInnerResult, automaticResult]) assert.equal(result.result.ok, true);
   assert.equal(nestedOuterResult.result.metadata.slots.find((slot) => slot.kind === "conditional")?.id, "r0");
   assert.equal(nestedInnerResult.result.metadata.slots.find((slot) => slot.kind === "conditional")?.id, "r0");
   writeFileSync(path.join(consumerRoot, "index.html"), browserPage());
@@ -240,7 +257,7 @@ try {
   writeFileSync(path.join(consumerRoot, "pnpm-workspace.yaml"), `overrides:\n  ruseact: file:./artifacts/ruseact-${version}.tgz\n`);
   run("corepack", ["pnpm", "install", "--offline"], { cwd: consumerRoot });
 
-  writeFileSync(path.join(consumerRoot, "typecheck.ts"), `import { createReactiveCore, type ReactiveCore, type SignalHandle } from "ruseact";\nimport { createRoot, defineComponent, type ViewDescriptionV4 } from "ruseact-dom";\nimport { compileTsxModule, type CompileResult } from "ruseact-compiler";\nconst core: ReactiveCore | undefined = undefined;\nconst signal: SignalHandle<number> | undefined = undefined;\nconst view: ViewDescriptionV4 | undefined = undefined;\nconst component = defineComponent("consumer", () => ({ ok: true, value: { nodes: [], bindings: [], listeners: [], components: [], conditions: [], keyedLists: [] } }));\nvoid createReactiveCore; void createRoot; void core; void signal; void view; void component; void ({} as CompileResult);\n`);
+  writeFileSync(path.join(consumerRoot, "typecheck.ts"), `import { createReactiveCore, type ReactiveCore, type ReactiveRuntime, type SignalHandle } from "ruseact";\nimport { createRoot, defineComponent, type AutomaticRendererRoot, type RendererResult, type RendererRoot, type RootOptions, type ViewDescriptionV4 } from "ruseact-dom";\nimport { compileTsxModule, type CompileResult } from "ruseact-compiler";\nconst core: ReactiveCore | undefined = undefined;\nconst signal: SignalHandle<number> | undefined = undefined;\nconst view: ViewDescriptionV4 | undefined = undefined;\nconst component = defineComponent("consumer", () => ({ ok: true, value: { nodes: [], bindings: [], listeners: [], components: [], conditions: [], keyedLists: [] } }));\ndeclare const runtime: ReactiveRuntime;\ndeclare const legacyRuntime: ReactiveCore;\nconst legacyDefault: RendererResult<RendererRoot> = createRoot(document.createElement("main"), legacyRuntime, undefined);\nconst legacyManual: RendererResult<RendererRoot> = createRoot(document.createElement("main"), legacyRuntime, { execution: "manual" });\nconst automatic: RendererResult<AutomaticRendererRoot> = createRoot(document.createElement("main"), runtime, { execution: "automatic" });\nconst unionOptions: RootOptions = Math.random() > 0.5 ? { execution: "manual" } : { execution: "automatic" };\nconst unionRoot: RendererResult<RendererRoot | AutomaticRendererRoot> = createRoot(document.createElement("main"), runtime, unionOptions);\n// @ts-expect-error legacy runtimes cannot opt into automatic execution.\ncreateRoot(document.createElement("main"), legacyRuntime, { execution: "automatic" });\nvoid createReactiveCore; void createRoot; void core; void signal; void view; void component; void automatic; void legacyDefault; void legacyManual; void unionRoot; void ({} as CompileResult);\n`);
   writeFileSync(path.join(consumerRoot, "tsconfig.json"), JSON.stringify({
     compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmit: true, skipLibCheck: false },
     include: ["typecheck.ts"],

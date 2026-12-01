@@ -115,6 +115,8 @@ interface ProgressFields {
   readonly pendingCount: number;
   readonly processedCount: number;
   readonly remainingCount: number;
+  readonly executedCount: number;
+  readonly skippedCount: number;
 }
 
 const ACTIVE_RUNTIME_CONTEXTS = new WeakMap<object, BindingContext>();
@@ -625,7 +627,13 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
               "unknown_pending_binding",
               "flush",
               "pending computation is not owned by this binding context",
-              { pendingCount: pending.length, processedCount: 0, remainingCount: pending.length - index },
+              {
+                pendingCount: pending.length,
+                processedCount: 0,
+                remainingCount: pending.length - index,
+                executedCount: 0,
+                skippedCount: 0,
+              },
             ),
           );
         }
@@ -641,6 +649,8 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
           pendingCount: records.length,
           processedCount: index,
           remainingCount: records.length - index - 1,
+          executedCount,
+          skippedCount,
         };
         if (!record.live) {
           if (disposedDuringFlush.has(record.computation)) {

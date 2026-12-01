@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.4-lifecycle-failure-integration`
+- Branch: `feature/m5.5-public-api-observability`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `c8a102ea15d08a7ad2c0d74d6e27c3ebe9b70e63`
-- Last verified on: Linux x86_64, 2026-11-30 for M5.4 lifecycle/failure integration
+- Baseline: `origin/main` at `d24427ffad5d707b9f717c4944576ecf6c739a79`
+- Last verified on: Linux x86_64, 2026-11-30 for M5.5 public API and observability
   distribution;
   M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
   integrity passed before this implementation branch;
@@ -757,8 +757,9 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Recorded M5.3 commands, evidence, risk treatment, and limitations in
   [docs/m5.3-evidence-manifest.json](m5.3-evidence-manifest.json) and
   [docs/m5.3-root-execution-coordinator.md](m5.3-root-execution-coordinator.md).
-- [ ] M5.4 lifecycle/failure integration is under implementation review;
-  M5.5 public automatic-root API remains future work.
+- [x] M5.4 lifecycle/failure integration is complete on the synchronized main
+  baseline; its fail-stop, recovery, and cleanup evidence remains historical
+  input to M5.5.
 
 ## M5.4 implementation checkpoint
 
@@ -794,6 +795,45 @@ and only then update `MaduroLabs/ruseact-example`.
   Chromium regressions, and installed alpha.1 package consumers. The frozen
   pnpm install was blocked by the read-only store lock; the preinstalled
   dependency set was used for the passing checks.
-- [ ] Hosted Chromium, current-head CI, and the final M5.4 PR checkpoint remain
-  pending; local Rust, package, generated-WASM, browser, and consumer checks
-  are complete.
+- [x] Hosted Chromium, current-head CI, and the final M5.4 PR checkpoint passed
+  in the accepted M5.4 hosted run; local Rust, package, generated-WASM, browser,
+  and consumer checks are complete.
+
+## M5.5 public API and observability checkpoint
+
+- [x] Added the approved `createRoot(container, runtime, options)` overloads:
+  two-argument and explicit manual roots remain backward compatible, while
+  automatic roots are opt-in and require the M5.2 notification-capable runtime.
+- [x] Added immutable manual/automatic root execution typing, read-only
+  execution status, bounded read-only diagnostics, explicit `resume()`, and
+  structured execution reports without changing `FlushReport`.
+- [x] Added root-level automatic error/report callbacks with state and guard
+  settlement before error delivery, isolated observer exceptions, preserved
+  manual structured failures, and retained default host error reporting.
+- [x] Corrected public report delivery and metrics: synchronous report
+  reentrancy is bounded without an unbounded report queue; binding progress
+  carries executed/skipped counts through partial failures; unavailable
+  metrics remain `undefined`; report mapping no longer leaks coordinator-only
+  fields; and malformed or throwing timing sources cannot strand execution
+  guards.
+- [x] Moved normal coordinator integration coverage to the public automatic
+  root entry point. The deterministic host/budget adapter remains test-only and
+  is not exported by the package façade.
+- [x] TypeScript overload compilation, fresh generated-WASM Chromium
+  coordinator/public-renderer coverage, and installed alpha.1 package tests
+  passed. The fresh coordinator proof passed 459 checks; the public renderer
+  proof passed 117 checks; the installed consumer passed 63 Chromium checks.
+- [x] M5.5-R2 added generated-WASM coverage for a successfully executed
+  snapshot entry, a renderer-managed skipped entry, a later failed entry, and
+  an unexecuted consumed entry. The final coordinator proof passed 495 checks
+  with exact drained/executed/skipped metrics, FAULTED no-replay behavior,
+  single-clock timing fallbacks, and callback-option mutation protection.
+- [x] Hosted review-correction validation run `46564766862` passed all 11
+  jobs at the previous correction head. M5.5-R2 hosted run `46571951849`
+  passed all 11 jobs at the final implementation head; no thresholds or
+  scenarios were changed. The earlier benchmark rerun `46565303322`, attempt
+  2, also passed all 11 jobs after attempt 1 stopped before result validation
+  with the benchmark harness CDP error `Cannot find default execution context`;
+  M5.6
+  performance and distribution validation and M5.7 release readiness remain
+  out of scope.

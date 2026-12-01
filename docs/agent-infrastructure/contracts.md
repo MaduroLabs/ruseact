@@ -54,10 +54,16 @@ escalation sections. This is checked positively and through malformed-mapping
 and malformed-contract tests.
 
 Activation is separate from existence and completeness. The
-`activation-readiness.json` record must remain fail-closed while a mandatory
-native capability or integrated evaluation is unverified. A procedure-level
-fixture or a prompt-enforced boundary must not be reported as native ACL
-enforcement.
+`activation-readiness.json` record has three modes: `disabled`,
+`process-enforced`, and `native-verified`. The current human-approved
+`process-enforced` mode activates typed task packets, canonical policy
+validation, independent review, and protected Git workflow while keeping
+`native_capability_verified` false. It requires explicit human approval,
+mandatory safeguards, limitations, outstanding gaps, and waivers for the
+unsupported native capabilities it intentionally does not claim. Contradictory
+mode, readiness, native-verification, incomplete-evaluation, waiver, or
+mandatory-gap claims fail validation. A procedure-level fixture or a
+prompt-enforced boundary must not be reported as native ACL enforcement.
 
 ## Native custom-agent probe
 

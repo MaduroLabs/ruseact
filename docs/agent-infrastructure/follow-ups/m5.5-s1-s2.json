@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "task_id": "M5.5-CORRECTION-S1-S2",
+  "status": "open",
+  "source_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+  "owner": "future M5.5 corrective review",
+  "findings": [
+    {
+      "id": "S1",
+      "file": "packages/ruseact-dom/src/coordinator.ts",
+      "line_or_symbol": "settleAuthoritativeQuiescence; runScheduled",
+      "violated_contract": "G4.9, G4.14, and G6.22: same-root observer-generated host-task continuations must consume the root safety budget.",
+      "failure_scenario": "An automatic root report callback changes a same-root signal on every delivery after postflight observes an empty queue.",
+      "reproduction": "Run the AG-15 controlled coordinator probe against the corrected revision with a report callback that performs a changed write. Verify repeated host-task continuations, continuationCount, pending state, and budget exhaustion.",
+      "acceptance_criteria": [
+        "A valid same-root observer-generated continuation consumes the root continuation budget.",
+        "The corrected revision either reaches the approved safety boundary or provides evidence that the callback is outside the intended generated-work context.",
+        "No recursive flush, unbounded queue, or production architecture change is introduced without separate approval.",
+        "AG-16 and AG-15 evidence is reconciled by an independent review."
+      ]
+    },
+    {
+      "id": "S2",
+      "file": "packages/ruseact-dom/src/coordinator.ts",
+      "line_or_symbol": "executionReport; automatic failure delivery",
+      "violated_contract": "G5.17-G5.19: a pre-snapshot drain failure must preserve structured error delivery without fabricated progress counts.",
+      "failure_scenario": "A compatible runtime returns a structured drain error with progress-named properties, or a pendingCount accessor throws before automatic error delivery.",
+      "reproduction": "Run the AG-15 compatible-runtime probe against the corrected revision. Verify report metrics, structured error propagation, error observer delivery, and explicit/automatic behavior when observation accessors fail.",
+      "acceptance_criteria": [
+        "Unavailable pre-snapshot progress remains unavailable rather than being inferred from arbitrary error metadata.",
+        "Automatic error delivery receives the underlying structured failure after state and guard settlement.",
+        "Explicit flush returns its structured error without duplicate automatic delivery.",
+        "The corrected behavior is covered by generated-WASM or an approved equivalent real-runtime test."
+      ]
+    }
+  ],
+  "reproduction_requirements": [
+    "Use the pinned historical source revision and the actual M5.5 runtime/renderer boundary where available.",
+    "Keep callback assertions outside intentionally caught observer boundaries.",
+    "Record source inspection separately from executed reproduction.",
+    "Do not infer a PASS from the absence of a thrown exception or from a procedure-only fixture."
+  ],
+  "acceptance_criteria": [
+    "An independent reviewer resolves the AG-15/AG-16 disagreement for S1 and S2.",
+    "Focused regression evidence is attached to the follow-up task.",
+    "Any production correction is reviewed in a separate approved M5.5 change.",
+    "No M5.6 work is coupled to the correction."
+  ],
+  "scope_boundary": "Do not modify production M5.5 code in this infrastructure PR."
+}

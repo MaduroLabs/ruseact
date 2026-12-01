@@ -34,11 +34,11 @@ and the task packet before acting.
    verification and independent review.
 9. Use the existing feature-branch, PR, CI, and human-merge workflow. AG-17
    owns delegated GitHub operations and never merges or enables auto-merge.
-10. Keep activation fail-closed until mandatory native capabilities and
-    integrated evaluation cases are verified or explicitly accepted by a human.
-11. Treat `activation-readiness.json` as a derived gate. Generic sub-agent
-    fallback and Markdown role descriptors remain evaluation-only while the
-    gate is false.
+10. Read the activation mode from `activation-readiness.json`: `disabled`,
+    `process-enforced`, or `native-verified`.
+11. In `process-enforced` mode, enforce typed packets, canonical policy,
+    independent review, protected Git workflow, and human approval without
+    claiming native ACLs. `native-verified` requires new evidence and approval.
 
 ## Scope and permission boundary
 

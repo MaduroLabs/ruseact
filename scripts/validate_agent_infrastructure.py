@@ -33,11 +33,15 @@ EXAMPLE_REQUIRED = {
 }
 VALID_EVIDENCE_STATUSES = {"repository-verified", "real-stack-integration-verified", "model-verified", "prompt-process-enforced", "procedure-verified", "repository-procedure-verified", "unverified", "blocked", "failed-experiment"}
 VALID_NATIVE_STATUSES = {"verified", "partial", "unsupported", "blocked", "unverified"}
+ACTIVATION_MODES = {"disabled", "process-enforced", "native-verified"}
 INCOMPLETE_EVALUATION_STATUSES = {
     "model-verified", "prompt-process-enforced", "procedure-verified",
     "repository-procedure-verified", "unverified", "blocked", "failed-experiment",
 }
 ROLE_FIELDS = {"id", "name", "descriptor", "skills", "can_spawn", "can_write", "owns_git", "reviewer"}
+DELEGATION_LIST_FIELDS = {"behavior_scope", "write_scope", "acceptance_criteria", "mandatory_context", "validation_requirements", "expected_deliverables", "escalation_conditions"}
+DELEGATION_STRING_FIELDS = {"task_id", "parent_task_id", "objective", "base_revision", "dependency_status", "impact_limit"}
+PERMISSION_FIELDS = {"can_spawn", "can_write", "can_git", "can_github"}
 
 
 def load_canonical_policy(root: Path = ROOT) -> object:
@@ -156,6 +160,88 @@ def validate_examples(root: Path = ROOT) -> list[str]:
             continue
         if not isinstance(value, dict) or not required.issubset(value):
             errors.append(f"{path}: required contract fields are missing")
+        if filename == "delegation.json":
+            errors.extend(f"{path}: {error}" for error in validate_delegation_packet(value))
+    return errors
+
+
+def validate_delegation_packet(packet: object, registry: object | None = None) -> list[str]:
+    """Validate types and authority bounds for one delegation packet."""
+    errors: list[str] = []
+    if not isinstance(packet, dict):
+        return ["delegation packet must be an object"]
+    missing = EXAMPLE_REQUIRED["delegation.json"] - set(packet)
+    if missing:
+        errors.append(f"delegation packet missing fields: {sorted(missing)}")
+    for field in DELEGATION_STRING_FIELDS:
+        if field in packet and (not isinstance(packet[field], str) or not packet[field].strip()):
+            errors.append(f"delegation packet {field} must be a non-empty string")
+    for field in DELEGATION_LIST_FIELDS:
+        if field in packet and (not isinstance(packet[field], list) or any(not isinstance(item, str) or not item.strip() for item in packet[field])):
+            errors.append(f"delegation packet {field} must be a list of non-empty strings")
+    resources = packet.get("resource_constraints")
+    if not isinstance(resources, dict):
+        errors.append("delegation packet resource_constraints must be an object")
+    else:
+        if "parallelism" in resources and (not isinstance(resources["parallelism"], int) or isinstance(resources["parallelism"], bool) or resources["parallelism"] < 1):
+            errors.append("delegation packet parallelism must be a positive integer")
+        if "timeout_seconds" in resources and (not isinstance(resources["timeout_seconds"], (int, float)) or isinstance(resources["timeout_seconds"], bool) or resources["timeout_seconds"] <= 0):
+            errors.append("delegation packet timeout_seconds must be positive")
+    permissions = packet.get("permissions")
+    if not isinstance(permissions, dict) or set(permissions) != PERMISSION_FIELDS or any(not isinstance(permissions.get(field), bool) for field in PERMISSION_FIELDS):
+        errors.append("delegation packet permissions must contain four boolean authority fields")
+        permissions = {}
+    write_scope = packet.get("write_scope")
+    if isinstance(write_scope, list) and any(item.startswith("/") or ".." in item.split("/") for item in write_scope if isinstance(item, str)):
+        errors.append("delegation packet write_scope must contain repository-relative paths")
+    if registry is None:
+        try:
+            registry = load_json(REGISTRY_PATH)
+        except (OSError, json.JSONDecodeError):
+            registry = None
+    roles = {agent["id"]: agent for agent in registry.get("agents", [])} if isinstance(registry, dict) and isinstance(registry.get("agents"), list) else {}
+    assigned = packet.get("assigned_agent")
+    role = roles.get(assigned)
+    if not isinstance(assigned, str) or role is None:
+        errors.append("delegation packet assigned_agent must identify a registered role")
+    elif permissions:
+        if permissions["can_spawn"] and not role.get("can_spawn"):
+            errors.append(f"{assigned}: packet requests unauthorized child-agent spawning")
+        if permissions["can_write"] and not role.get("can_write"):
+            errors.append(f"{assigned}: packet requests unauthorized write authority")
+        if permissions["can_git"] and not role.get("owns_git"):
+            errors.append(f"{assigned}: packet requests unauthorized Git authority")
+        if permissions["can_github"] and not role.get("owns_git"):
+            errors.append(f"{assigned}: packet requests unauthorized GitHub authority")
+        if role.get("reviewer") and permissions["can_write"]:
+            errors.append(f"{assigned}: reviewer packet cannot request write authority")
+        if not permissions["can_write"] and isinstance(write_scope, list) and write_scope:
+            errors.append(f"{assigned}: write_scope is non-empty without write authority")
+    return errors
+
+
+def validate_follow_up(root: Path = ROOT) -> list[str]:
+    path = root / "docs/agent-infrastructure/follow-ups/m5.5-s1-s2.json"
+    errors: list[str] = []
+    try:
+        record = load_json(path)
+    except (OSError, json.JSONDecodeError) as error:
+        return [f"follow-up task record is invalid: {error}"]
+    required = {"task_id", "status", "source_revision", "findings", "reproduction_requirements", "acceptance_criteria", "scope_boundary"}
+    if not isinstance(record, dict) or not required.issubset(record):
+        return ["follow-up task record is missing required fields"]
+    if record.get("status") != "open" or not full_sha(record.get("source_revision")):
+        errors.append("follow-up task must remain open and reference a full source revision")
+    findings = record.get("findings")
+    if not isinstance(findings, list) or {item.get("id") for item in findings if isinstance(item, dict)} != {"S1", "S2"}:
+        errors.append("follow-up task must contain S1 and S2 findings")
+    for finding in findings if isinstance(findings, list) else []:
+        if not isinstance(finding, dict) or not {"id", "file", "line_or_symbol", "violated_contract", "reproduction", "acceptance_criteria"}.issubset(finding):
+            errors.append(f"follow-up finding is incomplete: {finding}")
+    if not isinstance(record.get("reproduction_requirements"), list) or not isinstance(record.get("acceptance_criteria"), list):
+        errors.append("follow-up reproduction and acceptance criteria must be lists")
+    if record.get("scope_boundary") != "Do not modify production M5.5 code in this infrastructure PR.":
+        errors.append("follow-up scope boundary must preserve the no-production-fix requirement")
     return errors
 
 
@@ -229,6 +315,8 @@ def validate_evidence(evidence: object, evaluation: object, activation: object) 
     if not isinstance(activation, dict):
         errors.append("activation readiness must be an object")
     else:
+        if activation.get("activation_mode") not in ACTIVATION_MODES:
+            errors.append("activation_mode must be disabled, process-enforced, or native-verified")
         for key in ("infrastructure_exists", "implementation_complete", "native_capability_verified", "evaluation_complete", "activation_ready"):
             if not isinstance(activation.get(key), bool):
                 errors.append(f"activation readiness field {key} must be boolean")
@@ -242,10 +330,28 @@ def validate_evidence(evidence: object, evaluation: object, activation: object) 
             for waiver in activation["human_waivers"]:
                 if not isinstance(waiver, dict) or set(waiver) != {"capability", "decision", "approver", "scope"} or any(not isinstance(waiver.get(field), str) or not waiver.get(field) for field in ("capability", "decision", "approver", "scope")):
                     errors.append(f"invalid human waiver record: {waiver}")
+        for field in ("approved_scope", "mandatory_safeguards", "limitations", "outstanding_evaluation_gaps"):
+            if not isinstance(activation.get(field), list) or any(not isinstance(item, str) or not item.strip() for item in activation.get(field, [])):
+                errors.append(f"activation {field} must be a list of non-empty strings")
+        approval = activation.get("human_approval")
+        approval_valid = isinstance(approval, dict) and approval.get("status") == "approved" and approval.get("mode") == activation.get("activation_mode") and isinstance(approval.get("approver"), str) and bool(approval.get("approver")) and isinstance(approval.get("decision"), str) and bool(approval.get("decision"))
+        if activation.get("activation_mode") == "process-enforced" and not approval_valid:
+            errors.append("process-enforced activation requires explicit matching human approval")
+        if activation.get("activation_mode") == "native-verified" and not approval_valid:
+            errors.append("native-verified activation requires explicit matching human approval")
         gaps = derive_activation_gaps(evidence, evaluation, activation)
-        expected_native = isinstance(evidence, dict) and evidence.get("status") == "verified" and evidence.get("custom_agent_probe", {}).get("status") == "verified" and not (set(evidence.get("unsupported_capabilities", [])) - _waived_capabilities(activation))
+        unsupported_capabilities = set(evidence.get("unsupported_capabilities", [])) if isinstance(evidence, dict) else set()
+        expected_native = isinstance(evidence, dict) and evidence.get("status") == "verified" and evidence.get("custom_agent_probe", {}).get("status") == "verified" and not (unsupported_capabilities - _waived_capabilities(activation))
         expected_evaluation = isinstance(evaluation, dict) and evaluation.get("native_execution_claim") == "verified" and not incomplete_evaluation_cases(evaluation)
-        expected_ready = bool(activation.get("infrastructure_exists") and activation.get("implementation_complete") and expected_native and expected_evaluation and not gaps)
+        mode = activation.get("activation_mode")
+        if mode == "disabled":
+            expected_ready = False
+        elif mode == "process-enforced":
+            expected_ready = bool(activation.get("infrastructure_exists") and activation.get("implementation_complete") and approval_valid and not (unsupported_capabilities - _waived_capabilities(activation)))
+            if activation.get("native_capability_verified"):
+                errors.append("process-enforced mode must not claim native capability verification")
+        else:
+            expected_ready = bool(activation.get("infrastructure_exists") and activation.get("implementation_complete") and approval_valid and expected_native and expected_evaluation and not gaps)
         if activation.get("mandatory_unverified") != gaps:
             errors.append("activation mandatory_unverified does not match derived evidence gaps")
         if activation.get("evaluation_incomplete_cases") != incomplete_evaluation_cases(evaluation):
@@ -308,6 +414,7 @@ def main() -> int:
         return 1
     errors.extend(validate_registry(registry))
     errors.extend(validate_examples())
+    errors.extend(validate_follow_up())
     errors.extend(validate_evidence(evidence, evaluation, activation))
     errors.extend(validate_reviews(review, evidence, evaluation, workflow))
     for required_doc in ("README.md", "AGENTS.md", "docs/agent-infrastructure/governance.md", "docs/agent-infrastructure/contracts.md", "docs/agent-infrastructure/knowledge.md", "docs/agent-infrastructure/permission-matrix.md", "docs/agent-infrastructure/evaluation.md"):
@@ -317,7 +424,7 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
     registry = registry if isinstance(registry, dict) else {}
-    print(f"OK: {len(registry.get('agents', []))} roles, {len(EXPECTED_DECISIONS)} decisions, {len(registry.get('capability_implementation', {}))} capability mappings, and fail-closed activation evidence validated")
+    print(f"OK: {len(registry.get('agents', []))} roles, {len(EXPECTED_DECISIONS)} decisions, {len(registry.get('capability_implementation', {}))} capability mappings, and derived activation evidence validated")
     return 0
 
 

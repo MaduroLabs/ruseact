@@ -35,9 +35,13 @@ Codex upgrade before treating native custom-agent activation as verified.
 - [`evidence/workflow-evaluation.json`](evidence/workflow-evaluation.json)
   records the latest disposable Git/worktree workflow run and the separate
   generic-native AG-01 attempt.
+- [`follow-ups/m5.5-s1-s2.json`](follow-ups/m5.5-s1-s2.json) preserves the
+  unresolved AG-15 S1/S2 corrective task without modifying M5.5 production
+  code in this PR.
 - [`activation-readiness.json`](activation-readiness.json) separates
   infrastructure existence, implementation completeness, native verification,
-  and activation readiness. The current record is fail-closed.
+  and activation readiness. The current record explicitly selects the
+  human-approved `process-enforced` mode without claiming native verification.
 
 The validation entry point is:
 

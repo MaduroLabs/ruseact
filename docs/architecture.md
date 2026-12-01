@@ -1268,8 +1268,10 @@ permission ACLs were not exposed. The repository records the concrete probe,
 uses validated role descriptors as a fallback, and does not represent either
 descriptors or instructions as native enforcement.
 
-The infrastructure remains pre-activation while derived readiness reports
-incomplete native capability or evaluation evidence. A generic role-context
-fallback may be used for disposable evaluation only; it does not replace
-D01-D20, provide native AG-17 Git ownership, or provide isolated child
-worktrees. Human review and protected manual merge remain mandatory.
+The current infrastructure mode is the human-approved
+`process-enforced` mode. A generic role-context path is active under typed
+packets, canonical policy validation, independent review, and protected Git
+workflow, but it does not provide native AG-17 Git ownership, native role ACLs,
+or isolated child worktrees. `native-verified` activation requires new
+evidence and approval. Human review and protected manual merge remain
+mandatory.

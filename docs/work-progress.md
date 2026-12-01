@@ -860,11 +860,11 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Added grouped executable skills for every specialized and shared
   capability, a machine-checked capability map, negative policy tests, and a
   disposable Git/worktree workflow fixture.
-- [ ] Native custom-agent dispatch and role-specific permission ACLs remain
-  blocked in the audited harness. Activation is fail-closed; role descriptors,
-  task packets, read-only review procedures, and protected Git workflow remain
-  instruction/process boundaries until a human accepts the limitation or a
-  supported native capability is verified.
+- [x] Native custom-agent dispatch and role-specific permission ACLs remain
+  unverified in the audited harness. Human approval selected the explicit
+  `process-enforced` activation mode; role descriptors, typed task packets,
+  canonical policy validation, read-only review procedures, and protected Git
+  workflow are active without being represented as native ACLs.
 - [x] R2 strengthened activation derivation against native evidence and all
   evaluation records, added an independent canonical permission/capability
   policy, and added mutation-based negative tests.
@@ -877,5 +877,11 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] AG-15 blind historical review was retried with `gpt-6.2-sol`; structured
   findings and disputed corrected-revision findings are preserved without
   changing M5.5.
+- [x] R3 records the human-approved `process-enforced` activation mode with
+  explicit safeguards, waivers, limitations, and outstanding native-evidence
+  gaps. `native_capability_verified` remains false; native-verified activation
+  is deferred.
+- [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
+  corrected-revision findings without modifying M5.5 production code.
 - [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
   scheduling changes, or production behavior.

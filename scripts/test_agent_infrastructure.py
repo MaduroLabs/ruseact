@@ -64,18 +64,40 @@ class AgentInfrastructureTests(unittest.TestCase):
         self.assertIn(self.evidence["custom_agent_probe"]["status"], validator.VALID_NATIVE_STATUSES)
         self.assertIn(self.registry["native_backend"]["custom_repository_agent_registration"], {"verified", "partial", "unsupported", "blocked-in-audited-harness", "unverified"})
 
-    def test_activation_is_fail_closed(self) -> None:
-        self.assertFalse(self.activation["activation_ready"])
-        self.assertTrue(self.activation["mandatory_unverified"])
+    def test_process_enforced_activation_is_explicit(self) -> None:
+        self.assertEqual(self.activation["activation_mode"], "process-enforced")
+        self.assertTrue(self.activation["activation_ready"])
+        self.assertFalse(self.activation["native_capability_verified"])
+        self.assertFalse(self.activation["evaluation_complete"])
+        self.assertEqual(validator.validate_evidence(self.evidence, self.evaluation, self.activation), [])
         broken = copy.deepcopy(self.activation)
+        broken["activation_mode"] = "native-verified"
+        self.assertTrue(any("native-verified activation" in error or "activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_activation_is_fail_closed_for_disabled_mode(self) -> None:
+        broken = copy.deepcopy(self.activation)
+        broken["activation_mode"] = "disabled"
         broken["activation_ready"] = True
         self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+        broken["activation_mode"] = "invalid"
+        self.assertTrue(any("activation_mode" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_process_mode_requires_waivers_for_unsupported_capabilities(self) -> None:
+        broken = copy.deepcopy(self.activation)
+        broken["human_waivers"] = []
+        self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_activation_is_fail_closed(self) -> None:
+        self.assertTrue(self.activation["mandatory_unverified"])
+        broken = copy.deepcopy(self.activation)
+        broken["human_approval"]["status"] = "pending"
+        self.assertTrue(any("explicit matching human approval" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
 
     def test_activation_is_derived_not_claimed(self) -> None:
         broken = copy.deepcopy(self.activation)
         broken["mandatory_unverified"] = []
         broken["activation_ready"] = True
-        self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+        self.assertTrue(any("mandatory_unverified does not match" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
 
     def test_permission_mutations_are_rejected_against_canonical_policy(self) -> None:
         broken = copy.deepcopy(self.registry)
@@ -104,6 +126,22 @@ class AgentInfrastructureTests(unittest.TestCase):
         broken = copy.deepcopy(self.activation)
         broken["human_waivers"] = [{"capability": "custom-agent", "decision": "accept"}]
         self.assertTrue(any("invalid human waiver" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_delegation_packet_authority_and_scope_are_validated(self) -> None:
+        packet = json.loads((ROOT / "docs/agent-infrastructure/examples/delegation.json").read_text(encoding="utf-8"))
+        self.assertEqual(validator.validate_delegation_packet(packet), [])
+        broken = copy.deepcopy(packet)
+        broken["permissions"]["can_git"] = True
+        self.assertTrue(any("unauthorized Git authority" in error for error in validator.validate_delegation_packet(broken)))
+        broken = copy.deepcopy(packet)
+        broken["write_scope"] = ["/outside/repository"]
+        self.assertTrue(any("repository-relative" in error for error in validator.validate_delegation_packet(broken)))
+        broken = copy.deepcopy(packet)
+        broken["permissions"]["can_write"] = "true"
+        self.assertTrue(any("four boolean authority fields" in error for error in validator.validate_delegation_packet(broken)))
+
+    def test_follow_up_record_preserves_s1_s2_scope(self) -> None:
+        self.assertEqual(validator.validate_follow_up(), [])
 
     def test_inconsistent_review_candidate_is_rejected(self) -> None:
         review = {"candidate_revision": "not-a-sha", "cases": []}

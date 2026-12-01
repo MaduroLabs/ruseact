@@ -68,13 +68,15 @@ skill-validation job. Native sub-agent execution evidence is kept separate
 from repository-record validation. Prompt-enforced boundaries must never be
 reported as operating-system permissions.
 
-The infrastructure is pre-activation while its readiness record reports
-unverified native capability or evaluation evidence. During that boundary the
-generic sub-agent mechanism and Markdown role descriptors are evaluation-only
-fallbacks; they do not replace the approved D01-D20 hierarchy or claim native
-role ACLs. AG-17 remains the delegated Git policy owner, but the current
-harness does not enforce that ownership as a native permission. Human review,
-protected branches, and manual merge remain active regardless of readiness.
+Activation is explicit: `disabled` turns off the engineering system,
+`process-enforced` activates the approved task-packet, canonical-policy,
+review, and protected-workflow safeguards without claiming native ACLs, and
+`native-verified` requires a later evidence review. The current approved mode
+is `process-enforced`. Generic sub-agent execution and Markdown role
+descriptors remain process-enforced task context, not native sandbox or role
+permission enforcement. AG-17 remains the delegated Git policy owner, but the
+current harness does not enforce that ownership as a native permission. Human
+review, protected branches, and manual merge remain active in every mode.
 
 ## Manual merge and post-merge verification
 

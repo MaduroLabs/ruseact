@@ -60,3 +60,13 @@ records. The official Codex custom-agent TOML contract is recorded in the
 capability audit, but named-agent dispatch was blocked in the audited 0.160.0
 harness. That evidence-backed status must not be generalized to future CLI
 versions or represented by an invented configuration field.
+
+## Activation decision
+
+Human approval selected **Process-enforced Native Sub-agents V1** as the
+temporary activation mode for this repository. This activates the documented
+task packets, canonical policy checks, independent review, protected Git
+workflow, and human merge gate. It does not assert native custom-agent
+dispatch, role-specific ACLs, parallel execution, or child worktree isolation.
+Those remain explicit evaluation gaps and require a separate approval before
+`native-verified` activation.

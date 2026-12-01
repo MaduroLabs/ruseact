@@ -160,10 +160,11 @@ delegation backend and exposes worktree support. The official project custom
 agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
 blocked by the audited harness and subagents inherit parent permissions. The
 generic fallback can execute explicit role-context child tasks, but it does
-not provide native role ACLs or child worktree isolation. The repository
-therefore keeps native evidence, fallback role descriptors, and derived
-activation readiness separate. Mandatory orchestration automation is not
-activated while native capability or evaluation evidence is incomplete. Run
+not provide native role ACLs or child worktree isolation. The current
+human-approved activation mode is `process-enforced`: typed packets, canonical
+policy validation, independent review, and protected Git workflow are active
+without claiming native verification. A later `native-verified` mode requires
+new evidence and approval. Run
 `python3 scripts/validate_agent_infrastructure.py`,
 `python3 scripts/test_agent_infrastructure.py`, and
 `python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.

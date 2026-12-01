@@ -192,15 +192,16 @@ documented bootstrap exception because AG-17 did not exist before this branch.
 The exception does not weaken the standing branch-protection, manual-merge, or
 review rules and expires after this PR is reviewed.
 
-Until `docs/agent-infrastructure/activation-readiness.json` reports derived
-native capability verification and complete evaluation evidence, the
-infrastructure is in a pre-activation state. Markdown role descriptors,
-explicit task packets, process-level permission checks, and the generic native
-sub-agent fallback may be used only as documented evaluation procedures. They
-must not be described as native role ACLs or activated as mandatory
-orchestration. AG-17 remains the policy owner for delegated Git operations and
-human merge protection remains mandatory at all times; this is a workflow
-boundary, not a claim that the current native harness enforces that ownership.
+Activation has three explicit modes in
+`docs/agent-infrastructure/activation-readiness.json`: `disabled`,
+`process-enforced`, and `native-verified`. The approved current mode is
+`process-enforced`: Markdown role descriptors, typed task packets, canonical
+policy validation, independent review, and protected Git workflow are active,
+but none of these are represented as native role ACLs or sandbox isolation.
+`native-verified` requires a separate evidence review and human approval.
+AG-17 remains the process owner for delegated Git operations and human merge
+protection remains mandatory at all times; the current harness does not
+natively enforce that ownership.
 
 ## Branch resume across Ubuntu and macOS
 Use `$ruseact-branch-resume` when fetching/checking out work from another machine or restoring a branch-specific environment. Read the checked-out branch's `.ruseact/branch-env.json` (if present) and `docs/work-progress.md`; never assume every branch runs the same setup. Inspect working-tree status before switching and do not force-reset or auto-stash. `docs/work-progress.md` is branch-local and must be committed/pushed to appear on the other machine.

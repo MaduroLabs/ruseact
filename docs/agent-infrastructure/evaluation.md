@@ -55,6 +55,8 @@ claim native role ACLs. E07, E10, E12, E14, E15, E17, and E18 therefore use
 procedure-level evidence, not native-enforcement evidence. A separate generic
 native AG-01 attempt spawned AG-02, AG-12, AG-15, and AG-17; it verified child
 completion and read-only outcomes but exposed no native role ACL or isolated
-worktree. The infrastructure remains pre-activation and must not be activated
-as mandatory orchestration until derived readiness is true or a human
-explicitly accepts the documented limitation.
+worktree. The infrastructure is now active in the human-approved
+`process-enforced` mode. That mode activates task packets, canonical
+validation, review gates, and protected Git workflow only; it must not be
+reported as native-verified activation. A future native-verified mode requires
+new evidence and approval.

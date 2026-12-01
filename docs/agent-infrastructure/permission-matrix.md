@@ -20,6 +20,7 @@ operating-system permission. A future Codex capability audit must update this
 matrix if named-agent dispatch or native enforcement becomes available. A TOML
 instruction is never treated as a separate sandbox or ACL.
 
-Until derived activation readiness is true, the generic role-context path is an
-evaluation fallback only. It does not activate mandatory orchestration or
-replace the human merge gate.
+In the approved `process-enforced` mode, the generic role-context path is
+active under typed packets, canonical validation, review gates, and protected
+Git workflow. It does not provide native ACLs, replace human approval, or
+qualify as `native-verified` activation.

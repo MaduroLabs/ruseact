@@ -1,9 +1,8 @@
 # Native capability audit
 
 Audit date: 2026-12-01. Audited CLI: `codex-cli 0.160.0`. Candidate role
-records are the reviewed PR #77 head `11fd59abb77400292290eb90b519137adde1138f`;
-the native hierarchy run used the synchronized M5.5 baseline recorded in the
-evidence JSON.
+records are the R2 baseline `8504f96a68fee1189cc114dfeb50b110d951c2c7`;
+native generic workflow and blind-review evidence are recorded separately.
 
 ## Source-verified capability
 
@@ -44,11 +43,13 @@ not a universal claim that Codex custom agents are unsupported.
 
 The available `multi_agent_v1` backend was exercised independently of the
 custom-agent probe: Main Codex spawned AG-01, and AG-01 delegated bounded
-read-only work to AG-02 and AG-14. Worktree support is exposed as a stable
-feature. Lifecycle waiting and closure were exercised. No native role-specific
-write ACL, reviewer read-only ACL, no-child-agent ACL, or AG-17-only Git ACL was
-observed. Those boundaries remain process/instruction enforced and protected by
-the repository workflow.
+read-only work to AG-02 and AG-14. A second generic AG-01 workflow spawned
+AG-02, AG-12, AG-15, and AG-17 with explicit role context and observed their
+completion. Worktree support is exposed as a stable feature, but the generic
+spawn surface exposed no role-specific write ACL, reviewer read-only ACL,
+no-child-agent ACL, AG-17-only Git ACL, or isolated child worktree. Those
+boundaries remain process/instruction enforced and protected by the repository
+workflow.
 
 ## Reproduction record
 

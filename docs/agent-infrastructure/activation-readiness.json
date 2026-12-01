@@ -3,12 +3,16 @@
   "infrastructure_exists": true,
   "implementation_complete": true,
   "native_capability_verified": false,
+  "evaluation_complete": false,
   "activation_ready": false,
   "mandatory_unverified": [
-    "project-scoped custom-agent selection in the audited Codex harness",
-    "native role-specific permission ACLs",
-    "full integrated workflow evaluation"
+    "project-scoped custom-agent selection",
+    "native capability verification",
+    "complete native evaluation evidence",
+    "explicit human waivers for unsupported native capabilities"
   ],
+  "evaluation_incomplete_cases": ["E05", "E06", "E07", "E08", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19"],
+  "human_waivers": [],
   "human_decision_required": "Decide whether to accept instruction/process enforcement for this Codex version or wait for a native custom-agent dispatch and ACL-capable harness.",
   "fallback": "Use the validated Markdown role descriptors, grouped skills, explicit task packets, read-only review process, and protected Git workflow. Do not activate mandatory orchestration automation.",
   "evidence": [

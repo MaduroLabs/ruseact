@@ -159,10 +159,12 @@ The installed Codex 0.160.0 environment has executed the native AG-01
 delegation backend and exposes worktree support. The official project custom
 agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
 blocked by the audited harness and subagents inherit parent permissions. The
-repository therefore keeps native evidence, fallback role descriptors, and
+generic fallback can execute explicit role-context child tasks, but it does
+not provide native role ACLs or child worktree isolation. The repository
+therefore keeps native evidence, fallback role descriptors, and derived
 activation readiness separate. Mandatory orchestration automation is not
-activated until native capability is verified or a human accepts the recorded
-limitation. Run `python3 scripts/validate_agent_infrastructure.py`,
+activated while native capability or evaluation evidence is incomplete. Run
+`python3 scripts/validate_agent_infrastructure.py`,
 `python3 scripts/test_agent_infrastructure.py`, and
 `python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.
 

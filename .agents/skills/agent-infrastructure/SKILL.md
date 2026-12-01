@@ -36,6 +36,9 @@ and the task packet before acting.
    owns delegated GitHub operations and never merges or enables auto-merge.
 10. Keep activation fail-closed until mandatory native capabilities and
     integrated evaluation cases are verified or explicitly accepted by a human.
+11. Treat `activation-readiness.json` as a derived gate. Generic sub-agent
+    fallback and Markdown role descriptors remain evaluation-only while the
+    gate is false.
 
 ## Scope and permission boundary
 

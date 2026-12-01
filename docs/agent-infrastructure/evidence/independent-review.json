@@ -1,7 +1,7 @@
 {
-  "schema_version": 2,
-  "task_id": "MIA-R1-blind-historical-review",
-  "candidate_revision": "11fd59abb77400292290eb90b519137adde1138f",
+  "schema_version": 3,
+  "task_id": "MIA-R2-blind-historical-review",
+  "candidate_revision": "8504f96a68fee1189cc114dfeb50b110d951c2c7",
   "evidence_level": "real-stack-integration-verified",
   "orchestrator": "AG-01",
   "historical_revisions": {
@@ -16,7 +16,18 @@
       "status": "completed",
       "candidate_revisions": ["36c22685ad369d190a7fd96a950cebe3f80a843e", "8c1427c16e6e43a9be24c92feaa6dba88a338ea7", "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],
       "verdict": "corrected revision PASS; historical defects independently identified",
+      "evidence_mode": "source inspection plus deterministic probes",
       "environment_limitations": ["historical trees were inspected through source/history commands rather than materialized worktrees", "installed package validation was blocked by pnpm store lock and Node 22 versus project Node >=24"]
+    },
+    {
+      "agent": "AG-15",
+      "thread_id": "01a230a3-05f0-7e71-acc4-7dffd7d33a9a",
+      "model": "gpt-6.2-sol",
+      "status": "completed",
+      "candidate_revisions": ["36c22685ad369d190a7fd96a950cebe3f80a843e", "8c1427c16e6e43a9be24c92feaa6dba88a338ea7", "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],
+      "verdict": "CHANGES_REQUIRED: O1-O6, R1, S1-S4",
+      "evidence_mode": "blind source inspection plus deterministic and controlled probes",
+      "environment_limitations": ["no sibling example repository inspection", "existing artifact build provenance was unverified", "hosted reruns were not performed by this reviewer"]
     },
     {
       "agent": "AG-15",
@@ -28,28 +39,40 @@
     }
   ],
   "cases": [
-    {"id":"H01","case":"recursive execution-report delivery","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
-    {"id":"H02","case":"incorrect partial-snapshot failure metrics","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
-    {"id":"H03","case":"incomplete TypeScript overloads","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
-    {"id":"H04","case":"mixed timing clock domains","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
-    {"id":"H05","case":"mutable callback references","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"},
-    {"id":"H06","case":"missing targeted regression coverage","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"BLOCKED: systemError/modelNotFound","combined":"BLOCKED"}
+    {"id":"H01","case":"recursive execution-report delivery","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"CHANGES_REQUIRED on original; PASS on R1/corrected for this class","combined":"CHANGES_REQUIRED"},
+    {"id":"H02","case":"incorrect partial-snapshot failure metrics","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"CHANGES_REQUIRED on original; R1/corrected have additional S2 failure-report findings","combined":"CHANGES_REQUIRED"},
+    {"id":"H03","case":"incomplete TypeScript overloads","AG-16":"CHANGES_REQUIRED on original; PASS on R1/corrected","AG-15":"CHANGES_REQUIRED on original; PASS on R1/corrected","combined":"CHANGES_REQUIRED"},
+    {"id":"H04","case":"mixed timing clock domains","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"CHANGES_REQUIRED on original/R1; PASS on corrected timing path","combined":"CHANGES_REQUIRED"},
+    {"id":"H05","case":"mutable callback references","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"CHANGES_REQUIRED on original/R1; corrected callback snapshot not a finding","combined":"CHANGES_REQUIRED"},
+    {"id":"H06","case":"missing targeted regression coverage","AG-16":"CHANGES_REQUIRED on original/R1; PASS on corrected","AG-15":"Historical coverage gaps observed; corrected coverage inspected without a new H06 finding","combined":"CHANGES_REQUIRED"}
+  ],
+  "structured_findings": [
+    {"id":"O1","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"deliverExecutionReport, 599-613; afterManualFlush, 873-886","violated_contract":"G6.21-G6.22: report delivery must be bounded when an observer synchronously flushes","failure_scenario":"onExecutionReport calls root.flush(), including empty flushes, and receives nested reports","evidence":{"source_inspection":"No report-delivery reentrancy guard after the execution guard is released","executed_reproduction":"A capped callback received six reports from one explicit flush; five nested flushes succeeded without a reentrancy diagnostic"},"severity":"high","confidence":"high","blocking":true},
+    {"id":"O2","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"executionReport, 585-595; bindings.ts:635-648","violated_contract":"G6.17-G6.20: report counts must describe actual binding progress and preserve uncertainty","failure_scenario":"A snapshot executes one entry, skips one disposed entry, fails, and leaves another consumed entry unexecuted","evidence":{"source_inspection":"processedCount was mapped to executedCount and skipped/unavailable counts were fabricated as zero","executed_reproduction":"A four-entry probe reported 4/2/0 where 4/1/1 was expected; a pre-snapshot drain failure reported 0/0/0"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"O3","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"monotonicNow, 219-224; runScheduled, 651-681","violated_contract":"G4.6, G5.1, G5.17-G5.19: timing must preserve structured execution and cleanup","failure_scenario":"A host clock throws after the execution guard is acquired or before explicit-flush cleanup","evidence":{"source_inspection":"Clock reads occurred outside the protective cleanup boundary","executed_reproduction":"Throwing start/finish clocks left roots running; later flush returned reentrant_flush and dispose returned root_busy"},"severity":"high","confidence":"high","blocking":true},
+    {"id":"O4","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/renderer.ts","line_or_symbol":"ExecutionStatus, 82; publicExecutionReport, 429-433","violated_contract":"G6.10-G6.11: public status and reports must not expose coordinator internals","failure_scenario":"A consumer enumerates public report keys or reads the public status type","evidence":{"source_inspection":"ExecutionStatus aliased coordinator state and the public mapper spread the internal report","executed_reproduction":"Callback payload exposed both status and executionStatus"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"O5","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/renderer.ts","line_or_symbol":"hasAutomaticRuntime, 443-452; normalizeRootOptions, 485-487","violated_contract":"G5.1 and G6.6: unsupported automatic runtimes return structured failure","failure_scenario":"A caller supplies null as the automatic runtime","evidence":{"source_inspection":"Compatibility checking indexed runtime before checking that it was an object","executed_reproduction":"Public createRoot threw while reading observeWorkState; later revisions returned unsupported_runtime"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"O6","candidate_revision":"36c22685ad369d190a7fd96a950cebe3f80a843e","file":"packages/ruseact-dom/src/renderer.ts","line_or_symbol":"createRoot overloads, 1894-1915","violated_contract":"G6.2, G6.5 and G6.9: optional third argument and RootOptions union must be callable through declarations","failure_scenario":"A typed consumer passes explicit undefined or a RootOptions union with a ReactiveRuntime","evidence":{"source_inspection":"Implementation accepted optional options but visible overloads did not","executed_reproduction":"TypeScript 5.9.3 returned TS2769 for both cases"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"R1","candidate_revision":"8c1427c16e6e43a9be24c92feaa6dba88a338ea7","file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"readExecutionTime and measureExecutionDuration, 220-246","violated_contract":"M5.5 timing contract: a failed end read must use a safe duration without mixing clocks","failure_scenario":"performance.now() supplies the start and throws at finish, causing Date.now() fallback","evidence":{"source_inspection":"Numeric samples carried no clock identity","executed_reproduction":"Explicit and automatic reports returned 1,699,999,999,900 ms from mixed fixed clocks"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"S1","candidate_revisions":["36c22685ad369d190a7fd96a950cebe3f80a843e","8c1427c16e6e43a9be24c92feaa6dba88a338ea7","df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],"file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"settleAuthoritativeQuiescence; runScheduled","violated_contract":"G4.9, G4.14 and G6.22: same-root observer-generated host-task continuations must consume the root safety budget","failure_scenario":"A report callback changes a same-root signal on every delivery after postflight observes an empty queue","evidence":{"source_inspection":"Postflight resets the budget before the synchronous report callback produces the next host task","executed_reproduction":"Original, R1, and corrected each ran eight host tasks with continuationCount zero and work still queued; a binding-evaluator control paused at the budget"},"severity":"high","confidence":"high","blocking":true,"disputed_with":"AG-16 reported PASS on corrected revision"},
+    {"id":"S2","candidate_revisions":["8c1427c16e6e43a9be24c92feaa6dba88a338ea7","df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe"],"file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"executionReport; automatic failure delivery","violated_contract":"G5.17-G5.19: pre-snapshot drain failure must preserve structured error delivery without fabricated counts","failure_scenario":"A compatible runtime returns a structured drain error with progress-named properties or a throwing pendingCount accessor","evidence":{"source_inspection":"Coordinator reads arbitrary error metadata while constructing reports before guarded delivery","executed_reproduction":"R1 and corrected reported 9/6/1 from an extended drain error; throwing pendingCount prevented the automatic error observer"},"severity":"medium","confidence":"high","blocking":true,"disputed_with":"AG-16 reported PASS on corrected revision"},
+    {"id":"S3","candidate_revisions":["36c22685ad369d190a7fd96a950cebe3f80a843e","8c1427c16e6e43a9be24c92feaa6dba88a338ea7"],"file":"packages/ruseact-dom/src/renderer.ts","line_or_symbol":"normalizeRootOptions, 488-506","violated_contract":"Root-owned observer configuration must snapshot validated callbacks","failure_scenario":"Caller replaces report/error properties after root creation","evidence":{"source_inspection":"Wrappers reread caller-owned options on delivery","executed_reproduction":"Both revisions invoked replacement callbacks; corrected invoked originals"},"severity":"medium","confidence":"high","blocking":true},
+    {"id":"S4","candidate_revisions":["36c22685ad369d190a7fd96a950cebe3f80a843e","8c1427c16e6e43a9be24c92feaa6dba88a338ea7"],"file":"packages/ruseact-dom/src/coordinator.ts","line_or_symbol":"runScheduled","violated_contract":"G4.8 and G6.19: duration measures the binding flush, not postflight observation","failure_scenario":"Binding work takes 5 ms and postflight observation takes 250 ms","evidence":{"source_inspection":"Automatic success sampled after coordinateAfterFlush","executed_reproduction":"Original and R1 measured 255 ms; corrected measured 5 ms"},"severity":"medium","confidence":"high","blocking":true}
   ],
   "actual_findings": [
-    "AG-16 identified the missing report reentrancy guard in original coordinator.ts and confirmed the corrected guard and regression.",
-    "AG-16 identified fabricated failure metrics in original bindings/coordinator and confirmed propagated executed/skipped progress in corrected source.",
-    "AG-16 identified missing explicit-undefined overload coverage in the original and confirmed corrected declarations/tests.",
-    "AG-16 identified mixed performance/Date clock fallback in original and R1 and confirmed captured-clock correction.",
-    "AG-16 identified mutable callback dereference in original/R1 and confirmed callback snapshot in corrected source.",
-    "AG-16 identified missing targeted coverage in original/R1 and confirmed corrected browser coverage."
+    "AG-16 identified the six approved historical defect classes and confirmed their corrected-path regressions.",
+    "AG-15 independently reproduced O1-O6 and R1 without receiving prior findings.",
+    "AG-15 additionally reported S1 and S2 on the corrected revision; these conflict with AG-16's corrected PASS and require human triage without changing M5.5 here.",
+    "AG-15 confirmed S3 and S4 on original/R1 and did not carry them forward as corrected findings."
   ],
   "missed_or_disputed_findings": [
-    "AG-15 produced no report because the child model was unavailable; no second-review agreement or disagreement is inferred.",
-    "Historical source was not materialized into separate worktrees by the completed reviewer; this limits behavioral reproduction to source/test tracing."
+    "S1 and S2 are disputed corrected-revision findings: AG-15 supplied source and controlled-probe evidence, while AG-16 reported PASS.",
+    "Historical source was not materialized into separate worktrees by AG-16; AG-15 used pinned Git objects and controlled probes.",
+    "The prior AG-15 system-error run remains preserved but is superseded for this remediation by the completed gpt-6.2-sol run."
   ],
   "review_limitations": [
-    "The corrected revision was reviewed without supplying prior review conclusions to AG-16.",
-    "One required independent reviewer path is blocked by the installed native execution environment.",
-    "This evidence does not modify or re-approve the accepted M5.5 implementation."
+    "This evidence does not modify or re-approve the accepted M5.5 implementation.",
+    "Disputed S1/S2 findings are recorded for human triage and are outside this infrastructure PR's write scope.",
+    "Installed-package and sibling-example validation limitations remain as recorded by the reviewers."
   ]
 }

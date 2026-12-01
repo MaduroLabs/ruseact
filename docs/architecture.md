@@ -1267,3 +1267,9 @@ dispatch was blocked in the audited execution harness and role-specific
 permission ACLs were not exposed. The repository records the concrete probe,
 uses validated role descriptors as a fallback, and does not represent either
 descriptors or instructions as native enforcement.
+
+The infrastructure remains pre-activation while derived readiness reports
+incomplete native capability or evaluation evidence. A generic role-context
+fallback may be used for disposable evaluation only; it does not replace
+D01-D20, provide native AG-17 Git ownership, or provide isolated child
+worktrees. Human review and protected manual merge remain mandatory.

@@ -865,5 +865,17 @@ and only then update `MaduroLabs/ruseact-example`.
   task packets, read-only review procedures, and protected Git workflow remain
   instruction/process boundaries until a human accepts the limitation or a
   supported native capability is verified.
+- [x] R2 strengthened activation derivation against native evidence and all
+  evaluation records, added an independent canonical permission/capability
+  policy, and added mutation-based negative tests.
+- [x] The disposable workflow fixture now verifies observable routing, scoped
+  writes, cross-layer handoff, failure isolation, checkpoint restoration,
+  blocking remediation/re-review, scope rejection, and the human merge gate.
+- [x] A generic native AG-01 evaluation spawned explicit AG-02, AG-12, AG-15,
+  and AG-17 role-context children. Child completion was observed, but native
+  ACL and isolated-worktree enforcement remain unavailable.
+- [x] AG-15 blind historical review was retried with `gpt-6.2-sol`; structured
+  findings and disputed corrected-revision findings are preserved without
+  changing M5.5.
 - [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
   scheduling changes, or production behavior.

@@ -3,6 +3,7 @@
 | Boundary | Repository record | Native enforcement evidence | Status |
 | --- | --- | --- | --- |
 | Main Codex invokes AG-01 | D02, role descriptors | `multi_agent_v1__spawn_agent` executed | verified for this evaluation |
+| AG-01 generic role-context delegation | D03, D19, task packets | AG-02, AG-12, AG-15, and AG-17 child completion observed | native child execution; role ACLs remain unavailable |
 | Only AG-01 delegates | D03, role descriptors, task packets | AG-01 delegated two bounded tasks | prompt/process enforced |
 | AG-01 is pure | D05, AG-01 descriptor | read-only evaluation report | prompt/process enforced |
 | Task-scoped writes | D06, packet fields | no native per-agent write ACL exposed | prompt/process enforced |
@@ -18,3 +19,7 @@ No row marked prompt/process enforced may be described as a sandbox or
 operating-system permission. A future Codex capability audit must update this
 matrix if named-agent dispatch or native enforcement becomes available. A TOML
 instruction is never treated as a separate sandbox or ACL.
+
+Until derived activation readiness is true, the generic role-context path is an
+evaluation fallback only. It does not activate mandatory orchestration or
+replace the human merge gate.

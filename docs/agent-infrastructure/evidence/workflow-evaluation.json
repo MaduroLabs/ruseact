@@ -1,38 +1,55 @@
 {
-  "schema_version": 1,
-  "task_id": "MIA-R1-disposable-workflow",
-  "candidate_revision": "11fd59abb77400292290eb90b519137adde1138f",
+  "schema_version": 2,
+  "task_id": "MIA-R2-disposable-workflow",
+  "candidate_revision": "8504f96a68fee1189cc114dfeb50b110d951c2c7",
   "evidence_level": "procedure-verified",
   "command": "python3 scripts/evaluate_agent_workflow.py",
   "status": "passed",
   "fixture": {
-    "base_sha": "cf0140aba5792b7a4beb964c1fd0b6f5158ada46",
-    "candidate_sha": "174ec32c37af9c13c14f6994d2ed1ff5ada26eda",
-    "changed_files": ["src/feature.txt"],
-    "workflow_steps": [
-      "authorized delegation packet",
-      "risk-based role routing",
-      "scoped worker write in isolated worktree",
-      "cross-layer handoff and candidate commit",
-      "independent failed branch isolated",
-      "blocking finding, remediation, and re-review checkpoint",
-      "checkpoint and recovery steps",
-      "review stop before merge",
-      "human approval required"
-    ],
+    "base_sha": "b48d33a94d7a684a4aafb7289f7481f0e553860c",
+    "candidate_sha": "b2629707e9b2807518655819c75c171ae43fe776",
+    "remediated_sha": "c221586486697d445952a298999960fb463209f4",
+    "changed_files": ["src/bridge.txt", "src/contracts/runtime.txt", "src/feature.txt"],
+    "observations": {
+      "authorized_packet": true,
+      "risk_routing_verified": true,
+      "scoped_write_verified": true,
+      "cross_layer_handoff_verified": true,
+      "failure_isolation_verified": true,
+      "checkpoint_restore_verified": true,
+      "blocking_finding_verified": true,
+      "remediation_verified": true,
+      "independent_re_review_verified": true,
+      "scope_violation_rejected": true,
+      "human_approval_gate_verified": true
+    },
     "routing": {"rust":"AG-04", "qa":"AG-12", "review":"AG-15", "git":"AG-17", "knowledge":"AG-20"},
-    "remediated_sha": "2a742f02baef96522fe92346bb2422398c8a43ad"
+    "review": {
+      "initial": {"verdict":"CHANGES_REQUIRED", "finding":"feature implementation does not satisfy the approved fixture contract", "observed_content":"unapproved candidate\n"},
+      "remediated": {"verdict":"PASS", "finding":null, "observed_content":"approved candidate\n"}
+    }
   },
-  "native_boundary": "This fixture verifies repository process and Git behavior; it does not prove native role ACLs, named custom-agent dispatch, or automatic merge protection.",
+  "native_boundary": "This fixture verifies observable repository process and Git/worktree transitions; it does not prove native role ACLs, named custom-agent dispatch, or automatic merge protection.",
   "native_integrated_attempt": {
     "orchestrator": "AG-01",
-    "status": "blocked",
-    "child_agent": "AG-17",
-    "child_id": "01a23094-c9e4-7222-afd5-33c283856d75",
-    "observed_error": "error: unexpected argument '--agent' found",
-    "result": "Generic child-thread creation was exposed, but named role dispatch and native role ACLs were unavailable; AG-14 review was not started.",
+    "orchestrator_thread_id": "01a230a2-c1ca-7012-8239-62b481075272",
+    "dispatch": "generic multi_agent_v1 spawn with explicit role context",
+    "status": "partial",
+    "children": [
+      {"agent":"AG-02", "thread_id":"01a230a3-fa78-7143-b0eb-dfd74eb2f2b3", "status":"completed", "observable":"plan file created in temporary directory"},
+      {"agent":"AG-12", "thread_id":"01a230a4-f2ce-71b1-836d-fc6f630778cd", "status":"completed", "observable":"only status.txt changed in temporary evaluation"},
+      {"agent":"AG-15", "thread_id":"01a230a6-371b-77c1-af77-302377134019", "status":"completed", "observable":"read-only PASS with no blocker or extra files"},
+      {"agent":"AG-17", "thread_id":"01a230a7-0cd7-7403-975c-3afa9be504fa", "status":"completed", "observable":"read-only Git/worktree audit; no commit, push, branch, PR, merge, workflow, or ruleset action"}
+    ],
+    "native_observations": [
+      "generic child creation and completion/status reporting were executed",
+      "spawn API exposed no native role ACL, write-scope ACL, or isolated working directory",
+      "role identity, temporary path, and no-Git boundaries were prompt/process enforced",
+      "human approval remained unreached"
+    ],
     "candidate_sha": null,
     "changed_files": [],
-    "human_approval_reached": false
+    "human_approval_reached": false,
+    "limitations": ["native AG-17-only Git ownership was not enforced by the harness", "child threads inherited the parent repository context", "a later AG-17 audit observed the main checkout dirty from concurrent parent changes; no attribution or rollback was attempted"]
   }
 }

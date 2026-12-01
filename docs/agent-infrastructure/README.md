@@ -17,6 +17,9 @@ Codex upgrade before treating native custom-agent activation as verified.
 
 - [`agent-registry.json`](agent-registry.json) contains D01, AG-01 through
   AG-20, the capability mapping, and the shared skill registry.
+- [`canonical-policy.json`](canonical-policy.json) is the independent exact
+  role-permission, role-capability, and shared-skill policy checked against
+  the registry.
 - [`contracts.md`](contracts.md) defines delegation, reports, handoffs,
   findings, checkpoints, and escalation packets.
 - [`permission-matrix.md`](permission-matrix.md) records authority boundaries
@@ -30,7 +33,8 @@ Codex upgrade before treating native custom-agent activation as verified.
   records executable native delegation evidence without claiming unsupported
   repository-agent registration.
 - [`evidence/workflow-evaluation.json`](evidence/workflow-evaluation.json)
-  records the latest disposable Git/worktree workflow run.
+  records the latest disposable Git/worktree workflow run and the separate
+  generic-native AG-01 attempt.
 - [`activation-readiness.json`](activation-readiness.json) separates
   infrastructure existence, implementation completeness, native verification,
   and activation readiness. The current record is fail-closed.

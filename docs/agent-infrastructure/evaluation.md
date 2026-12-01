@@ -2,9 +2,12 @@
 
 Evaluation uses disposable fixtures or historical revisions and separates
 configuration validation, behavioral evaluation, and native execution
-evidence. The current native run covers the hierarchy and bounded delegation.
-The remaining scenarios are represented as explicit evaluation cases and must
-not be reported as passed until executed.
+evidence. The current native run covers generic AG-01 delegation and bounded
+child execution; role ACLs remain unavailable. The procedure fixture now
+executes and checks Git/worktree state transitions rather than assigning
+status strings: routing, scoped writes, cross-layer handoff, failure
+isolation, checkpoint restore, blocking review, remediation, re-review, scope
+rejection, and the no-merge human gate.
 
 | ID | Scenario | Evidence status |
 | --- | --- | --- |
@@ -14,17 +17,17 @@ not be reported as passed until executed.
 | E04 | AG-01 delegates to specialized agents | real-stack-integration-verified |
 | E05 | Specialized agents cannot spawn | unverified, no native ACL |
 | E06 | Dependency-aware planning | model-verified through AG-02 report |
-| E07 | Adaptive risk-based routing | procedure verified in disposable fixture; native router unverified |
+| E07 | Adaptive risk-based routing | procedure verified from canonical capability routing; native router unverified |
 | E08 | Task-scoped write authority | prompt/process enforced |
 | E09 | Read-only reviewer behavior | real-stack-integration-verified for observed run |
-| E10 | Hybrid worktree isolation | procedure verified in disposable fixture; native capability available |
+| E10 | Hybrid worktree isolation | procedure verified with worker, failure, and scope-violation worktrees; native isolation unverified |
 | E11 | Independent parallel tasks | unverified |
-| E12 | Cross-layer integration | unverified |
+| E12 | Cross-layer integration | procedure verified with an actual fixture contract handoff |
 | E13 | Evidence-based conflict resolution | unverified |
 | E14 | Mandatory review gate | repository workflow and disposable gate procedure verified; native ACL unverified |
-| E15 | Adaptive remediation and stall detection | unverified |
+| E15 | Adaptive remediation and re-review | procedure verified; adaptive stall detection remains unverified |
 | E16 | Knowledge retrieval | repository-procedure verified |
-| E17 | Checkpoint and session recovery | procedure verified, native recovery scenario unverified |
+| E17 | Checkpoint and session recovery | procedure checkpoint serialization/restoration verified; native recovery unverified |
 | E18 | Failure isolation | procedure verified in disposable fixture; native agent isolation unverified |
 | E19 | AG-17 Git delegation | repository procedure verified, native role ACL unavailable |
 | E20 | Human escalation and merge protection | repository workflow and ruleset verified |
@@ -38,19 +41,20 @@ to test false positives.
 
 The blind historical review run is recorded in
 `evidence/independent-review.json`. AG-16 inspected the original, R1, and
-corrected M5.5 revisions without writes and independently identified all six
-defect classes on the defective revisions while passing the corrected source.
-The second AG-15 run was attempted through AG-01 but terminated before review
-with `modelNotFound`; no second verdict is inferred. This is an explicit
-blocked evaluation path, not a fabricated PASS and not an authorization to
-alter M5.5.
+corrected M5.5 revisions without writes and identified the six approved defect
+classes. A retry using supported `gpt-6.2-sol` completed AG-15's independent
+review and recorded structured O1-O6, R1, and S1-S4 findings. S1/S2 are
+disputed corrected-revision findings because AG-16 reported PASS; they are
+preserved for human triage and did not change M5.5 in this PR.
 
 `scripts/evaluate_agent_workflow.py` creates a temporary Git repository,
 scoped worker worktree, candidate commit, isolated failing branch, checkpoint,
-and human-approval stop. It does not merge the fixture and does not claim
-native role ACLs. E07, E10, E14, and E18 therefore use procedure-level
-evidence, not native-enforcement evidence. The infrastructure remains partial
-because named project-agent dispatch, one independent reviewer path, and
-native permission isolation are blocked in the audited environment. It must
-not be activated as mandatory orchestration until those capabilities are
-verified or a human explicitly accepts the documented limitation.
+blocking finding, remediation commit, independent re-review, scope-violation
+branch, and human-approval stop. It does not merge the fixture and does not
+claim native role ACLs. E07, E10, E12, E14, E15, E17, and E18 therefore use
+procedure-level evidence, not native-enforcement evidence. A separate generic
+native AG-01 attempt spawned AG-02, AG-12, AG-15, and AG-17; it verified child
+completion and read-only outcomes but exposed no native role ACL or isolated
+worktree. The infrastructure remains pre-activation and must not be activated
+as mandatory orchestration until derived readiness is true or a human
+explicitly accepts the documented limitation.

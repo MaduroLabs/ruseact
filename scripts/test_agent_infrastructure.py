@@ -69,12 +69,54 @@ class AgentInfrastructureTests(unittest.TestCase):
         self.assertTrue(self.activation["mandatory_unverified"])
         broken = copy.deepcopy(self.activation)
         broken["activation_ready"] = True
-        self.assertTrue(any("cannot be ready" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+        self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_activation_is_derived_not_claimed(self) -> None:
+        broken = copy.deepcopy(self.activation)
+        broken["mandatory_unverified"] = []
+        broken["activation_ready"] = True
+        self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
+
+    def test_permission_mutations_are_rejected_against_canonical_policy(self) -> None:
+        broken = copy.deepcopy(self.registry)
+        agents = {agent["id"]: agent for agent in broken["agents"]}
+        agents["AG-02"]["can_spawn"] = True
+        agents["AG-14"]["can_write"] = True
+        agents["AG-17"]["owns_git"] = False
+        errors = validator.validate_registry(broken)
+        self.assertTrue(any("canonical permission policy" in error for error in errors))
+
+    def test_capability_and_reviewer_mutations_are_rejected(self) -> None:
+        broken = copy.deepcopy(self.registry)
+        agents = {agent["id"]: agent for agent in broken["agents"]}
+        agents["AG-15"]["skills"] = list(agents["AG-16"]["skills"])
+        agents["AG-16"]["name"] = "Code Reviewer"
+        errors = validator.validate_registry(broken)
+        self.assertTrue(any("capability assignment" in error for error in errors))
+        self.assertTrue(any("role name" in error for error in errors))
+
+    def test_contract_field_types_are_rejected(self) -> None:
+        broken = copy.deepcopy(self.registry)
+        broken["agents"][0]["can_spawn"] = "true"
+        self.assertTrue(any("can_spawn must be boolean" in error for error in validator.validate_registry(broken)))
+
+    def test_malformed_human_waiver_is_rejected(self) -> None:
+        broken = copy.deepcopy(self.activation)
+        broken["human_waivers"] = [{"capability": "custom-agent", "decision": "accept"}]
+        self.assertTrue(any("invalid human waiver" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
 
     def test_inconsistent_review_candidate_is_rejected(self) -> None:
         review = {"candidate_revision": "not-a-sha", "cases": []}
         errors = validator.validate_reviews(review)
         self.assertTrue(any("full Git SHA" in error for error in errors))
+
+    def test_review_candidate_must_match_declared_evidence(self) -> None:
+        review = copy.deepcopy(json.loads((ROOT / "docs/agent-infrastructure/evidence/independent-review.json").read_text(encoding="utf-8")))
+        evidence = copy.deepcopy(self.evidence)
+        evaluation = copy.deepcopy(self.evaluation)
+        workflow = copy.deepcopy(json.loads((ROOT / "docs/agent-infrastructure/evidence/workflow-evaluation.json").read_text(encoding="utf-8")))
+        evidence["candidate_revision"] = "0" * 40
+        self.assertTrue(any("does not match native evidence" in error for error in validator.validate_reviews(review, evidence, evaluation, workflow)))
 
     def test_inconsistent_historical_revision_is_rejected(self) -> None:
         review = {

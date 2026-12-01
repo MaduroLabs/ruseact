@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = ROOT / "docs/agent-infrastructure/agent-registry.json"
+CANONICAL_POLICY_PATH = ROOT / "docs/agent-infrastructure/canonical-policy.json"
 EXPECTED_IDS = [f"AG-{index:02d}" for index in range(1, 21)]
 EXPECTED_DECISIONS = [f"D{index:02d}" for index in range(1, 21)]
 EXPECTED_SHARED = {
@@ -32,6 +33,15 @@ EXAMPLE_REQUIRED = {
 }
 VALID_EVIDENCE_STATUSES = {"repository-verified", "real-stack-integration-verified", "model-verified", "prompt-process-enforced", "procedure-verified", "repository-procedure-verified", "unverified", "blocked", "failed-experiment"}
 VALID_NATIVE_STATUSES = {"verified", "partial", "unsupported", "blocked", "unverified"}
+INCOMPLETE_EVALUATION_STATUSES = {
+    "model-verified", "prompt-process-enforced", "procedure-verified",
+    "repository-procedure-verified", "unverified", "blocked", "failed-experiment",
+}
+ROLE_FIELDS = {"id", "name", "descriptor", "skills", "can_spawn", "can_write", "owns_git", "reviewer"}
+
+
+def load_canonical_policy(root: Path = ROOT) -> object:
+    return load_json(root / "docs/agent-infrastructure/canonical-policy.json")
 
 
 def load_json(path: Path) -> object:
@@ -42,8 +52,19 @@ def full_sha(value: object) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(r"[0-9a-f]{40}", value))
 
 
-def validate_registry(registry: object, root: Path = ROOT) -> list[str]:
+def validate_registry(registry: object, root: Path = ROOT, canonical: object | None = None) -> list[str]:
     errors: list[str] = []
+    if canonical is None:
+        try:
+            canonical = load_canonical_policy()
+        except (OSError, json.JSONDecodeError) as error:
+            return [f"canonical policy is invalid: {error}"]
+    if not isinstance(canonical, dict):
+        return ["canonical policy must be an object"]
+    canonical_permissions = canonical.get("role_permissions")
+    canonical_capabilities = canonical.get("role_capabilities")
+    if not isinstance(canonical_permissions, dict) or not isinstance(canonical_capabilities, dict):
+        return ["canonical policy must contain role_permissions and role_capabilities"]
     if not isinstance(registry, dict):
         return ["registry must be an object"]
     if registry.get("governance_decisions") != EXPECTED_DECISIONS:
@@ -60,32 +81,47 @@ def validate_registry(registry: object, root: Path = ROOT) -> list[str]:
             errors.append("agent entries must be objects")
             continue
         agent_id = agent.get("id")
+        if set(agent) != ROLE_FIELDS:
+            errors.append(f"{agent_id}: role fields do not match the approved policy")
         if EXPECTED_ROLES.get(agent_id) != agent.get("name"):
             errors.append(f"{agent_id}: role name is not the approved name")
+        if agent_id not in canonical_permissions or agent_id not in canonical_capabilities:
+            errors.append(f"{agent_id}: missing independent canonical policy entry")
+            continue
+        expected_permissions = canonical_permissions[agent_id]
+        for field in ("can_spawn", "can_write", "owns_git", "reviewer"):
+            if not isinstance(agent.get(field), bool):
+                errors.append(f"{agent_id}: {field} must be boolean")
+            elif agent.get(field) != expected_permissions.get(field):
+                errors.append(f"{agent_id}: {field} violates the canonical permission policy")
         descriptor = root / str(agent.get("descriptor", ""))
         if not descriptor.is_file():
             errors.append(f"missing role descriptor: {descriptor}")
         skills = agent.get("skills")
-        if not isinstance(skills, list) or not skills:
+        if not isinstance(skills, list) or not skills or any(not isinstance(skill, str) for skill in skills):
             errors.append(f"{agent_id}: skills must be non-empty")
         else:
             all_caps.update(skills)
-        if agent_id != "AG-01" and agent.get("can_spawn"):
+            if skills != canonical_capabilities[agent_id]:
+                errors.append(f"{agent_id}: capability assignment violates the canonical policy")
+        if agent_id != canonical.get("only_delegator") and agent.get("can_spawn"):
             errors.append(f"{agent_id}: only AG-01 may spawn")
         if agent_id == "AG-01" and agent.get("can_write"):
             errors.append("AG-01 must not have write authority")
         if agent.get("reviewer") and agent.get("can_write"):
             errors.append(f"{agent_id}: reviewers must be read-only")
-        if agent_id == "AG-17" and not agent.get("owns_git"):
+        if agent_id == canonical.get("git_owner") and not agent.get("owns_git"):
             errors.append("AG-17 must own delegated Git workflow operations")
     shared = set(registry.get("shared_skills", []))
-    if shared != EXPECTED_SHARED:
+    if shared != set(canonical.get("shared_skills", [])) or shared != EXPECTED_SHARED:
         errors.append("shared skill registry does not match the approved ten skills")
     all_caps.update(shared)
     implementations = registry.get("capability_implementation")
     if not isinstance(implementations, dict):
         errors.append("capability_implementation must be an object")
     else:
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in implementations.items()):
+            errors.append("capability_implementation keys and paths must be strings")
         for capability in sorted(all_caps):
             path = root / str(implementations.get(capability, ""))
             if capability not in implementations:
@@ -102,6 +138,10 @@ def validate_registry(registry: object, root: Path = ROOT) -> list[str]:
         errors.append("native custom-agent status must be evidence-backed and dynamic")
     if not (root / str(registry.get("shared_skill_implementation", ""))).is_file():
         errors.append("shared skill implementation is missing")
+    if registry.get("role_descriptor_directory") != ".agents/agents":
+        errors.append("role_descriptor_directory is not the approved path")
+    if registry.get("native_backend", {}).get("permission_enforcement") not in {"mixed", "native"}:
+        errors.append("native permission enforcement mode must be explicit")
     return errors
 
 
@@ -119,12 +159,47 @@ def validate_examples(root: Path = ROOT) -> list[str]:
     return errors
 
 
+def _waived_capabilities(activation: object) -> set[str]:
+    if not isinstance(activation, dict) or not isinstance(activation.get("human_waivers"), list):
+        return set()
+    result: set[str] = set()
+    for waiver in activation["human_waivers"]:
+        if isinstance(waiver, dict) and isinstance(waiver.get("capability"), str):
+            result.add(waiver["capability"])
+    return result
+
+
+def incomplete_evaluation_cases(evaluation: object) -> list[str]:
+    if not isinstance(evaluation, dict) or not isinstance(evaluation.get("cases"), list):
+        return []
+    return [
+        case.get("id", "unknown") for case in evaluation["cases"]
+        if not isinstance(case, dict) or case.get("status") in INCOMPLETE_EVALUATION_STATUSES
+    ]
+
+
+def derive_activation_gaps(evidence: object, evaluation: object, activation: object) -> list[str]:
+    gaps: list[str] = []
+    probe_status = evidence.get("custom_agent_probe", {}).get("status") if isinstance(evidence, dict) else None
+    evidence_status = evidence.get("status") if isinstance(evidence, dict) else None
+    unsupported = set(evidence.get("unsupported_capabilities", [])) if isinstance(evidence, dict) else set()
+    if probe_status != "verified":
+        gaps.append("project-scoped custom-agent selection")
+    if evidence_status != "verified":
+        gaps.append("native capability verification")
+    if not isinstance(evaluation, dict) or evaluation.get("native_execution_claim") != "verified" or incomplete_evaluation_cases(evaluation):
+        gaps.append("complete native evaluation evidence")
+    if unsupported - _waived_capabilities(activation):
+        gaps.append("explicit human waivers for unsupported native capabilities")
+    return gaps
+
+
 def validate_evidence(evidence: object, evaluation: object, activation: object) -> list[str]:
     errors: list[str] = []
     if not isinstance(evidence, dict):
         errors.append("native evidence must be an object")
     else:
-        for key in ("task_id", "candidate_revision", "backend", "evidence_level", "status", "unsupported_capabilities", "custom_agent_probe"):
+        for key in ("task_id", "candidate_revision", "native_evaluation_revision", "backend", "evidence_level", "status", "unsupported_capabilities", "verified_capabilities", "custom_agent_probe"):
             if key not in evidence:
                 errors.append(f"native evidence missing {key}")
         if evidence.get("backend") != "multi_agent_v1":
@@ -133,6 +208,9 @@ def validate_evidence(evidence: object, evaluation: object, activation: object) 
             errors.append("native evidence status is invalid")
         if not full_sha(evidence.get("candidate_revision")) or not full_sha(evidence.get("native_evaluation_revision")):
             errors.append("native evidence revisions must be full Git SHAs")
+        for field in ("unsupported_capabilities", "unsupported_or_unverified_capabilities", "verified_capabilities"):
+            if field in evidence and (not isinstance(evidence[field], list) or any(not isinstance(item, str) for item in evidence[field])):
+                errors.append(f"native evidence {field} must be a list of strings")
         probe = evidence.get("custom_agent_probe")
         if not isinstance(probe, dict) or probe.get("status") not in VALID_NATIVE_STATUSES:
             errors.append("custom-agent probe must record an evidence-backed status")
@@ -151,15 +229,37 @@ def validate_evidence(evidence: object, evaluation: object, activation: object) 
     if not isinstance(activation, dict):
         errors.append("activation readiness must be an object")
     else:
-        for key in ("infrastructure_exists", "implementation_complete", "native_capability_verified", "activation_ready"):
+        for key in ("infrastructure_exists", "implementation_complete", "native_capability_verified", "evaluation_complete", "activation_ready"):
             if not isinstance(activation.get(key), bool):
                 errors.append(f"activation readiness field {key} must be boolean")
-        if activation.get("activation_ready") and activation.get("mandatory_unverified"):
-            errors.append("activation cannot be ready while mandatory evaluations are unverified")
+        if not isinstance(activation.get("mandatory_unverified"), list) or any(not isinstance(item, str) for item in activation.get("mandatory_unverified", [])):
+            errors.append("activation mandatory_unverified must be a list of strings")
+        if not isinstance(activation.get("evaluation_incomplete_cases"), list):
+            errors.append("activation evaluation_incomplete_cases must be a list")
+        if not isinstance(activation.get("human_waivers"), list):
+            errors.append("activation human_waivers must be a list")
+        else:
+            for waiver in activation["human_waivers"]:
+                if not isinstance(waiver, dict) or set(waiver) != {"capability", "decision", "approver", "scope"} or any(not isinstance(waiver.get(field), str) or not waiver.get(field) for field in ("capability", "decision", "approver", "scope")):
+                    errors.append(f"invalid human waiver record: {waiver}")
+        gaps = derive_activation_gaps(evidence, evaluation, activation)
+        expected_native = isinstance(evidence, dict) and evidence.get("status") == "verified" and evidence.get("custom_agent_probe", {}).get("status") == "verified" and not (set(evidence.get("unsupported_capabilities", [])) - _waived_capabilities(activation))
+        expected_evaluation = isinstance(evaluation, dict) and evaluation.get("native_execution_claim") == "verified" and not incomplete_evaluation_cases(evaluation)
+        expected_ready = bool(activation.get("infrastructure_exists") and activation.get("implementation_complete") and expected_native and expected_evaluation and not gaps)
+        if activation.get("mandatory_unverified") != gaps:
+            errors.append("activation mandatory_unverified does not match derived evidence gaps")
+        if activation.get("evaluation_incomplete_cases") != incomplete_evaluation_cases(evaluation):
+            errors.append("activation evaluation_incomplete_cases does not match the evaluation manifest")
+        if activation.get("native_capability_verified") != expected_native:
+            errors.append("activation native_capability_verified contradicts native evidence")
+        if activation.get("evaluation_complete") != expected_evaluation:
+            errors.append("activation evaluation_complete contradicts evaluation evidence")
+        if activation.get("activation_ready") != expected_ready:
+            errors.append("activation_ready contradicts derived capability and evaluation evidence")
     return errors
 
 
-def validate_reviews(review: object) -> list[str]:
+def validate_reviews(review: object, evidence: object | None = None, evaluation: object | None = None, workflow: object | None = None) -> list[str]:
     errors: list[str] = []
     if not isinstance(review, dict):
         return ["independent review evidence must be an object"]
@@ -177,12 +277,20 @@ def validate_reviews(review: object) -> list[str]:
                 errors.append(f"invalid review run record: {run}")
             elif not isinstance(run.get("candidate_revisions"), list) or any(not full_sha(value) for value in run["candidate_revisions"]):
                 errors.append(f"review run candidate revisions are malformed: {run}")
+            elif set(run["candidate_revisions"]) != set(revisions.values() if isinstance(revisions, dict) else []):
+                errors.append(f"review run revisions do not match the declared historical revisions: {run}")
     cases = review.get("cases")
     if not isinstance(cases, list) or [case.get("id") for case in cases if isinstance(case, dict)] != [f"H{index:02d}" for index in range(1, 7)]:
         errors.append("independent review evidence must contain H01 through H06 in order")
     for case in cases if isinstance(cases, list) else []:
         if not isinstance(case, dict) or case.get("combined") not in {"PASS", "CHANGES_REQUIRED", "BLOCKED"}:
             errors.append(f"invalid independent review verdict: {case}")
+    if isinstance(evidence, dict) and evidence.get("candidate_revision") != review.get("candidate_revision"):
+        errors.append("review candidate revision does not match native evidence candidate revision")
+    if isinstance(evaluation, dict) and evaluation.get("candidate_revision") != review.get("candidate_revision"):
+        errors.append("review candidate revision does not match evaluation candidate revision")
+    if isinstance(workflow, dict) and workflow.get("candidate_revision") != review.get("candidate_revision"):
+        errors.append("review candidate revision does not match workflow candidate revision")
     return errors
 
 
@@ -194,13 +302,14 @@ def main() -> int:
         evaluation = load_json(ROOT / "docs/agent-infrastructure/evaluation-manifest.json")
         activation = load_json(ROOT / "docs/agent-infrastructure/activation-readiness.json")
         review = load_json(ROOT / "docs/agent-infrastructure/evidence/independent-review.json")
+        workflow = load_json(ROOT / "docs/agent-infrastructure/evidence/workflow-evaluation.json")
     except (OSError, json.JSONDecodeError, ValueError) as error:
         print(f"invalid infrastructure record: {error}", file=sys.stderr)
         return 1
     errors.extend(validate_registry(registry))
     errors.extend(validate_examples())
     errors.extend(validate_evidence(evidence, evaluation, activation))
-    errors.extend(validate_reviews(review))
+    errors.extend(validate_reviews(review, evidence, evaluation, workflow))
     for required_doc in ("README.md", "AGENTS.md", "docs/agent-infrastructure/governance.md", "docs/agent-infrastructure/contracts.md", "docs/agent-infrastructure/knowledge.md", "docs/agent-infrastructure/permission-matrix.md", "docs/agent-infrastructure/evaluation.md"):
         if not (ROOT / required_doc).is_file():
             errors.append(f"missing required infrastructure document: {required_doc}")

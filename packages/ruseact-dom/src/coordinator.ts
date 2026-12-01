@@ -43,9 +43,10 @@ export interface CoordinatorExecutionError {
 
 export interface CoordinatorExecutionReport {
   readonly trigger: CoordinatorRequestKind | "manual";
-  readonly drainedCount: number;
-  readonly executedCount: number;
-  readonly skippedCount: number;
+  /** Undefined means the binding boundary could not establish this metric. */
+  readonly drainedCount: number | undefined;
+  readonly executedCount: number | undefined;
+  readonly skippedCount: number | undefined;
   readonly durationMs: number;
   readonly continuationCount: number;
   readonly status: CoordinatorExecutionState;
@@ -216,11 +217,33 @@ function validNotificationStatus(value: unknown): value is ReactiveNotificationS
   );
 }
 
-function monotonicNow(): number {
-  const candidate = globalThis.performance;
-  return candidate !== undefined && typeof candidate.now === "function"
-    ? candidate.now()
-    : Date.now();
+export function readExecutionTime(): number | undefined {
+  try {
+    const candidate = globalThis.performance;
+    if (candidate !== undefined && typeof candidate.now === "function") {
+      const value = candidate.now();
+      if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+      }
+    }
+  } catch {
+    // Timing is observational only. A host timing failure must not affect
+    // execution guards or committed renderer results.
+  }
+  try {
+    const value = Date.now();
+    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function measureExecutionDuration(startedAt: number | undefined): number {
+  const finishedAt = readExecutionTime();
+  if (startedAt === undefined || finishedAt === undefined || finishedAt < startedAt) {
+    return 0;
+  }
+  return finishedAt - startedAt;
 }
 
 function numericField(value: unknown): number | undefined {
@@ -243,6 +266,7 @@ export function createRootExecutionCoordinator(
   let manualExecution = false;
   let deliveringExecutionError = false;
   let deliveringDiagnostics = false;
+  let deliveringExecutionReport = false;
   let executionState: CoordinatorExecutionState = "inactive";
   let scheduled: { readonly id: number; readonly epoch: number; readonly kind: CoordinatorRequestKind } | undefined;
   let nextRequestId = 0;
@@ -253,6 +277,9 @@ export function createRootExecutionCoordinator(
   let subscriptions: ReactiveObserverSubscription[] = [];
   const diagnosticLog: CoordinatorDiagnostic[] = [];
   let suppressedDiagnostics = 0;
+  const onDiagnostic = options.onDiagnostic;
+  const onExecutionError = options.onExecutionError;
+  const onExecutionReport = options.onExecutionReport;
 
   function addDiagnostic(diagnostic: CoordinatorDiagnostic): void {
     if (diagnosticLog.length >= MAX_DIAGNOSTICS) {
@@ -260,7 +287,7 @@ export function createRootExecutionCoordinator(
       suppressedDiagnostics += 1;
     }
     diagnosticLog.push(diagnostic);
-    if (options.onDiagnostic === undefined) {
+    if (onDiagnostic === undefined) {
       return;
     }
     if (deliveringDiagnostics) {
@@ -269,7 +296,7 @@ export function createRootExecutionCoordinator(
     }
     deliveringDiagnostics = true;
     try {
-      runInHostExecutionContext(() => options.onDiagnostic!(diagnostic));
+      runInHostExecutionContext(() => onDiagnostic(diagnostic));
     } catch (error) {
       if (diagnosticLog.length >= MAX_DIAGNOSTICS) {
         diagnosticLog.shift();
@@ -583,13 +610,14 @@ export function createRootExecutionCoordinator(
       };
     }
     const error = result.error as CoreError & Record<string, unknown>;
-    const pendingCount = numericField(error.pendingCount) ?? 0;
-    const processedCount = numericField(error.processedCount) ?? 0;
+    const pendingCount = numericField(error.pendingCount);
+    const executedCount = numericField(error.executedCount);
+    const skippedCount = numericField(error.skippedCount);
     return {
       trigger,
       drainedCount: pendingCount,
-      executedCount: processedCount,
-      skippedCount: 0,
+      executedCount,
+      skippedCount,
       durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
       continuationCount,
       status: executionState,
@@ -597,11 +625,25 @@ export function createRootExecutionCoordinator(
   }
 
   function deliverExecutionReport(report: CoordinatorExecutionReport): void {
-    if (options.onExecutionReport === undefined) {
+    if (onExecutionReport === undefined) {
       return;
     }
+    if (deliveringExecutionReport) {
+      // A report callback may synchronously call flush(), including an empty
+      // flush that would otherwise produce another report. Suppress only the
+      // nested report: the committed operation still completes normally and
+      // no unbounded report backlog is retained.
+      addDiagnostic({
+        kind: "delivery",
+        code: "execution_report_reentrant",
+        operation: "deliver_execution_report",
+        trigger: report.trigger === "manual" ? "manual" : report.trigger,
+      });
+      return;
+    }
+    deliveringExecutionReport = true;
     try {
-      runInHostExecutionContext(() => options.onExecutionReport!(report));
+      runInHostExecutionContext(() => onExecutionReport(report));
     } catch (error) {
       addDiagnostic({
         kind: "delivery",
@@ -610,6 +652,8 @@ export function createRootExecutionCoordinator(
         trigger: report.trigger === "manual" ? "manual" : report.trigger,
         cause: error,
       });
+    } finally {
+      deliveringExecutionReport = false;
     }
   }
 
@@ -650,7 +694,7 @@ export function createRootExecutionCoordinator(
 
     executionState = "running";
     executing = true;
-    const startedAt = monotonicNow();
+    const startedAt = readExecutionTime();
     let result: CoreResult<BindingFlushReport>;
     try {
       result = runInHostExecutionContext(() => callResult("automatic_flush", flush));
@@ -661,7 +705,7 @@ export function createRootExecutionCoordinator(
     if (!result.ok) {
       runInHostExecutionContext(() => {
         stopScheduling("faulted");
-        deliverExecutionReport(executionReport(current.kind, result, monotonicNow() - startedAt));
+        deliverExecutionReport(executionReport(current.kind, result, measureExecutionDuration(startedAt)));
         addDiagnostic({
           kind: "execution",
           code: result.error.code,
@@ -678,7 +722,7 @@ export function createRootExecutionCoordinator(
       return;
     }
     runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
-    deliverExecutionReport(executionReport(current.kind, result, monotonicNow() - startedAt));
+    deliverExecutionReport(executionReport(current.kind, result, measureExecutionDuration(startedAt)));
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
@@ -688,8 +732,8 @@ export function createRootExecutionCoordinator(
     deliveringExecutionError = true;
     try {
       runInHostExecutionContext(() => {
-        if (options.onExecutionError !== undefined) {
-          options.onExecutionError(event);
+        if (onExecutionError !== undefined) {
+          onExecutionError(event);
           return;
         }
         // M5.4 keeps the public error callback surface deferred, but an

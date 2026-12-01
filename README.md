@@ -1000,10 +1000,16 @@ work. `FlushReport.pendingAfter` remains `"not-inspected"`.
 
 `ExecutionReport` is separate from `FlushReport` and contains only root-local
 execution counts, trigger, observed duration, continuation count, and the
-resulting execution status. Automatic execution errors settle state and release
-the execution guard before callback delivery. Callback exceptions are isolated;
-manual flush failures remain structured return values and are not delivered a
-second time through the automatic error callback. Notification overflow,
+resulting execution status. Counts are exact when the binding boundary has
+progress evidence and are `undefined` when a failure occurs before that
+boundary can establish a metric; processed indices are never presented as
+executed counts. Automatic execution errors settle state and release the
+execution guard before callback delivery. Report callbacks are bounded and
+non-recursive: a synchronous nested flush commits normally, while its nested
+report is suppressed and diagnosed. Callback exceptions are isolated; manual
+flush failures remain structured return values and are not delivered a second
+time through the automatic error callback. Timing is observational and safe
+when the host clock is unavailable or throws. Notification overflow,
 continuation-budget exhaustion, work-state observation failure, host scheduling
 failure, and observer-delivery failure remain distinguishable diagnostic codes.
 

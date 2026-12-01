@@ -17,6 +17,8 @@ import { createRootOwner, type ComponentOwner } from "./ownership.js";
 import type { BindingHandle, StructuralHandle } from "./bindings.js";
 import {
   createRootExecutionCoordinator,
+  measureExecutionDuration,
+  readExecutionTime,
   runInHostExecutionContext,
   type CoordinatorDiagnostic,
   type CoordinatorExecutionError,
@@ -108,9 +110,10 @@ export interface ExecutionErrorEvent {
 
 export interface ExecutionReport {
   readonly trigger: ExecutionTrigger;
-  readonly drainedCount: number;
-  readonly executedCount: number;
-  readonly skippedCount: number;
+  /** Undefined means the binding boundary could not establish this metric. */
+  readonly drainedCount: number | undefined;
+  readonly executedCount: number | undefined;
+  readonly skippedCount: number | undefined;
   readonly durationMs: number;
   readonly continuationCount: number;
   readonly executionStatus: ExecutionStatus;
@@ -411,13 +414,6 @@ function normalizeResult<T>(value: unknown, operation: string): RendererResult<T
   return value as RendererResult<T>;
 }
 
-function monotonicNow(): number {
-  const candidate = globalThis.performance;
-  return candidate !== undefined && typeof candidate.now === "function"
-    ? candidate.now()
-    : Date.now();
-}
-
 function publicDiagnostic(diagnostic: CoordinatorDiagnostic): ExecutionDiagnostic {
   return { ...diagnostic };
 }
@@ -435,7 +431,12 @@ function publicExecutionError(event: CoordinatorExecutionError): ExecutionErrorE
 
 function publicExecutionReport(report: CoordinatorExecutionReport): ExecutionReport {
   return {
-    ...report,
+    trigger: report.trigger,
+    drainedCount: report.drainedCount,
+    executedCount: report.executedCount,
+    skippedCount: report.skippedCount,
+    durationMs: report.durationMs,
+    continuationCount: report.continuationCount,
     executionStatus: report.status,
   };
 }
@@ -1871,9 +1872,9 @@ function createRendererRoot(
         if (!started.ok) {
           return normalizeResult<FlushReport>(started, "flush");
         }
-        const startedAt = monotonicNow();
+        const startedAt = readExecutionTime();
         const result = context.flush();
-        coordinator.afterManualFlush(result, monotonicNow() - startedAt);
+        coordinator.afterManualFlush(result, measureExecutionDuration(startedAt));
         return normalizeResult<FlushReport>(result, "flush");
       });
     },
@@ -1902,12 +1903,7 @@ function createRendererRoot(
 export function createRoot(
   container: RendererContainer,
   runtime: ReactiveCore,
-): RendererResult<ManualRendererRoot>;
-
-export function createRoot(
-  container: RendererContainer,
-  runtime: ReactiveCore,
-  options: ManualRootOptions,
+  options?: ManualRootOptions,
 ): RendererResult<ManualRendererRoot>;
 
 export function createRoot(
@@ -1915,6 +1911,12 @@ export function createRoot(
   runtime: ReactiveRuntime,
   options: AutomaticRootOptions,
 ): RendererResult<AutomaticRendererRoot>;
+
+export function createRoot(
+  container: RendererContainer,
+  runtime: ReactiveRuntime,
+  options: RootOptions,
+): RendererResult<ManualRendererRoot | AutomaticRendererRoot>;
 
 export function createRoot(
   container: RendererContainer,

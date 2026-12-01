@@ -810,13 +810,20 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Added root-level automatic error/report callbacks with state and guard
   settlement before error delivery, isolated observer exceptions, preserved
   manual structured failures, and retained default host error reporting.
+- [x] Corrected public report delivery and metrics: synchronous report
+  reentrancy is bounded without an unbounded report queue; binding progress
+  carries executed/skipped counts through partial failures; unavailable
+  metrics remain `undefined`; report mapping no longer leaks coordinator-only
+  fields; and malformed or throwing timing sources cannot strand execution
+  guards.
 - [x] Moved normal coordinator integration coverage to the public automatic
   root entry point. The deterministic host/budget adapter remains test-only and
   is not exported by the package façade.
 - [x] TypeScript overload compilation, fresh generated-WASM Chromium
   coordinator/public-renderer coverage, and installed alpha.1 package tests
-  passed. The fresh coordinator proof passed 440 checks; the public renderer
-  proof passed 114 checks; the installed consumer passed 63 Chromium checks.
-- [x] Hosted current-head CI run `46558791690` passed all 11 jobs. Human review
-  remains pending; M5.6 performance and distribution validation and M5.7
-  release readiness remain out of scope.
+  passed. The fresh coordinator proof passed 459 checks; the public renderer
+  proof passed 117 checks; the installed consumer passed 63 Chromium checks.
+- [ ] Hosted validation for this review correction is pending after push.
+  The preceding current-head run `46559409665` passed all 11 jobs; M5.6
+  performance and distribution validation and M5.7 release readiness remain
+  out of scope.

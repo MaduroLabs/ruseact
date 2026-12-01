@@ -223,6 +223,12 @@ function browserPage() {
         check(explicitManualRoot.execution === "manual", "explicit manual root reports manual execution");
         value(explicitManualRoot.dispose(), "explicit manual root disposal");
 
+        const explicitUndefinedContainer = document.createElement("main");
+        document.body.appendChild(explicitUndefinedContainer);
+        const explicitUndefinedRoot = value(domModule.createRoot(explicitUndefinedContainer, runtime, undefined), "explicit undefined root creation");
+        check(explicitUndefinedRoot.execution === "manual", "explicit undefined options preserve manual execution");
+        value(explicitUndefinedRoot.dispose(), "explicit undefined root disposal");
+
         let instantiateCount = 0;
         const count = value(runtime.createSignal(0), "count signal creation");
         const label = value(runtime.createSignal("zero"), "label signal creation");

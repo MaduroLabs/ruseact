@@ -15,6 +15,7 @@
     "status": "approved architecture; M5.5 public implementation under review"
   },
   "sourceChanges": [
+    "packages/ruseact-dom/src/bindings.ts",
     "packages/ruseact-dom/src/coordinator.ts",
     "packages/ruseact-dom/src/renderer.ts",
     "packages/ruseact-dom/src/index.ts",
@@ -44,21 +45,26 @@
       "id": "M55-PKG-01",
       "classification": "installed-package-verified",
       "claim": "The independently installed alpha.1 package set exposes declarations and automatic execution behavior without workspace source imports."
+    },
+    {
+      "id": "M55-R1-01",
+      "classification": "generated-wasm-chromium-verified",
+      "claim": "Report callbacks are bounded under synchronous nested flush, binding failure reports preserve established executed/skipped progress, public report mapping excludes coordinator-only fields, and malformed or throwing timing sources cannot strand execution guards."
     }
   ],
   "validation": {
     "typecheck": "passed locally",
     "publicApiTypes": "passed locally",
     "generatedWasmChromium": {
-      "coordinator": "Chromium 154.0.8037.57 passed 440 checks",
-      "publicRenderer": "Chromium 154.0.8037.57 passed 114 checks"
+      "coordinator": "Chromium 154.0.8037.57 passed 459 checks",
+      "publicRenderer": "Chromium 154.0.8037.57 passed 117 checks"
     },
     "distribution": {
       "status": "passed",
       "sourceTree": "clean at sourceCommit",
       "artifacts": [
         { "name": "ruseact", "file": "ruseact-0.1.0-alpha.1.tgz", "bytes": 86675, "sha256": "e54d702a9c66e87a4a83b6886e0e92fe1998881e8ae96d059dd52ed4850ca4c4" },
-        { "name": "ruseact-dom", "file": "ruseact-dom-0.1.0-alpha.1.tgz", "bytes": 100468, "sha256": "aeef5a8b240ea991a9f24be82b899b95a97208e8ef2a32ea5426dc9925ee257" },
+        { "name": "ruseact-dom", "file": "ruseact-dom-0.1.0-alpha.1.tgz", "bytes": 101583, "sha256": "55c348e085a29673228678e76aa96c96a71a5ca54419b03c0b4ecde1c9ab4d01" },
         { "name": "ruseact-compiler", "file": "ruseact-compiler-0.1.0-alpha.1.tgz", "bytes": 22832, "sha256": "bb180975b41099cea8ce428126b04aec28dc9d08bb569f4805b705f374ef06d1" }
       ],
       "manifestValidation": "passed",
@@ -66,7 +72,7 @@
     },
     "installedPackageChromium": "isolated consumer passed 63 checks",
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
-    "hosted": "run 46558791690 passed all 11 jobs at validationHead"
+    "hosted": "review-correction validation pending after push; preceding run 46559409665 passed all 11 jobs"
   },
   "limitations": [
     "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",

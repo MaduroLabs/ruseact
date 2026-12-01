@@ -225,7 +225,7 @@ function browserPage() {
       }
 
       function deterministicCoordinatorChecks(coordinatorModule) {
-        const { createRootExecutionCoordinator } = coordinatorModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime } = coordinatorModule;
         const failures = [];
         const expect = (condition, name) => {
           if (!condition) failures.push(name);
@@ -648,12 +648,36 @@ function browserPage() {
         await initializeWasm();
         const { createReactiveCore } = runtimeModule;
         const { createRootForTests, createRoot } = rendererModule;
-        const { createRootExecutionCoordinator } = coordinatorModule;
+        const { createRootExecutionCoordinator, measureExecutionDuration, readExecutionTime } = coordinatorModule;
         const deterministicFailures = deterministicCoordinatorChecks(coordinatorModule);
         if (deterministicFailures.length !== 0) {
           throw new Error("deterministic CoordinatorHost checks failed: " + deterministicFailures.join(", "));
         }
         checks.push("deterministic CoordinatorHost checks pass");
+
+        check(Number.isFinite(measureExecutionDuration(undefined)) && measureExecutionDuration(undefined) === 0, "unavailable timing produces a safe zero duration");
+        const performanceDescriptor = Object.getOwnPropertyDescriptor(globalThis, "performance");
+        let throwingTimingInstalled = false;
+        try {
+          Object.defineProperty(globalThis, "performance", {
+            configurable: true,
+            value: { now: () => { throw new Error("timing source unavailable"); } },
+          });
+          throwingTimingInstalled = true;
+        } catch {
+          // The browser may expose a non-configurable performance object; the
+          // production helper remains covered by its fallback path.
+        }
+        check(throwingTimingInstalled, "browser timing source can be fault-injected");
+        if (throwingTimingInstalled) {
+          check(Number.isFinite(readExecutionTime()), "throwing timing source falls back safely");
+          check(measureExecutionDuration(0) >= 0, "throwing timing source cannot produce an invalid duration");
+          if (performanceDescriptor === undefined) {
+            delete globalThis.performance;
+          } else {
+            Object.defineProperty(globalThis, "performance", performanceDescriptor);
+          }
+        }
 
         const runtime = value(await createReactiveCore(() => wasm), "runtime initializes");
         const signal = value(runtime.createSignal(0), "signal creates");
@@ -676,6 +700,7 @@ function browserPage() {
         await microtask();
         check(container.textContent === "1", "changed write flushes in a microtask");
         check(executionReports.some((report) => report.trigger === "microtask" && Number.isFinite(report.durationMs) && report.executionStatus === "idle"), "public execution report describes automatic work");
+        check(executionReports.every((report) => !("status" in report)), "public execution report does not leak coordinator status fields");
         const beforeCoalesced = binding.evaluations;
         value(runtime.set(signal, 2), "first coalesced write succeeds");
         value(runtime.set(signal, 3), "second coalesced write succeeds");
@@ -694,6 +719,47 @@ function browserPage() {
         await microtask();
         check(root.executionStatus === "idle", "report observer failure does not invalidate execution");
         check(root.executionDiagnostics.some((diagnostic) => diagnostic.code === "execution_report_observer_failed"), "report observer failure is diagnosed");
+
+        const reportReentrantRuntime = value(await createReactiveCore(() => wasm), "reentrant report runtime initializes");
+        const reportReentrantSignal = value(reportReentrantRuntime.createSignal(0), "reentrant report signal creates");
+        const reportReentrantContainer = document.createElement("section");
+        document.body.appendChild(reportReentrantContainer);
+        let reportReentrantRoot;
+        let reportReentrantWrites = 0;
+        let reportReentrantCallbacks = 0;
+        const reportReentrantFlushes = [];
+        const reportReentrantBinding = {
+          id: "reentrant-report",
+          signal: reportReentrantSignal,
+          evaluations: 0,
+          onEvaluate: () => undefined,
+        };
+        reportReentrantRoot = value(createRoot(reportReentrantContainer, reportReentrantRuntime, {
+          execution: "automatic",
+          onExecutionReport: () => {
+            reportReentrantCallbacks += 1;
+            if (reportReentrantWrites === 0) {
+              reportReentrantWrites += 1;
+              const generated = reportReentrantRuntime.set(reportReentrantSignal, 2);
+              if (!generated.ok) throw new Error("reentrant report write failed");
+            }
+            reportReentrantFlushes.push(reportReentrantRoot.flush());
+          },
+        }), "reentrant report root creates");
+        value(reportReentrantRoot.mount(viewFor([reportReentrantBinding])), "reentrant report root mounts");
+        value(reportReentrantRuntime.set(reportReentrantSignal, 1), "reentrant report write succeeds");
+        await microtask();
+        check(reportReentrantCallbacks === 1, "reentrant report callback does not recurse through nested flush reports");
+        check(reportReentrantFlushes.length === 1 && reportReentrantFlushes[0]?.ok === true, "nested report flush commits successfully");
+        check(reportReentrantRoot.executionDiagnostics.some((diagnostic) => diagnostic.code === "execution_report_reentrant"), "nested report suppression is diagnosed");
+        await tick();
+        check(reportReentrantContainer.textContent === "2", "callback-generated work remains usable after report suppression");
+        value(reportReentrantRuntime.set(reportReentrantSignal, 3), "second reentrant report write succeeds");
+        await microtask();
+        check(reportReentrantCallbacks === 2 && reportReentrantFlushes.length === 2, "later report delivery remains bounded and usable");
+        value(reportReentrantRoot.dispose(), "reentrant report root disposes");
+        value(reportReentrantRuntime.dispose(), "reentrant report runtime disposes");
+        document.body.removeChild(reportReentrantContainer);
 
         const reportSourceRuntime = value(await createReactiveCore(() => wasm), "report source runtime initializes");
         const reportTargetRuntime = value(await createReactiveCore(() => wasm), "report target runtime initializes");
@@ -1163,11 +1229,13 @@ function browserPage() {
         let automaticPartialShouldFail = false;
         const automaticPartialEvaluations = [0, 0, 0, 0];
         let automaticPartialError;
+        const automaticPartialReports = [];
         const automaticPartialContainer = document.createElement("section");
         document.body.appendChild(automaticPartialContainer);
         const automaticPartialRoot = value(createRoot(automaticPartialContainer, automaticPartialRuntime, {
           execution: "automatic",
           onExecutionError: (event) => { automaticPartialError = event.error; },
+          onExecutionReport: (report) => automaticPartialReports.push(report),
         }), "automatic partial-snapshot root creates");
         const automaticPartialBindings = automaticPartialSignals.map((signal, index) => ({
           id: "automatic-partial-" + index,
@@ -1191,6 +1259,11 @@ function browserPage() {
         }
         await microtask();
         expectError({ ok: automaticPartialError === undefined, error: automaticPartialError }, "automatic_partial_snapshot_failure", "automatic partial snapshot failure is delivered");
+        const partialFailureReport = automaticPartialReports.find((report) => report.executionStatus === "faulted");
+        check(
+          partialFailureReport?.drainedCount === 3 && partialFailureReport.executedCount === 1 && partialFailureReport.skippedCount === 0,
+          "failed execution report preserves executed and unexecuted snapshot counts",
+        );
         check(automaticPartialRoot.executionStatus === "faulted", "automatic partial snapshot enters faulted state");
         check(automaticPartialContainer.textContent === "1000", "successful earlier partial mutation remains committed");
         check(automaticPartialEvaluations[0] === 2 && automaticPartialEvaluations[1] === 2 && automaticPartialEvaluations[2] === 1 && automaticPartialEvaluations[3] === 1, "automatic partial snapshot does not replay or requeue unexecuted entries");

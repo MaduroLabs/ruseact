@@ -25,6 +25,7 @@ declare const automaticRuntime: ReactiveRuntime;
 
 const manual: RendererResult<RendererRoot> = createRoot(container, legacyRuntime);
 const explicitManual: RendererResult<RendererRoot> = createRoot(container, legacyRuntime, { execution: "manual" });
+const explicitUndefined: RendererResult<RendererRoot> = createRoot(container, legacyRuntime, undefined);
 const options: RootOptions = {
   execution: "automatic",
   onExecutionReport(report: ExecutionReport) {
@@ -36,6 +37,10 @@ const automatic: RendererResult<AutomaticRendererRoot> = createRoot(container, a
   execution: "automatic",
   onExecutionReport: options.onExecutionReport,
 });
+const unionOptions: RootOptions = Math.random() > 0.5
+  ? { execution: "manual" }
+  : { execution: "automatic" };
+const unionRoot: RendererResult<RendererRoot | AutomaticRendererRoot> = createRoot(container, automaticRuntime, unionOptions);
 if (automatic.ok) {
   const status = automatic.value.executionStatus;
   automatic.value.resume();
@@ -43,6 +48,8 @@ if (automatic.ok) {
 }
 void manual;
 void explicitManual;
+void explicitUndefined;
+void unionRoot;
 
 // @ts-expect-error automatic mode requires the notification-capable runtime type.
 createRoot(container, legacyRuntime, { execution: "automatic" });

@@ -2,14 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `chore/multi-agent-engineering-infrastructure`
+- Branch: `feature/m5.5-corrective-s1-s2`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`
-- Last verified on: Linux x86_64, 2026-12-01 for multi-agent engineering
-  infrastructure;
-  M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
-  integrity passed before this implementation branch;
-  M1.1–M1.5, M2.1, M2.2, M2.2.1, M2.3, M2.4, and M2.5 are merged into this baseline
+- Baseline: `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`
+- Last verified on: Linux x86_64, 2026-12-01 for the
+  `M5.5-CORRECTION-S1-S2` checkpoint; the candidate checkout was observed
+  clean before this documentation-only correction
 
 ## Main-only GitHub Flow configuration
 
@@ -840,47 +838,51 @@ and only then update `MaduroLabs/ruseact-example`.
 
 ## M5.5-CORRECTION-S1-S2 task checkpoint
 
-- Checkpoint state: corrective S1/S2 implementation evidence is supplied and
-  locally validated; documentation and independent re-review remain open. Do
-  not mark this task complete or promote its findings to canonical knowledge.
-- Candidate: `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`
-  (`fix(dom): harden M5.5 coordinator corrective paths`), based directly on
-  `2068a4ae13d64fc7040d42b997e4906212ce7499` (`origin/main` / `main`).
-- Review provenance: AG-15's terminal blind review was
+- Checkpoint state: this is the corrected L3 record for the candidate at
+  `b1792bf33be6eb75f55a2bfe18f53575f55a8a26181`. Independent review remains
+  pending; do not mark the task complete or promote its findings to canonical
+  knowledge. No push, PR, or CI run has been performed for this candidate.
+- Branch and provenance: `feature/m5.5-corrective-s1-s2`, based on
+  `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`. The candidate
+  chain is `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`, then
+  `45542aa5d26aad359b007fccf202fe069bf35340`, then
+  `b1792bf33be6eb75f55a2bfe18f53575f55a8a26181`; the last commit is the
+  current exact candidate.
+- Historical review provenance: AG-15's terminal blind review was
   `CHANGES_REQUIRED` for O1–O6, R1, and S1–S4. AG-16's terminal review
   retained `CHANGES_REQUIRED` findings for the pre-correction candidate's
   historical defect classes and supplied corrected-path PASS evidence for the
   resolved classes. S1 and S2 were the remaining corrected-revision findings
   requiring reconciliation; the supplied corrective-candidate evidence records
   both S1 and S2 as PASS.
-- S1 PASS evidence covers same-root report-callback writes becoming host-task
-  continuations, consumption of the root safety budget, pause at exhaustion,
-  diagnostic delivery, and preservation of authoritative pending work. S2 PASS
-  evidence covers unavailable pre-snapshot progress remaining undefined,
-  structured automatic error delivery despite hostile progress metadata,
-  explicit structured failure without duplicate automatic delivery, and safe
-  handling of throwing progress accessors.
-- Supplied validation: TypeScript typecheck PASS; browser-harness syntax and
-  diff checks PASS; elevated Chromium `154.0.8037.57` passed `544` checks,
-  including the corrective S1/S2 coverage. These are recorded as supplied
-  evidence for this candidate; hosted CI and human approval are still required.
-- Owners: M5.5 corrective implementation owner is the current feature branch;
-  AG-15 and AG-16 own independent review/reconciliation; AG-18 owns the
-  README remediation; AG-20 owns this checkpoint; a human reviewer owns final
-  approval and merge. `README.md` and this L3 checkpoint were committed in
-  `45542aa5d26aad359b007fccf202fe069bf35340`; fresh review remains pending.
-- Limitations: this checkpoint does not modify the child-agent records or the
-  open follow-up, does not perform hosted reruns, does not inspect the sibling
-  example repository, and does not claim installed-package or artifact-build
-  provenance beyond the supplied evidence. M5.6 remains suspended and no
-  additional scheduling or runtime scope is included.
-- Recovery: preserve the uncommitted README and checkpoint changes; inspect the
-  complete diff and rerun typecheck, syntax/diff checks, and elevated Chromium
-  validation from the candidate SHA; commit the README remediation and this
-  record together; obtain independent AG-15/AG-16 or human reconciliation of
-  S1/S2; then open or update the PR targeting `main` and wait for required CI.
-  Any failed check returns the task to validation and must not be bypassed by
-  merging, auto-merge, or M5.6 work.
+- Historical supplied S1 evidence covers same-root report-callback writes
+  becoming host-task continuations, consumption of the root safety budget,
+  pause at exhaustion, diagnostic delivery, and preservation of authoritative
+  pending work. Historical supplied S2 evidence covers unavailable
+  pre-snapshot progress remaining undefined, structured automatic error
+  delivery despite hostile progress metadata, explicit structured failure
+  without duplicate automatic delivery, and safe handling of throwing progress
+  accessors.
+- Supplied validation, not rerun by this documentation correction: TypeScript
+  typecheck PASS; browser-harness syntax and diff checks PASS; elevated
+  Chromium `154.0.8037.57` passed `544` checks, including corrective S1/S2
+  coverage. This remains supplied evidence; hosted CI and human approval are
+  still required.
+- Executed checkpoint evidence: a read-only worktree check immediately before
+  this edit observed the candidate checkout clean. This edit intentionally
+  leaves only `docs/work-progress.md` as the pending documentation change; no
+  production files, GitHub state, push, PR, or CI state were changed.
+- Owners: the current feature branch owns the M5.5 corrective implementation;
+  AG-15 and AG-16 own independent review/reconciliation; AG-20 owns this
+  checkpoint; a human reviewer owns final approval and merge. M5.6 remains out
+  of scope.
+- Limitations and recovery: this checkpoint does not modify child-agent
+  records, the open follow-up, the sibling example repository, production
+  code, or validation artifacts. Review the complete documentation diff
+  against the candidate chain, preserve the historical findings above, and
+  obtain independent AG-15/AG-16 or human reconciliation of S1/S2 before any
+  PR or hosted CI action. Any failed check returns the task to validation; do
+  not bypass review, branch protection, or the M5.6 scope boundary.
 
 ## Multi-agent engineering infrastructure checkpoint
 

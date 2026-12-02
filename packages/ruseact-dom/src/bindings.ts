@@ -125,18 +125,22 @@ export interface BindingFailureProgress {
   readonly skippedCount: number;
 }
 
-// Progress is an internal property of a binding-owned failure, not metadata
-// that can be inferred from an arbitrary CoreError. A WeakMap keeps the
-// provenance out of the public error shape while allowing the coordinator to
-// distinguish genuine post-snapshot progress from pre-snapshot failures.
-const BINDING_FAILURE_PROGRESS = new WeakMap<object, BindingFailureProgress>();
+// Progress is an internal property of one binding-flush result, not metadata
+// that can be inferred from an arbitrary CoreError. Keeping it on the fresh
+// result wrapper makes provenance local to the flush invocation and prevents
+// a reused runtime error object from carrying progress into another flush.
+const BINDING_FAILURE_PROGRESS = Symbol("ruseact.bindingFailureProgress");
 
-export function readBindingFailureProgress(error: CoreError): BindingFailureProgress | undefined {
-  if (!isObject(error)) {
+type BindingFlushResult = CoreResult<unknown> & {
+  readonly [BINDING_FAILURE_PROGRESS]?: BindingFailureProgress;
+};
+
+export function readBindingFailureProgress(result: CoreResult<unknown>): BindingFailureProgress | undefined {
+  if (!isObject(result)) {
     return undefined;
   }
   try {
-    return BINDING_FAILURE_PROGRESS.get(error);
+    return (result as BindingFlushResult)[BINDING_FAILURE_PROGRESS];
   } catch {
     return undefined;
   }
@@ -262,28 +266,21 @@ function callHost(
   }
 }
 
-function progressError(
-  error: CoreError,
-  progress: ProgressFields,
-  snapshotEstablished: boolean,
-): CoreError {
-  const enriched = { ...error, ...progress } as CoreError;
-  if (snapshotEstablished) {
-    BINDING_FAILURE_PROGRESS.set(enriched, {
+function progressError(error: CoreError, progress: ProgressFields): CoreError {
+  return { ...error, ...progress } as CoreError;
+}
+
+function failureWithProgress<T>(error: CoreError, progress: ProgressFields): CoreResult<T> {
+  const result = failure<T>(error) as BindingFlushResult;
+  Object.defineProperty(result, BINDING_FAILURE_PROGRESS, {
+    value: {
       drainedCount: progress.pendingCount,
       executedCount: progress.executedCount,
       skippedCount: progress.skippedCount,
-    });
-  }
-  return enriched;
-}
-
-function preserveFailureProgress(error: CoreError, replacement: CoreError): CoreError {
-  const progress = readBindingFailureProgress(error);
-  if (progress !== undefined) {
-    BINDING_FAILURE_PROGRESS.set(replacement, progress);
-  }
-  return replacement;
+    } satisfies BindingFailureProgress,
+    enumerable: false,
+  });
+  return result as CoreResult<T>;
 }
 
 function validateRuntime(runtime: ReactiveCore): void {
@@ -434,13 +431,12 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
   }
 
   function execute(record: DispatchRecord, progress?: ProgressFields): CoreResult<void> {
-    const snapshotEstablished = flushSnapshot !== undefined;
     if (record.kind === "binding") {
       const target = validateTarget(record.target, "binding_target");
       if (!target.ok) {
         return failure(progress === undefined
           ? target.error
-          : progressError(target.error, progress, snapshotEstablished));
+          : progressError(target.error, progress));
       }
     }
 
@@ -454,7 +450,7 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
       );
       return failure(progress === undefined
         ? converted
-        : progressError(converted, progress, snapshotEstablished));
+        : progressError(converted, progress));
     }
     if (!isCoreResult(result)) {
       const invalidResult = internalError(
@@ -464,12 +460,12 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
       );
       return failure(progress === undefined
         ? invalidResult
-        : progressError(invalidResult, progress, snapshotEstablished));
+        : progressError(invalidResult, progress));
     }
     if (!result.ok) {
       return failure(progress === undefined
         ? result.error
-        : progressError(result.error, progress, snapshotEstablished));
+        : progressError(result.error, progress));
     }
     return success(undefined);
   }
@@ -664,7 +660,10 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
     try {
       const drained = callCore("drain_pending_bindings", () => runtime.drainPendingComputations());
       if (!drained.ok) {
-        return drained as CoreResult<BindingFlushReport>;
+        // Always return a fresh flush result. The runtime may deliberately
+        // reuse its structured error object, but that must not reuse a prior
+        // flush invocation's internal progress provenance.
+        return failure(drained.error);
       }
       const pending = Array.from(drained.value);
       const records: DispatchRecord[] = [];
@@ -706,7 +705,7 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
             skippedCount += 1;
             continue;
           }
-          return failure(
+          return failureWithProgress(
             progressError(
               internalError(
                 record.cleanupFailed ? "binding_cleanup_failed" : "unknown_pending_binding",
@@ -716,23 +715,23 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
                   : "pending computation is no longer live without verified renderer disposal",
               ),
               progress,
-              flushSnapshot !== undefined,
             ),
+            progress,
           );
         }
         const updated = execute(record, progress);
         if (!updated.ok) {
           if (record.kind === "structural") {
-            return failure(updated.error);
+            return failureWithProgress(updated.error, progress);
           }
           const cleanup = cleanupRecord(record);
           if (cleanup.ok) {
-            return failure(updated.error);
+            return failureWithProgress(updated.error, progress);
           }
-          return failure(preserveFailureProgress(updated.error, {
+          return failureWithProgress({
             ...updated.error,
             cleanupCode: cleanup.error.code,
-          } as CoreError));
+          } as CoreError, progress);
         }
         executedCount += 1;
       }

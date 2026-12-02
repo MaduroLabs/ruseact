@@ -932,6 +932,17 @@ function browserPage() {
           signal: indirectSameRootSignal,
           evaluations: 0,
         }])), "indirect same-root report root mounts");
+        const indirectEmptyBatchBegin = indirectSameRootRuntime.beginBatch();
+        const indirectEmptyBatchEnd = indirectSameRootRuntime.endBatch();
+        correctiveCheck(
+          indirectEmptyBatchBegin.ok && indirectEmptyBatchEnd.ok,
+          "indirect same-root real runtime completes an empty batch",
+        );
+        correctiveCheck(
+          value(indirectSameRootRuntime.observeWorkState(), "indirect same-root empty batch state").hasPendingWork === false &&
+          indirectSameRootRoot.executionStatus === "idle",
+          "indirect same-root empty batch preserves quiescence",
+        );
         value(indirectSameRootRuntime.set(indirectSameRootSignal, 1), "indirect same-root trigger write succeeds");
         await microtask();
         for (let index = 0; index < 8; index += 1) await tick();
@@ -1005,13 +1016,14 @@ function browserPage() {
         document.body.removeChild(structuredDrainContainer);
 
         const explicitDrainBaseRuntime = value(await createReactiveCore(() => wasm), "explicit drain failure runtime initializes");
-        const explicitDrainRuntime = compatibleRuntimeWithDrainFailure(explicitDrainBaseRuntime, () => ({
+        const explicitBoundaryFailure = {
           kind: "internal",
           code: "explicit_pre_snapshot_failure",
           operation: "drain_pending_bindings",
           resource: "computation",
           failureMarker: "explicit-structured-failure",
-        }));
+        };
+        const explicitDrainRuntime = compatibleRuntimeWithDrainFailure(explicitDrainBaseRuntime, () => explicitBoundaryFailure);
         const explicitDrainSignal = value(explicitDrainBaseRuntime.createSignal(0), "explicit drain failure signal creates");
         const explicitDrainContainer = document.createElement("section");
         document.body.appendChild(explicitDrainContainer);
@@ -1028,6 +1040,7 @@ function browserPage() {
         value(explicitDrainBaseRuntime.set(explicitDrainSignal, 1), "explicit drain failure write succeeds");
         const explicitDrainResult = explicitDrainRoot.flush();
         correctiveExpectError(explicitDrainResult, "explicit_pre_snapshot_failure", "explicit flush returns its structured pre-snapshot failure");
+        correctiveCheck(explicitDrainResult?.error === explicitBoundaryFailure, "explicit flush preserves the original structured error identity");
         correctiveCheck(explicitDrainResult?.error?.failureMarker === "explicit-structured-failure", "explicit flush preserves the underlying structured failure");
         await microtask();
         correctiveCheck(explicitDrainErrorCallbacks === 0, "explicit flush does not invoke the automatic error callback");
@@ -1552,7 +1565,16 @@ function browserPage() {
           onEvaluate: () => {
             partialEvaluations[index] += 1;
             return index === 1 && partialShouldFail
-              ? { ok: false, error: { kind: "internal", code: "partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              ? {
+                ok: false,
+                error: {
+                  kind: "internal",
+                  code: "partial_snapshot_failure",
+                  operation: "execute_binding",
+                  resource: "computation",
+                  failureMarker: "genuine-partial-binding-failure",
+                },
+              }
               : undefined;
           },
         })))), "partial-snapshot root mounts");
@@ -1570,8 +1592,77 @@ function browserPage() {
         );
         check(partialEvaluations[0] === 2 && partialEvaluations[1] === 2 && partialEvaluations[2] === 1, "partial snapshot does not replay destructively consumed work");
         check(value(partialRoot.flush(), "partial snapshot follow-up flush").drainedCount === 0, "partial snapshot follow-up has no implicit retry");
+        const genuinePartialFailureError = partialResult.error;
+        correctiveCheck(
+          genuinePartialFailureError.pendingCount === 3 &&
+          genuinePartialFailureError.processedCount === 1 &&
+          genuinePartialFailureError.remainingCount === 1 &&
+          genuinePartialFailureError.executedCount === 1 &&
+          genuinePartialFailureError.skippedCount === 0,
+          "genuine partial failure retains its enriched binding progress",
+        );
         value(partialRoot.dispose(), "partial-snapshot root disposes");
         value(partialRuntime.dispose(), "partial-snapshot runtime disposes");
+
+        const reusedBoundaryBaseRuntime = value(await createReactiveCore(() => wasm), "reused-boundary runtime initializes");
+        const reusedBoundaryRuntime = compatibleRuntimeWithDrainFailure(
+          reusedBoundaryBaseRuntime,
+          () => genuinePartialFailureError,
+        );
+        const reusedBoundarySignal = value(reusedBoundaryBaseRuntime.createSignal(0), "reused-boundary signal creates");
+        const reusedBoundaryContainer = document.createElement("section");
+        document.body.appendChild(reusedBoundaryContainer);
+        const reusedBoundaryErrors = [];
+        const reusedBoundaryReports = [];
+        const reusedBoundaryRoot = value(createRoot(reusedBoundaryContainer, reusedBoundaryRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => reusedBoundaryErrors.push(event),
+          onExecutionReport: (report) => reusedBoundaryReports.push(report),
+        }), "reused-boundary root creates");
+        value(reusedBoundaryRoot.mount(viewFor([{
+          id: "reused-boundary",
+          signal: reusedBoundarySignal,
+          evaluations: 0,
+        }])), "reused-boundary root mounts");
+        value(reusedBoundaryBaseRuntime.set(reusedBoundarySignal, 1), "reused-boundary write succeeds");
+        await microtask();
+        const reusedBoundaryFailureReport = reusedBoundaryReports.find((report) => report.executionStatus === "faulted");
+        correctiveCheck(
+          reusedBoundaryErrors.length === 1 &&
+          reusedBoundaryErrors[0]?.error?.code === genuinePartialFailureError.code &&
+          reusedBoundaryErrors[0]?.error?.operation === genuinePartialFailureError.operation &&
+          reusedBoundaryErrors[0]?.error?.failureMarker === "genuine-partial-binding-failure",
+          "reused pre-snapshot failure remains structured after crossing roots",
+        );
+        correctiveCheck(
+          reusedBoundaryFailureReport?.drainedCount === undefined &&
+          reusedBoundaryFailureReport?.executedCount === undefined &&
+          reusedBoundaryFailureReport?.skippedCount === undefined,
+          "reused pre-snapshot failure does not inherit another root's binding metrics",
+        );
+        correctiveCheck(reusedBoundaryRoot.executionStatus === "faulted", "reused pre-snapshot failure faults the second root");
+        const reusedBoundaryObservedStatus = reusedBoundaryRoot.executionStatus;
+        const reusedBoundaryErrorCount = reusedBoundaryErrors.length;
+        correctiveExpectError(reusedBoundaryRoot.flush(), "faulted_root", "reused faulted root rejects explicit flush");
+        correctiveCheck(reusedBoundaryErrors.length === reusedBoundaryErrorCount, "reused faulted root does not duplicate automatic error delivery");
+        value(reusedBoundaryRoot.dispose(), "reused-boundary root disposes");
+        value(reusedBoundaryBaseRuntime.dispose(), "reused-boundary runtime disposes");
+        document.body.removeChild(reusedBoundaryContainer);
+        if (m55CorrectiveFailures.length !== 0) {
+          throw new Error("M5.5 corrective F03 failures: " + m55CorrectiveFailures.join(", ") + "; observations=" + JSON.stringify({
+            reusedBoundary: {
+              reports: reusedBoundaryReports.map((report) => ({
+                trigger: report.trigger,
+                drainedCount: report.drainedCount,
+                executedCount: report.executedCount,
+                skippedCount: report.skippedCount,
+                executionStatus: report.executionStatus,
+              })),
+              errors: reusedBoundaryErrors.map((event) => ({ code: event.error.code, operation: event.error.operation })),
+              status: reusedBoundaryObservedStatus,
+            },
+          }));
+        }
 
         const automaticPartialRuntime = value(await createReactiveCore(() => wasm), "automatic partial-snapshot runtime initializes");
         const automaticPartialSignals = [

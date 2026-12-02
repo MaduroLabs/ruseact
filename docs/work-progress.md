@@ -895,6 +895,18 @@ and only then update `MaduroLabs/ruseact-example`.
   inspect the committed diff. The containing documentation candidate SHA is
   intentionally not recorded in tracked docs. M5.6 performance/distribution
   validation and M5.7 release readiness remain out of scope.
+- The earlier F01/F02 record and its supplied 566-check result remain
+  historical evidence. The follow-up F01/F03 candidate adds exact real-runtime
+  coverage for an empty `beginBatch()`/`endBatch()` with no pending work before
+  a same-root `onExecutionReport` write, and records F03's reproduced reused-
+  error identity failure plus the result-local provenance fix. The fix keeps
+  progress attached to the fresh flush result, preventing stale counts from
+  crossing flushes or roots while preserving the original structured error.
+- Final supplied evidence used `RUSEACT_BROWSER_BINDGEN_OUT=target/m5.5-s1-s2-browser-bindgen node scripts/test_browser_coordinator.mjs`; Chromium `154.0.8037.57` passed `584` checks with exit code `0` and no failures. This command was not rerun by the documentation update. TypeScript typecheck was not rerun because the frozen pnpm install remains blocked by the read-only InstaBox store operation lock; no dependency or lockfile change is implied.
+- The F01/F03 follow-up remains pending until its candidate is committed and
+  reviewers inspect the complete diff. No future containing commit SHA is
+  recorded in tracked docs. M5.6 performance/distribution validation and M5.7
+  release readiness remain out of scope.
 - Executed checkpoint evidence: a read-only worktree check immediately before
   this edit observed the candidate checkout clean apart from the pre-existing
   user README change. This edit is limited to the six allowlisted governance,

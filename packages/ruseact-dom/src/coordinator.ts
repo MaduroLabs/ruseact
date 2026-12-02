@@ -309,8 +309,8 @@ interface ExecutionFailureProgress {
   readonly skippedCount: number;
 }
 
-function failureProgress(error: CoreError): ExecutionFailureProgress | undefined {
-  return readBindingFailureProgress(error);
+function failureProgress(result: CoreResult<unknown>): ExecutionFailureProgress | undefined {
+  return readBindingFailureProgress(result);
 }
 
 export function createRootExecutionCoordinator(
@@ -678,7 +678,7 @@ export function createRootExecutionCoordinator(
         status: executionState,
       };
     }
-    const progress = failureProgress(result.error);
+    const progress = failureProgress(result);
     return {
       trigger,
       drainedCount: progress?.drainedCount,

@@ -1,7 +1,10 @@
 # Structured execution contracts
 
 Every packet carries a `schema_version`, `task_id`, `parent_task_id`,
-`candidate_revision`, and `evidence_level`. Valid evidence levels are
+`candidate_revision`, and `evidence_level`. `candidate_revision` identifies
+the immutable revision whose implementation or evidence is being reviewed; it
+does not require a tracked documentation record to know the SHA of its own
+future containing commit. Valid evidence levels are
 `source-verified`, `model-verified`, `real-stack-integration-verified`,
 `inferred`, `failed-experiment`, `unverified`, and `blocked`.
 
@@ -26,7 +29,10 @@ successful command into proof of an unexecuted behavior.
 A handoff records `completed_scope`, `remaining_scope`, `ownership`,
 `validation`, `known_risks`, `next_action`, and `escalation_conditions`. A
 checkpoint additionally records `branch`, `base_sha`, `head_sha`, `worktree`,
-`active_tasks`, `completed_tasks`, `open_findings`, and `recovery_steps`.
+`active_tasks`, `completed_tasks`, `open_findings`, and `recovery_steps` when
+those external checkpoint facts exist. For a tracked documentation-only
+correction, the reviewed implementation revision and evidence state may be
+recorded without a self-referential documentation `head_sha`.
 
 ## Review finding
 
@@ -38,9 +44,12 @@ Required fields are `finding_id`, `severity`, `confidence`, `candidate_revision`
 ## Escalation and acceptance
 
 Escalations state the unresolved decision, evidence, smallest safe alternatives,
-recommended resolution, and exact human approval required. Final acceptance
-reports include the candidate SHA, reviewed SHA, validation commands, CI state,
-known limitations, and manual approval state.
+recommended resolution, and exact human approval required. External final
+acceptance reports include the candidate SHA, reviewed SHA, validation
+commands, CI state, known limitations, and manual approval state. The final
+documentation-candidate SHA is recorded only in such external review reports,
+PR metadata, or hosted CI; tracked documentation must not fabricate or require
+that SHA before the documentation candidate is committed.
 
 The machine-checkable examples and required-field checks are maintained by
 `scripts/validate_agent_infrastructure.py`.

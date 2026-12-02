@@ -838,17 +838,21 @@ and only then update `MaduroLabs/ruseact-example`.
 
 ## M5.5-CORRECTION-S1-S2 task checkpoint
 
-- Checkpoint state: this is the corrected L3 record for the candidate at
-  `269c35c1029873d27a324307be2c92b6401f96ab`. Independent review remains
-  pending; do not mark the task complete or promote its findings to canonical
-  knowledge. No push, PR, or CI run has been performed for this candidate.
+- Checkpoint state: the reviewed corrective implementation is anchored to
+  immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Prior AG-15
+  and AG-16 implementation evidence records PASS for S1, S2, and assertion
+  integrity at that revision. This documentation correction has no
+  self-referential containing-commit SHA; no push, PR, or CI run has been
+  performed for it.
 - Branch and provenance: `feature/m5.5-corrective-s1-s2`, based on
   `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`. The candidate
   chain is `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`, then
   `45542aa5d26aad359b007fccf202fe069bf35340`, then
   `b1792bf33be6eb75f55a2bfe18f53575a8a26181`, then
-  `269c35c1029873d27a324307be2c92b6401f96ab`; the last commit is the
-  current exact candidate.
+  `269c35c1029873d27a324307be2c92b6401f96ab`, then the reviewed
+  implementation revision `f5aecc06b19668a59989a86143d33c6783690998`.
+  The final documentation-candidate SHA is intentionally not recorded here;
+  it belongs only in external review, PR, and hosted-CI provenance.
 - Historical review provenance: AG-15's terminal blind review was
   `CHANGES_REQUIRED` for O1–O6, R1, and S1–S4. AG-16's terminal review
   retained `CHANGES_REQUIRED` findings for the pre-correction candidate's
@@ -864,26 +868,32 @@ and only then update `MaduroLabs/ruseact-example`.
   delivery despite hostile progress metadata, explicit structured failure
   without duplicate automatic delivery, and safe handling of throwing progress
   accessors.
+- Reviewed implementation provenance: AG-15 and AG-16 independently supplied
+  PASS findings for S1, S2, and assertion integrity on
+  `f5aecc06b19668a59989a86143d33c6783690998`. The earlier disputed S1/S2
+  findings remain preserved as historical evidence for the older revisions.
 - Supplied validation, not rerun by this documentation correction: TypeScript
   typecheck PASS; browser-harness syntax and diff checks PASS; elevated
   Chromium `154.0.8037.57` passed `544` checks, including corrective S1/S2
   coverage. This remains supplied evidence; hosted CI and human approval are
   still required.
 - Executed checkpoint evidence: a read-only worktree check immediately before
-  this edit observed the candidate checkout clean. This edit intentionally
-  leaves only `docs/work-progress.md` as the pending documentation change; no
-  production files, GitHub state, push, PR, or CI state were changed.
+  this edit observed the candidate checkout clean apart from the pre-existing
+  user README change. This edit is limited to the six allowlisted governance,
+  contract, evaluation, knowledge, evidence, and progress records; no
+  production files, tests, GitHub state, push, PR, or CI state were changed.
 - Owners: the current feature branch owns the M5.5 corrective implementation;
   AG-15 and AG-16 own independent review/reconciliation; AG-20 owns this
   checkpoint; a human reviewer owns final approval and merge. M5.6 remains out
   of scope.
 - Limitations and recovery: this checkpoint does not modify child-agent
   records, the open follow-up, the sibling example repository, production
-  code, or validation artifacts. Review the complete documentation diff
-  against the candidate chain, preserve the historical findings above, and
-  obtain independent AG-15/AG-16 or human reconciliation of S1/S2 before any
-  PR or hosted CI action. Any failed check returns the task to validation; do
-  not bypass review, branch protection, or the M5.6 scope boundary.
+  code, tests, or validation artifacts. Review the complete documentation diff
+  against the immutable implementation revision, preserve the historical
+  findings above, and place any final documentation-candidate SHA only in
+  external review, PR, or hosted-CI provenance. Any failed check returns the
+  task to validation; do not bypass review, branch protection, or the M5.6
+  scope boundary.
 
 ## Multi-agent engineering infrastructure checkpoint
 

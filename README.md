@@ -1061,6 +1061,11 @@ cross-root work, and teardown. See
 [the M5.5 public API record](docs/m5.5-public-api-observability.md) and
 [the M5.5 evidence manifest](docs/m5.5-evidence-manifest.json).
 
+For the M5.5 S1/S2 correction, the reviewed implementation evidence is anchored
+to immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Any later
+documentation commit, pull request, or CI metadata is separate final-record
+provenance and does not redefine that reviewed implementation revision.
+
 ## Manual-approval main-only workflow
 
 Ruseact uses a main-only, strictly manual and protected workflow for every

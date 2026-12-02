@@ -4,6 +4,17 @@
   "candidate_revision": "8504f96a68fee1189cc114dfeb50b110d951c2c7",
   "evidence_level": "real-stack-integration-verified",
   "orchestrator": "AG-01",
+  "reviewed_implementation": {
+    "revision": "f5aecc06b19668a59989a86143d33c6783690998",
+    "status": "PASS",
+    "reviewers": ["AG-15", "AG-16"],
+    "findings": {
+      "S1": "PASS",
+      "S2": "PASS",
+      "assertion_integrity": "PASS"
+    },
+    "provenance": "Human-approved immutable implementation provenance; separate from any later documentation commit."
+  },
   "historical_revisions": {
     "original": "36c22685ad369d190a7fd96a950cebe3f80a843e",
     "r1": "8c1427c16e6e43a9be24c92feaa6dba88a338ea7",

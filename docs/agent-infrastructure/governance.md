@@ -61,6 +61,17 @@ capability audit, but named-agent dispatch was blocked in the audited 0.160.0
 harness. That evidence-backed status must not be generalized to future CLI
 versions or represented by an invented configuration field.
 
+The provenance boundary for the M5.5 S1/S2 correction is explicit: the
+immutable reviewed implementation revision is
+`f5aecc06b19668a59989a86143d33c6783690998`. Tracked governance records may
+cite that revision and preserve older historical revisions, but they must not
+require or predict the SHA of the commit that later contains the records. A
+final documentation-candidate SHA belongs in the external review report, PR
+metadata, and hosted CI provenance after that candidate exists; it is not a
+canonical claim made by the records themselves. Prior AG-15 and AG-16
+implementation review evidence records PASS for S1, S2, and assertion
+integrity at the immutable reviewed revision.
+
 ## Activation decision
 
 Human approval selected **Process-enforced Native Sub-agents V1** as the

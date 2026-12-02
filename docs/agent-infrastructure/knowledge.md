@@ -19,9 +19,12 @@ evidence and a maintainer review before promotion.
 ## L3 — Task knowledge
 
 Plans, delegation packets, checkpoints, findings, remediation status, and
-handoffs are recoverable task records. They identify branch and candidate SHA
-and remain in the PR until the task is complete. `docs/work-progress.md` is the
-branch-level index.
+handoffs are recoverable task records. They identify the branch and, when
+implementation evidence is the subject, the immutable reviewed candidate SHA;
+they remain in the PR until the task is complete. A documentation-only record
+must not require or predict the SHA of its own future containing commit. The
+final documentation-candidate SHA belongs in external review reports, PR
+metadata, or hosted CI. `docs/work-progress.md` is the branch-level index.
 
 ## L4 — Working context
 
@@ -34,6 +37,8 @@ paths never belong in any knowledge layer.
 ## Recovery
 
 A recovery starts by reading the current branch, `docs/work-progress.md`, the
-latest checkpoint, and the candidate SHA. Revalidate dependencies before
-resuming. Do not infer missing state from conversation history alone. Preserve
-open findings and do not restart completed work without evidence of divergence.
+latest checkpoint, and the immutable reviewed implementation revision or
+external candidate SHA named by that checkpoint. Revalidate dependencies
+before resuming. Do not infer missing state from conversation history alone.
+Preserve open findings and do not restart completed work without evidence of
+divergence.

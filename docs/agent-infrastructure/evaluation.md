@@ -44,8 +44,14 @@ The blind historical review run is recorded in
 corrected M5.5 revisions without writes and identified the six approved defect
 classes. A retry using supported `gpt-6.2-sol` completed AG-15's independent
 review and recorded structured O1-O6, R1, and S1-S4 findings. S1/S2 are
-disputed corrected-revision findings because AG-16 reported PASS; they are
-preserved for human triage and did not change M5.5 in this PR.
+preserved as historical findings from the earlier corrected revision. The
+human-approved provenance record separately anchors the reviewed corrective
+implementation at immutable revision
+`f5aecc06b19668a59989a86143d33c6783690998`; prior AG-15 and AG-16
+implementation evidence reports PASS for S1, S2, and assertion integrity at
+that revision. This documentation correction does not claim a new runtime
+review or hosted CI result, and its eventual documentation-candidate SHA is
+external provenance rather than a value tracked in these records.
 
 `scripts/evaluate_agent_workflow.py` creates a temporary Git repository,
 scoped worker worktree, candidate commit, isolated failing branch, checkpoint,

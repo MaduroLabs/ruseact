@@ -638,6 +638,38 @@ function browserPage() {
         };
       }
 
+      function compatibleRuntimeWithDrainFailure(runtime, createError) {
+        let failNextDrain = true;
+        const delegate = (method) => (...args) => runtime[method](...args);
+        return {
+          createSignal: delegate("createSignal"),
+          get: delegate("get"),
+          set: delegate("set"),
+          disposeSignal: delegate("disposeSignal"),
+          createComputation: delegate("createComputation"),
+          disposeComputation: delegate("disposeComputation"),
+          subscribe: delegate("subscribe"),
+          unsubscribe: delegate("unsubscribe"),
+          replaceDependencies: delegate("replaceDependencies"),
+          beginBatch: delegate("beginBatch"),
+          endBatch: delegate("endBatch"),
+          drainPendingComputations: () => {
+            if (failNextDrain) {
+              failNextDrain = false;
+              return { ok: false, error: createError() };
+            }
+            return runtime.drainPendingComputations();
+          },
+          observeWorkState: delegate("observeWorkState"),
+          observeNotificationStatus: delegate("observeNotificationStatus"),
+          resumeNotificationDelivery: delegate("resumeNotificationDelivery"),
+          onInvalidation: delegate("onInvalidation"),
+          onBatchComplete: delegate("onBatchComplete"),
+          onObserverError: delegate("onObserverError"),
+          dispose: delegate("dispose"),
+        };
+      }
+
       try {
         const [{ default: initializeWasm, ...wasm }, runtimeModule, rendererModule, coordinatorModule] = await Promise.all([
           import("./generated/ruseact_wasm.js"),
@@ -813,6 +845,283 @@ function browserPage() {
         value(reportReentrantRoot.dispose(), "reentrant report root disposes");
         value(reportReentrantRuntime.dispose(), "reentrant report runtime disposes");
         document.body.removeChild(reportReentrantContainer);
+
+        const m55CorrectiveFailures = [];
+        const correctiveCheck = (condition, name) => {
+          checks.push("corrective: " + name + (condition ? "" : " (FAILED)"));
+          if (!condition) m55CorrectiveFailures.push(name);
+        };
+        const correctiveExpectError = (result, code, name) => {
+          correctiveCheck(result?.ok === false, name + " returns an error");
+          correctiveCheck(result?.error?.code === code, name + " reports " + code);
+        };
+
+        const sameRootReportRuntime = value(await createReactiveCore(() => wasm), "same-root report runtime initializes");
+        const sameRootReportSignal = value(sameRootReportRuntime.createSignal(0), "same-root report signal creates");
+        const sameRootReportContainer = document.createElement("section");
+        document.body.appendChild(sameRootReportContainer);
+        const sameRootReports = [];
+        const sameRootWriteResults = [];
+        const sameRootDiagnostics = [];
+        let sameRootReportCallbacks = 0;
+        const sameRootReportRoot = value(createRootForTests(sameRootReportContainer, sameRootReportRuntime, {
+          continuationBudget: 2,
+          onDiagnostic: (diagnostic) => sameRootDiagnostics.push(diagnostic),
+          onExecutionReport: (report) => {
+            sameRootReports.push(report);
+            sameRootReportCallbacks += 1;
+            // Bound the intentional changed-write loop so a failing
+            // coordinator cannot keep the browser alive indefinitely.
+            if (sameRootReportCallbacks <= 8) {
+              sameRootWriteResults.push(sameRootReportRuntime.set(sameRootReportSignal, sameRootReportCallbacks + 1));
+            }
+          },
+        }), "same-root report root creates");
+        value(sameRootReportRoot.mount(viewFor([{
+          id: "same-root-report",
+          signal: sameRootReportSignal,
+          evaluations: 0,
+        }])), "same-root report root mounts");
+        value(sameRootReportRuntime.set(sameRootReportSignal, 1), "same-root report write succeeds");
+        await microtask();
+        for (let index = 0; index < 12; index += 1) await tick();
+        const sameRootHostReports = sameRootReports.filter((report) => report.trigger === "host-task");
+        correctiveCheck(sameRootWriteResults.every((result) => result.ok && result.value === "changed"), "same-root report callback writes changed values");
+        correctiveCheck(sameRootHostReports.length >= 2, "same-root report callback schedules host-task continuations");
+        correctiveCheck(Math.max(...sameRootHostReports.map((report) => report.continuationCount)) === 2, "same-root report continuations consume the safety budget");
+        const sameRootObservedStatus = sameRootReportRoot.executionStatus;
+        correctiveCheck(sameRootObservedStatus === "paused", "same-root report continuation budget pauses the root");
+        correctiveCheck(sameRootDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "same-root report budget exhaustion is diagnosed");
+        const sameRootPendingState = value(sameRootReportRuntime.observeWorkState(), "same-root report pending state");
+        correctiveCheck(sameRootPendingState.hasPendingWork, "same-root report budget exhaustion preserves pending work");
+        value(sameRootReportRoot.dispose(), "same-root report root disposes");
+        value(sameRootReportRuntime.dispose(), "same-root report runtime disposes");
+        document.body.removeChild(sameRootReportContainer);
+
+        const indirectSameRootRuntime = value(await createReactiveCore(() => wasm), "indirect same-root runtime initializes");
+        const indirectSameRootSignal = value(indirectSameRootRuntime.createSignal(0), "indirect same-root signal creates");
+        const indirectSameRootContainer = document.createElement("section");
+        document.body.appendChild(indirectSameRootContainer);
+        const indirectSameRootReports = [];
+        const indirectSameRootDiagnostics = [];
+        const indirectSameRootBegins = [];
+        const indirectSameRootWrites = [];
+        const indirectSameRootEnds = [];
+        let indirectSameRootCallbacks = 0;
+        const indirectSameRootRoot = value(createRootForTests(indirectSameRootContainer, indirectSameRootRuntime, {
+          continuationBudget: 2,
+          onDiagnostic: (diagnostic) => indirectSameRootDiagnostics.push(diagnostic),
+          onExecutionReport: (report) => {
+            indirectSameRootReports.push(report);
+            indirectSameRootCallbacks += 1;
+            // Route the same-root write through the real runtime's batch and
+            // notification observers. The callback itself contains no test
+            // assertions; outcomes are checked after the bounded drain.
+            if (indirectSameRootCallbacks <= 8) {
+              // Exercise an empty real-runtime batch before the changed write.
+              const began = indirectSameRootRuntime.beginBatch();
+              indirectSameRootBegins.push(began);
+              const ended = indirectSameRootRuntime.endBatch();
+              indirectSameRootEnds.push(ended);
+              if (began.ok && ended.ok) {
+                indirectSameRootWrites.push(indirectSameRootRuntime.set(indirectSameRootSignal, indirectSameRootCallbacks + 1));
+              }
+            }
+          },
+        }), "indirect same-root report root creates");
+        value(indirectSameRootRoot.mount(viewFor([{
+          id: "indirect-same-root",
+          signal: indirectSameRootSignal,
+          evaluations: 0,
+        }])), "indirect same-root report root mounts");
+        const indirectEmptyBatchBegin = indirectSameRootRuntime.beginBatch();
+        const indirectEmptyBatchEnd = indirectSameRootRuntime.endBatch();
+        correctiveCheck(
+          indirectEmptyBatchBegin.ok && indirectEmptyBatchEnd.ok,
+          "indirect same-root real runtime completes an empty batch",
+        );
+        correctiveCheck(
+          value(indirectSameRootRuntime.observeWorkState(), "indirect same-root empty batch state").hasPendingWork === false &&
+          indirectSameRootRoot.executionStatus === "idle",
+          "indirect same-root empty batch preserves quiescence",
+        );
+        value(indirectSameRootRuntime.set(indirectSameRootSignal, 1), "indirect same-root trigger write succeeds");
+        await microtask();
+        for (let index = 0; index < 8; index += 1) await tick();
+        const indirectSameRootHostReports = indirectSameRootReports.filter((report) => report.trigger === "host-task");
+        correctiveCheck(indirectSameRootCallbacks === 3, "indirect same-root report delivery remains bounded");
+        correctiveCheck(indirectSameRootBegins.length === 3 && indirectSameRootBegins.every((result) => result.ok), "indirect same-root report callback begins real batches");
+        correctiveCheck(indirectSameRootWrites.length === 3 && indirectSameRootWrites.every((result) => result.ok && result.value === "changed"), "indirect same-root batch callback writes tracked values");
+        correctiveCheck(indirectSameRootEnds.length === 3 && indirectSameRootEnds.every((result) => result.ok), "indirect same-root batch callbacks complete real batches");
+        correctiveCheck(indirectSameRootHostReports.length === 2 && indirectSameRootHostReports.every((report, index) => report.continuationCount === index + 1), "indirect same-root notifications consume host-task continuations");
+        const indirectSameRootObservedStatus = indirectSameRootRoot.executionStatus;
+        correctiveCheck(indirectSameRootObservedStatus === "paused", "indirect same-root continuation budget pauses the root");
+        correctiveCheck(indirectSameRootDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "indirect same-root budget exhaustion is diagnosed");
+        correctiveCheck(indirectSameRootContainer.textContent === "3", "indirect same-root tracked writes commit only within the bounded snapshots");
+        const indirectSameRootPendingState = value(indirectSameRootRuntime.observeWorkState(), "indirect same-root pending state");
+        correctiveCheck(indirectSameRootPendingState.hasPendingWork, "indirect same-root budget exhaustion preserves pending work");
+        value(indirectSameRootRoot.dispose(), "indirect same-root report root disposes");
+        value(indirectSameRootRuntime.dispose(), "indirect same-root runtime disposes");
+        document.body.removeChild(indirectSameRootContainer);
+
+        const structuredDrainBaseRuntime = value(await createReactiveCore(() => wasm), "structured drain failure runtime initializes");
+        // This failure is injected before the binding context can establish a
+        // destructive snapshot. Its plausible progress fields must stay
+        // unavailable even when the returned operation is unrelated.
+        const structuredDrainRuntime = compatibleRuntimeWithDrainFailure(structuredDrainBaseRuntime, () => ({
+          kind: "internal",
+          code: "pre_snapshot_structured_failure",
+          operation: "unrelated_pre_snapshot_operation",
+          resource: "computation",
+          pendingCount: 9,
+          processedCount: 7,
+          remainingCount: 1,
+          executedCount: 6,
+          skippedCount: 1,
+          metadataOperation: "execute_binding",
+          failureMarker: "underlying-structured-failure",
+        }));
+        const structuredDrainSignal = value(structuredDrainBaseRuntime.createSignal(0), "structured drain failure signal creates");
+        const structuredDrainContainer = document.createElement("section");
+        document.body.appendChild(structuredDrainContainer);
+        const structuredDrainErrors = [];
+        const structuredDrainReports = [];
+        const structuredDrainRoot = value(createRoot(structuredDrainContainer, structuredDrainRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => structuredDrainErrors.push(event),
+          onExecutionReport: (report) => structuredDrainReports.push(report),
+        }), "structured drain failure root creates");
+        value(structuredDrainRoot.mount(viewFor([{
+          id: "structured-drain-failure",
+          signal: structuredDrainSignal,
+          evaluations: 0,
+        }])), "structured drain failure root mounts");
+        value(structuredDrainBaseRuntime.set(structuredDrainSignal, 1), "structured drain failure write succeeds");
+        await microtask();
+        const structuredDrainFailureReport = structuredDrainReports.find((report) => report.executionStatus === "faulted");
+        correctiveCheck(structuredDrainErrors.length === 1 && structuredDrainErrors[0]?.error?.code === "pre_snapshot_structured_failure", "automatic delivery preserves the structured pre-snapshot failure");
+        correctiveCheck(structuredDrainErrors[0]?.error?.failureMarker === "underlying-structured-failure", "automatic delivery preserves structured failure fields");
+        correctiveCheck(structuredDrainErrors[0]?.error?.operation === "unrelated_pre_snapshot_operation", "pre-snapshot delivery preserves the unrelated operation");
+        correctiveCheck(structuredDrainErrors[0]?.error?.metadataOperation === "execute_binding", "pre-snapshot delivery preserves unrelated operation metadata without using it as progress");
+        correctiveCheck(
+          structuredDrainFailureReport?.drainedCount === undefined &&
+          structuredDrainFailureReport?.executedCount === undefined &&
+          structuredDrainFailureReport?.skippedCount === undefined,
+          "pre-snapshot report leaves unavailable progress metrics undefined",
+        );
+        correctiveCheck(structuredDrainRoot.executionStatus === "faulted", "pre-snapshot drain failure faults the root");
+        const structuredDrainErrorCount = structuredDrainErrors.length;
+        correctiveExpectError(structuredDrainRoot.flush(), "faulted_root", "faulted pre-snapshot root rejects explicit flush");
+        correctiveCheck(structuredDrainErrors.length === structuredDrainErrorCount, "faulted pre-snapshot root does not duplicate automatic error delivery");
+        value(structuredDrainRoot.dispose(), "structured drain failure root disposes");
+        value(structuredDrainBaseRuntime.dispose(), "structured drain failure runtime disposes");
+        document.body.removeChild(structuredDrainContainer);
+
+        const explicitDrainBaseRuntime = value(await createReactiveCore(() => wasm), "explicit drain failure runtime initializes");
+        const explicitBoundaryFailure = {
+          kind: "internal",
+          code: "explicit_pre_snapshot_failure",
+          operation: "drain_pending_bindings",
+          resource: "computation",
+          failureMarker: "explicit-structured-failure",
+        };
+        const explicitDrainRuntime = compatibleRuntimeWithDrainFailure(explicitDrainBaseRuntime, () => explicitBoundaryFailure);
+        const explicitDrainSignal = value(explicitDrainBaseRuntime.createSignal(0), "explicit drain failure signal creates");
+        const explicitDrainContainer = document.createElement("section");
+        document.body.appendChild(explicitDrainContainer);
+        let explicitDrainErrorCallbacks = 0;
+        const explicitDrainRoot = value(createRoot(explicitDrainContainer, explicitDrainRuntime, {
+          execution: "automatic",
+          onExecutionError: () => { explicitDrainErrorCallbacks += 1; },
+        }), "explicit drain failure root creates");
+        value(explicitDrainRoot.mount(viewFor([{
+          id: "explicit-drain-failure",
+          signal: explicitDrainSignal,
+          evaluations: 0,
+        }])), "explicit drain failure root mounts");
+        value(explicitDrainBaseRuntime.set(explicitDrainSignal, 1), "explicit drain failure write succeeds");
+        const explicitDrainResult = explicitDrainRoot.flush();
+        correctiveExpectError(explicitDrainResult, "explicit_pre_snapshot_failure", "explicit flush returns its structured pre-snapshot failure");
+        correctiveCheck(explicitDrainResult?.error === explicitBoundaryFailure, "explicit flush preserves the original structured error identity");
+        correctiveCheck(explicitDrainResult?.error?.failureMarker === "explicit-structured-failure", "explicit flush preserves the underlying structured failure");
+        await microtask();
+        correctiveCheck(explicitDrainErrorCallbacks === 0, "explicit flush does not invoke the automatic error callback");
+        value(explicitDrainRoot.dispose(), "explicit drain failure root disposes");
+        value(explicitDrainBaseRuntime.dispose(), "explicit drain failure runtime disposes");
+        document.body.removeChild(explicitDrainContainer);
+
+        const throwingDrainBaseRuntime = value(await createReactiveCore(() => wasm), "throwing drain failure runtime initializes");
+        const throwingDrainRuntime = compatibleRuntimeWithDrainFailure(throwingDrainBaseRuntime, () => ({
+          kind: "internal",
+          code: "throwing_pre_snapshot_failure",
+          operation: "drain_pending_bindings",
+          resource: "computation",
+          get pendingCount() {
+            throw new Error("pendingCount accessor failed");
+          },
+        }));
+        const throwingDrainSignal = value(throwingDrainBaseRuntime.createSignal(0), "throwing drain failure signal creates");
+        const throwingDrainContainer = document.createElement("section");
+        document.body.appendChild(throwingDrainContainer);
+        const throwingDrainErrors = [];
+        const throwingDrainReports = [];
+        const throwingDrainHostFailures = [];
+        const captureThrowingDrainFailure = (event) => {
+          throwingDrainHostFailures.push(event.error ?? event.message);
+          event.preventDefault();
+        };
+        const previousThrowingDrainBodyStatus = document.body.dataset.status;
+        document.body.dataset.status = "running";
+        window.addEventListener("error", captureThrowingDrainFailure);
+        const throwingDrainRoot = value(createRoot(throwingDrainContainer, throwingDrainRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => throwingDrainErrors.push(event),
+          onExecutionReport: (report) => throwingDrainReports.push(report),
+        }), "throwing drain failure root creates");
+        value(throwingDrainRoot.mount(viewFor([{
+          id: "throwing-drain-failure",
+          signal: throwingDrainSignal,
+          evaluations: 0,
+        }])), "throwing drain failure root mounts");
+        value(throwingDrainBaseRuntime.set(throwingDrainSignal, 1), "throwing drain failure write succeeds");
+        await microtask();
+        await tick();
+        window.removeEventListener("error", captureThrowingDrainFailure);
+        document.body.dataset.status = previousThrowingDrainBodyStatus;
+        const throwingDrainFailureReport = throwingDrainReports.find((report) => report.executionStatus === "faulted");
+        correctiveCheck(throwingDrainErrors.length === 1 && throwingDrainErrors[0]?.error?.code === "throwing_pre_snapshot_failure", "throwing progress accessors do not suppress automatic error delivery");
+        correctiveCheck(throwingDrainFailureReport?.drainedCount === undefined && throwingDrainFailureReport?.executedCount === undefined && throwingDrainFailureReport?.skippedCount === undefined, "throwing progress accessors leave report metrics unavailable");
+        correctiveCheck(throwingDrainHostFailures.length === 0, "throwing progress accessors do not escape as an uncaught host failure");
+        correctiveCheck(throwingDrainRoot.executionStatus === "faulted", "throwing progress accessor failure faults the root");
+        value(throwingDrainRoot.dispose(), "throwing drain failure root disposes");
+        value(throwingDrainBaseRuntime.dispose(), "throwing drain failure runtime disposes");
+        document.body.removeChild(throwingDrainContainer);
+        if (m55CorrectiveFailures.length !== 0) {
+          throw new Error("M5.5 corrective S1/S2 failures: " + m55CorrectiveFailures.join(", ") + "; observations=" + JSON.stringify({
+            sameRoot: {
+              callbackCount: sameRootReportCallbacks,
+              reports: sameRootReports.map((report) => ({ trigger: report.trigger, continuationCount: report.continuationCount, executionStatus: report.executionStatus })),
+              status: sameRootObservedStatus,
+              pending: sameRootPendingState.hasPendingWork,
+              diagnostics: sameRootDiagnostics.map((diagnostic) => diagnostic.code),
+            },
+            indirectSameRoot: {
+              callbackCount: indirectSameRootCallbacks,
+              reports: indirectSameRootReports.map((report) => ({ trigger: report.trigger, continuationCount: report.continuationCount, executionStatus: report.executionStatus })),
+              status: indirectSameRootObservedStatus,
+              pending: indirectSameRootPendingState.hasPendingWork,
+              diagnostics: indirectSameRootDiagnostics.map((diagnostic) => diagnostic.code),
+            },
+            structuredDrain: {
+              reports: structuredDrainReports,
+              errors: structuredDrainErrors.map((event) => ({ code: event.error.code, failureMarker: event.error.failureMarker })),
+            },
+            throwingDrain: {
+              errorCount: throwingDrainErrors.length,
+              hostFailures: throwingDrainHostFailures.map((failure) => failure instanceof Error ? failure.message : String(failure)),
+            },
+          }));
+        }
 
         const reportSourceRuntime = value(await createReactiveCore(() => wasm), "report source runtime initializes");
         const reportTargetRuntime = value(await createReactiveCore(() => wasm), "report target runtime initializes");
@@ -1258,7 +1567,16 @@ function browserPage() {
           onEvaluate: () => {
             partialEvaluations[index] += 1;
             return index === 1 && partialShouldFail
-              ? { ok: false, error: { kind: "internal", code: "partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              ? {
+                ok: false,
+                error: {
+                  kind: "internal",
+                  code: "partial_snapshot_failure",
+                  operation: "execute_binding",
+                  resource: "computation",
+                  failureMarker: "genuine-partial-binding-failure",
+                },
+              }
               : undefined;
           },
         })))), "partial-snapshot root mounts");
@@ -1266,11 +1584,87 @@ function browserPage() {
         for (const signal of partialSignals) value(partialRuntime.set(signal, 1), "partial snapshot write commits");
         const partialResult = partialRoot.flush();
         expectError(partialResult, "partial_snapshot_failure", "partial snapshot failure is returned");
-        check(partialResult.error.processedCount === 1 && partialResult.error.remainingCount === 1, "partial snapshot reports consumed progress without replay claims");
+        check(
+          partialResult.error.pendingCount === 3 &&
+          partialResult.error.processedCount === 1 &&
+          partialResult.error.remainingCount === 1 &&
+          partialResult.error.executedCount === 1 &&
+          partialResult.error.skippedCount === 0,
+          "partial snapshot reports exact consumed progress without replay claims",
+        );
         check(partialEvaluations[0] === 2 && partialEvaluations[1] === 2 && partialEvaluations[2] === 1, "partial snapshot does not replay destructively consumed work");
         check(value(partialRoot.flush(), "partial snapshot follow-up flush").drainedCount === 0, "partial snapshot follow-up has no implicit retry");
+        const genuinePartialFailureError = partialResult.error;
+        correctiveCheck(
+          genuinePartialFailureError.pendingCount === 3 &&
+          genuinePartialFailureError.processedCount === 1 &&
+          genuinePartialFailureError.remainingCount === 1 &&
+          genuinePartialFailureError.executedCount === 1 &&
+          genuinePartialFailureError.skippedCount === 0,
+          "genuine partial failure retains its enriched binding progress",
+        );
         value(partialRoot.dispose(), "partial-snapshot root disposes");
         value(partialRuntime.dispose(), "partial-snapshot runtime disposes");
+
+        const reusedBoundaryBaseRuntime = value(await createReactiveCore(() => wasm), "reused-boundary runtime initializes");
+        const reusedBoundaryRuntime = compatibleRuntimeWithDrainFailure(
+          reusedBoundaryBaseRuntime,
+          () => genuinePartialFailureError,
+        );
+        const reusedBoundarySignal = value(reusedBoundaryBaseRuntime.createSignal(0), "reused-boundary signal creates");
+        const reusedBoundaryContainer = document.createElement("section");
+        document.body.appendChild(reusedBoundaryContainer);
+        const reusedBoundaryErrors = [];
+        const reusedBoundaryReports = [];
+        const reusedBoundaryRoot = value(createRoot(reusedBoundaryContainer, reusedBoundaryRuntime, {
+          execution: "automatic",
+          onExecutionError: (event) => reusedBoundaryErrors.push(event),
+          onExecutionReport: (report) => reusedBoundaryReports.push(report),
+        }), "reused-boundary root creates");
+        value(reusedBoundaryRoot.mount(viewFor([{
+          id: "reused-boundary",
+          signal: reusedBoundarySignal,
+          evaluations: 0,
+        }])), "reused-boundary root mounts");
+        value(reusedBoundaryBaseRuntime.set(reusedBoundarySignal, 1), "reused-boundary write succeeds");
+        await microtask();
+        const reusedBoundaryFailureReport = reusedBoundaryReports.find((report) => report.executionStatus === "faulted");
+        correctiveCheck(
+          reusedBoundaryErrors.length === 1 &&
+          reusedBoundaryErrors[0]?.error?.code === genuinePartialFailureError.code &&
+          reusedBoundaryErrors[0]?.error?.operation === genuinePartialFailureError.operation &&
+          reusedBoundaryErrors[0]?.error?.failureMarker === "genuine-partial-binding-failure",
+          "reused pre-snapshot failure remains structured after crossing roots",
+        );
+        correctiveCheck(
+          reusedBoundaryFailureReport?.drainedCount === undefined &&
+          reusedBoundaryFailureReport?.executedCount === undefined &&
+          reusedBoundaryFailureReport?.skippedCount === undefined,
+          "reused pre-snapshot failure does not inherit another root's binding metrics",
+        );
+        correctiveCheck(reusedBoundaryRoot.executionStatus === "faulted", "reused pre-snapshot failure faults the second root");
+        const reusedBoundaryObservedStatus = reusedBoundaryRoot.executionStatus;
+        const reusedBoundaryErrorCount = reusedBoundaryErrors.length;
+        correctiveExpectError(reusedBoundaryRoot.flush(), "faulted_root", "reused faulted root rejects explicit flush");
+        correctiveCheck(reusedBoundaryErrors.length === reusedBoundaryErrorCount, "reused faulted root does not duplicate automatic error delivery");
+        value(reusedBoundaryRoot.dispose(), "reused-boundary root disposes");
+        value(reusedBoundaryBaseRuntime.dispose(), "reused-boundary runtime disposes");
+        document.body.removeChild(reusedBoundaryContainer);
+        if (m55CorrectiveFailures.length !== 0) {
+          throw new Error("M5.5 corrective F03 failures: " + m55CorrectiveFailures.join(", ") + "; observations=" + JSON.stringify({
+            reusedBoundary: {
+              reports: reusedBoundaryReports.map((report) => ({
+                trigger: report.trigger,
+                drainedCount: report.drainedCount,
+                executedCount: report.executedCount,
+                skippedCount: report.skippedCount,
+                executionStatus: report.executionStatus,
+              })),
+              errors: reusedBoundaryErrors.map((event) => ({ code: event.error.code, operation: event.error.operation })),
+              status: reusedBoundaryObservedStatus,
+            },
+          }));
+        }
 
         const automaticPartialRuntime = value(await createReactiveCore(() => wasm), "automatic partial-snapshot runtime initializes");
         const automaticPartialSignals = [
@@ -1301,7 +1695,18 @@ function browserPage() {
               if (!generated.ok) return generated;
             }
             return index === 1 && automaticPartialShouldFail
-              ? { ok: false, error: { kind: "internal", code: "automatic_partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              ? {
+                ok: false,
+                error: {
+                  kind: "internal",
+                  code: "automatic_partial_snapshot_failure",
+                  // This error is returned after the snapshot was drained;
+                  // the operation name is intentionally misleading.
+                  operation: "drain_pending_bindings",
+                  resource: "computation",
+                  metadataOperation: "execute_binding",
+                },
+              }
               : undefined;
           },
         }));
@@ -1315,8 +1720,10 @@ function browserPage() {
         const partialFailureReport = automaticPartialReports.find((report) => report.executionStatus === "faulted");
         check(
           partialFailureReport?.drainedCount === 3 && partialFailureReport.executedCount === 1 && partialFailureReport.skippedCount === 0,
-          "failed execution report preserves executed and unexecuted snapshot counts",
+          "failed execution report preserves exact executed and unexecuted snapshot counts",
         );
+        check(automaticPartialError?.operation === "drain_pending_bindings", "post-snapshot failure preserves the misleading operation");
+        check(automaticPartialError?.metadataOperation === "execute_binding", "post-snapshot failure preserves its execution metadata while retaining its execution boundary");
         check(automaticPartialRoot.executionStatus === "faulted", "automatic partial snapshot enters faulted state");
         check(automaticPartialContainer.textContent === "1000", "successful earlier partial mutation remains committed");
         check(automaticPartialEvaluations[0] === 2 && automaticPartialEvaluations[1] === 2 && automaticPartialEvaluations[2] === 1 && automaticPartialEvaluations[3] === 1, "automatic partial snapshot does not replay or requeue unexecuted entries");

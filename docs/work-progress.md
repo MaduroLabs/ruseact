@@ -2,14 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `chore/multi-agent-engineering-infrastructure`
+- Branch: `feature/m5.5-corrective-s1-s2`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`
-- Last verified on: Linux x86_64, 2026-12-01 for multi-agent engineering
-  infrastructure;
-  M4.1 hosted checks and M3.5 hosted browser correctness and benchmark
-  integrity passed before this implementation branch;
-  M1.1–M1.5, M2.1, M2.2, M2.2.1, M2.3, M2.4, and M2.5 are merged into this baseline
+- Baseline: `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`
+- Last verified on: Linux x86_64, 2026-12-01 for the
+  `M5.5-CORRECTION-S1-S2` checkpoint; the candidate checkout was observed
+  clean before this documentation-only correction
 
 ## Main-only GitHub Flow configuration
 
@@ -837,6 +835,95 @@ and only then update `MaduroLabs/ruseact-example`.
   M5.6
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
+
+## M5.5-CORRECTION-S1-S2 task checkpoint
+
+- Checkpoint state: the reviewed corrective implementation is anchored to
+  immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Prior AG-15
+  and AG-16 implementation evidence records PASS for S1, S2, and assertion
+  integrity at that revision. This documentation correction has no
+  self-referential containing-commit SHA; no push, PR, or CI run has been
+  performed for it.
+- Branch and provenance: `feature/m5.5-corrective-s1-s2`, based on
+  `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`. The candidate
+  chain is `aae5fb3757a476d8b56307a3b5ad0764ff097ae3`, then
+  `45542aa5d26aad359b007fccf202fe069bf35340`, then
+  `b1792bf33be6eb75f55a2bfe18f53575a8a26181`, then
+  `269c35c1029873d27a324307be2c92b6401f96ab`, then the reviewed
+  implementation revision `f5aecc06b19668a59989a86143d33c6783690998`.
+  The final documentation-candidate SHA is intentionally not recorded here;
+  it belongs only in external review, PR, and hosted-CI provenance.
+- Historical review provenance: AG-15's terminal blind review was
+  `CHANGES_REQUIRED` for O1–O6, R1, and S1–S4. AG-16's terminal review
+  retained `CHANGES_REQUIRED` findings for the pre-correction candidate's
+  historical defect classes and supplied corrected-path PASS evidence for the
+  resolved classes. S1 and S2 were the remaining corrected-revision findings
+  requiring reconciliation; the supplied corrective-candidate evidence records
+  both S1 and S2 as PASS.
+- Historical supplied S1 evidence covers same-root report-callback writes
+  becoming host-task continuations, consumption of the root safety budget,
+  pause at exhaustion, diagnostic delivery, and preservation of authoritative
+  pending work. Historical supplied S2 evidence covers unavailable
+  pre-snapshot progress remaining undefined, structured automatic error
+  delivery despite hostile progress metadata, explicit structured failure
+  without duplicate automatic delivery, and safe handling of throwing progress
+  accessors.
+- Reviewed implementation provenance: AG-15 and AG-16 independently supplied
+  PASS findings for S1, S2, and assertion integrity on
+  `f5aecc06b19668a59989a86143d33c6783690998`. The earlier disputed S1/S2
+  findings remain preserved as historical evidence for the older revisions.
+- Supplied validation, not rerun by this documentation correction: TypeScript
+  typecheck PASS; browser-harness syntax and diff checks PASS; elevated
+  Chromium `154.0.8037.57` passed `544` checks, including corrective S1/S2
+  coverage. This remains supplied evidence; hosted CI and human approval are
+  still required.
+- M5.5 F01/F02 corrective evidence is separately recorded as a pending
+  candidate. F01 covers same-root observer-generated writes becoming bounded
+  host-task continuations, consuming the root continuation budget, pausing at
+  exhaustion, and preserving authoritative pending work. F02 covers deriving
+  progress only from binding-owned post-snapshot provenance: pre-snapshot
+  failures retain unavailable metrics, while post-snapshot failures retain
+  exact consumed progress. AG-12 recorded structured QA PASS for F01/F02 and
+  assertion integrity PASS.
+- The supplied elevated generated-WASM Chromium coordinator suite passed `566`
+  checks for the F01/F02 candidate. This result was not rerun by the
+  documentation update. The frozen pnpm install remains blocked by the
+  read-only InstaBox pnpm store operation lock, and the default sandbox cannot
+  bind the temporary loopback server (`listen EPERM`); supported elevation was
+  required for the browser result.
+- The F01/F02 candidate remains pending until AG-17 commits it and reviewers
+  inspect the committed diff. The containing documentation candidate SHA is
+  intentionally not recorded in tracked docs. M5.6 performance/distribution
+  validation and M5.7 release readiness remain out of scope.
+- The earlier F01/F02 record and its supplied 566-check result remain
+  historical evidence. The follow-up F01/F03 candidate adds exact real-runtime
+  coverage for an empty `beginBatch()`/`endBatch()` with no pending work before
+  a same-root `onExecutionReport` write, and records F03's reproduced reused-
+  error identity failure plus the result-local provenance fix. The fix keeps
+  progress attached to the fresh flush result, preventing stale counts from
+  crossing flushes or roots while preserving the original structured error.
+- Final supplied evidence used `RUSEACT_BROWSER_BINDGEN_OUT=target/m5.5-s1-s2-browser-bindgen node scripts/test_browser_coordinator.mjs`; Chromium `154.0.8037.57` passed `584` checks with exit code `0` and no failures. This command was not rerun by the documentation update. TypeScript typecheck was not rerun because the frozen pnpm install remains blocked by the read-only InstaBox store operation lock; no dependency or lockfile change is implied.
+- The F01/F03 follow-up remains pending until its candidate is committed and
+  reviewers inspect the complete diff. No future containing commit SHA is
+  recorded in tracked docs. M5.6 performance/distribution validation and M5.7
+  release readiness remain out of scope.
+- Executed checkpoint evidence: a read-only worktree check immediately before
+  this edit observed the candidate checkout clean apart from the pre-existing
+  user README change. This edit is limited to the six allowlisted governance,
+  contract, evaluation, knowledge, evidence, and progress records; no
+  production files, tests, GitHub state, push, PR, or CI state were changed.
+- Owners: the current feature branch owns the M5.5 corrective implementation;
+  AG-15 and AG-16 own independent review/reconciliation; AG-20 owns this
+  checkpoint; a human reviewer owns final approval and merge. M5.6 remains out
+  of scope.
+- Limitations and recovery: this checkpoint does not modify child-agent
+  records, the open follow-up, the sibling example repository, production
+  code, tests, or validation artifacts. Review the complete documentation diff
+  against the immutable implementation revision, preserve the historical
+  findings above, and place any final documentation-candidate SHA only in
+  external review, PR, or hosted-CI provenance. Any failed check returns the
+  task to validation; do not bypass review, branch protection, or the M5.6
+  scope boundary.
 
 ## Multi-agent engineering infrastructure checkpoint
 

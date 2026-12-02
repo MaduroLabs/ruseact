@@ -7,7 +7,10 @@ import type {
   ReactiveRuntime,
   ReactiveWorkState,
 } from "ruseact";
-import type { BindingFlushReport } from "./bindings.js";
+import {
+  readBindingFailureProgress,
+  type BindingFlushReport,
+} from "./bindings.js";
 
 export type CoordinatorExecutionState =
   | "inactive"
@@ -281,10 +284,33 @@ export function measureExecutionDuration(startedAt: ExecutionTimeSample | undefi
   return finishedAt.value - startedAt.value;
 }
 
-function numericField(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : undefined;
+function safeErrorForDelivery(error: CoreError): CoreError {
+  const copy: Record<string, unknown> = {};
+  try {
+    for (const field of Object.keys(error as object)) {
+      try {
+        copy[field] = (error as unknown as Record<string, unknown>)[field];
+      } catch {
+        // A hostile error field must not prevent structured error delivery.
+      }
+    }
+  } catch {
+    // Fall through to the minimum safe CoreError below.
+  }
+  copy.kind = copy.kind === "operational" ? "operational" : "internal";
+  copy.code = typeof copy.code === "string" ? copy.code : "coordinator_execution_failed";
+  copy.operation = typeof copy.operation === "string" ? copy.operation : "automatic_flush";
+  return copy as unknown as CoreError;
+}
+
+interface ExecutionFailureProgress {
+  readonly drainedCount: number;
+  readonly executedCount: number;
+  readonly skippedCount: number;
+}
+
+function failureProgress(result: CoreResult<unknown>): ExecutionFailureProgress | undefined {
+  return readBindingFailureProgress(result);
 }
 
 export function createRootExecutionCoordinator(
@@ -585,6 +611,14 @@ export function createRootExecutionCoordinator(
     if (!lifecycleActive || !schedulingEnabled || !rootIsMounted(isMounted)) {
       return success(undefined);
     }
+    if (deliveringExecutionReport) {
+      // Report delivery is one host-local quiescence boundary. Notifications
+      // from a callback-owned batch must be observed only after the callback
+      // returns, so they cannot schedule or reset the continuation chain from
+      // inside the report callback.
+      rememberDeferredRequest(kind);
+      return success(undefined);
+    }
     const state = observeWorkState("coordinator_observe_work_state");
     if (!state.ok) {
       reportObservationFailure(state, "manual");
@@ -644,15 +678,12 @@ export function createRootExecutionCoordinator(
         status: executionState,
       };
     }
-    const error = result.error as CoreError & Record<string, unknown>;
-    const pendingCount = numericField(error.pendingCount);
-    const executedCount = numericField(error.executedCount);
-    const skippedCount = numericField(error.skippedCount);
+    const progress = failureProgress(result);
     return {
       trigger,
-      drainedCount: pendingCount,
-      executedCount,
-      skippedCount,
+      drainedCount: progress?.drainedCount,
+      executedCount: progress?.executedCount,
+      skippedCount: progress?.skippedCount,
       durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0,
       continuationCount,
       status: executionState,
@@ -690,6 +721,16 @@ export function createRootExecutionCoordinator(
     } finally {
       deliveringExecutionReport = false;
     }
+  }
+
+  function finishExecutionReportDelivery(deferredQuiescence: boolean): void {
+    if (!deferredQuiescence || deliveringExecutionReport) {
+      return;
+    }
+    // Report callbacks run in the same host-local execution turn as the
+    // completed snapshot. Let any callback-generated write become a host-task
+    // continuation before resetting the chain's safety accounting.
+    requestFromAuthoritativeState("host-task");
   }
 
   function runScheduled(current: { readonly id: number; readonly epoch: number; readonly kind: CoordinatorRequestKind }): void {
@@ -743,25 +784,28 @@ export function createRootExecutionCoordinator(
 
     if (!result.ok) {
       runInHostExecutionContext(() => {
+        const deliveryError = safeErrorForDelivery(result.error);
         stopScheduling("faulted");
         deliverExecutionReport(executionReport(current.kind, result, durationMs));
         addDiagnostic({
           kind: "execution",
-          code: result.error.code,
-          operation: result.error.operation,
+          code: deliveryError.code,
+          operation: deliveryError.operation,
           trigger: current.kind,
-          cause: result.error,
+          cause: deliveryError,
         });
         deliverExecutionError({
-          code: result.error.code,
+          code: deliveryError.code,
           trigger: current.kind,
-          error: result.error,
+          error: deliveryError,
         });
       });
       return;
     }
-    runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false));
+    const deferredQuiescence = onExecutionReport !== undefined;
+    runInHostExecutionContext(() => coordinateAfterFlush(current.kind, false, deferredQuiescence));
     deliverExecutionReport(executionReport(current.kind, result, durationMs));
+    finishExecutionReportDelivery(deferredQuiescence);
   }
 
   function deliverExecutionError(event: CoordinatorExecutionError): void {
@@ -805,6 +849,7 @@ export function createRootExecutionCoordinator(
   function coordinateAfterFlush(
     trigger: CoordinatorRequestKind | "manual",
     preservePaused: boolean,
+    deferQuiescence = false,
   ): void {
     const after = observeWorkState("automatic_flush_postflight");
     if (!after.ok) {
@@ -829,6 +874,10 @@ export function createRootExecutionCoordinator(
     }
     if (preservePaused || executionState === "paused") {
       executionState = "paused";
+      return;
+    }
+    if (deferQuiescence && executionState !== "faulted") {
+      executionState = "idle";
       return;
     }
     settleAuthoritativeQuiescence(after.value);
@@ -965,8 +1014,10 @@ export function createRootExecutionCoordinator(
       deliverExecutionReport(executionReport("manual", result, durationMs));
       return;
     }
-    coordinateAfterFlush("manual", executionState === "paused");
+    const deferredQuiescence = onExecutionReport !== undefined;
+    coordinateAfterFlush("manual", executionState === "paused", deferredQuiescence);
     deliverExecutionReport(executionReport("manual", result, durationMs));
+    finishExecutionReportDelivery(deferredQuiescence);
   }
 
   function deactivate(): CoreResult<void> {

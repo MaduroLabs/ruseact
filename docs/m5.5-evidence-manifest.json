@@ -79,6 +79,62 @@
     "frozenDecisions": "preserved; no ABI or scheduler architecture changes",
     "hosted": "run 46571951849 passed all 11 jobs at validationHead"
   },
+  "correctionCandidate": {
+    "status": "pending-candidate",
+    "scope": "M5.5 F01/F02/F03 corrective evidence only",
+    "reviewedImplementationRevision": "f5aecc06b19668a59989a86143d33c6783690998",
+    "findings": [
+      {
+        "id": "F01",
+        "status": "PASS",
+        "classification": "AG-12-structured-QA-reviewed",
+        "claim": "Same-root observer-generated writes become bounded host-task continuations, consume the root continuation budget, pause the root at exhaustion, and preserve authoritative pending work."
+      },
+      {
+        "id": "F02",
+        "status": "PASS",
+        "classification": "AG-12-structured-QA-reviewed",
+        "claim": "Execution progress is derived only from binding-owned post-snapshot provenance; pre-snapshot failures preserve the underlying structured error with unavailable metrics, while post-snapshot failures preserve exact consumed progress."
+      },
+      {
+        "id": "F03",
+        "status": "PASS",
+        "classification": "generated-wasm-chromium-verified",
+        "claim": "A reused structured pre-snapshot drain error does not inherit binding progress from an earlier flush; progress provenance is local to the fresh flush result while the original structured error identity remains preserved."
+      }
+    ],
+    "review": {
+      "agent": "AG-12",
+      "qa": "PASS",
+      "assertionIntegrity": "PASS"
+    },
+    "suppliedValidation": {
+      "status": "PASS",
+      "suite": "elevated generated-WASM Chromium coordinator suite",
+      "browser": "Chromium 154.0.8037.57",
+      "checks": 566,
+      "execution": "supplied evidence; not rerun by this documentation update"
+    },
+    "finalEvidence": {
+      "status": "PASS",
+      "command": "RUSEACT_BROWSER_BINDGEN_OUT=target/m5.5-s1-s2-browser-bindgen node scripts/test_browser_coordinator.mjs",
+      "suite": "generated-WASM Chromium coordinator suite",
+      "browser": "Chromium 154.0.8037.57",
+      "checks": 584,
+      "exitCode": 0,
+      "failures": 0,
+      "coverage": "F01 exact empty beginBatch/endBatch with no pending work before the same-root onExecutionReport write; F03 reproduced reused-error identity failure and verified result-local provenance fix.",
+      "execution": "supplied final evidence; not rerun by this documentation update"
+    },
+    "limitations": [
+      "The frozen pnpm install remains blocked by the read-only InstaBox pnpm store operation lock; no dependency or lockfile change is implied.",
+      "TypeScript typecheck was not rerun by this documentation-only update because the frozen pnpm install is blocked by the read-only store operation lock; the existing typecheck result remains historical evidence.",
+      "The default sandbox cannot bind the browser fixture's temporary loopback server (listen EPERM); the 566-check browser result required supported elevation.",
+      "Hosted CI and human review remain required before this candidate is accepted."
+    ],
+    "scopeBoundary": "M5.6 performance/distribution validation and M5.7 release readiness are excluded; this candidate does not claim benchmark, scheduling, or release completion.",
+    "provenanceNote": "The containing documentation candidate SHA is intentionally not recorded in tracked docs. AG-17 must commit the pending candidate and reviewers must inspect the committed diff; until then these F01/F02/F03 corrections remain candidate evidence only."
+  },
   "limitations": [
     "The local host runs Node 22.23.3 while the repository engine pin is Node 24.22.3; hosted CI is authoritative for the pinned environment.",
     "Local Chromium localhost binding required supported permission escalation.",

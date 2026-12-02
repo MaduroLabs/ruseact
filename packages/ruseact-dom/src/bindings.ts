@@ -119,6 +119,33 @@ interface ProgressFields {
   readonly skippedCount: number;
 }
 
+export interface BindingFailureProgress {
+  readonly drainedCount: number;
+  readonly executedCount: number;
+  readonly skippedCount: number;
+}
+
+// Progress is an internal property of one binding-flush result, not metadata
+// that can be inferred from an arbitrary CoreError. Keeping it on the fresh
+// result wrapper makes provenance local to the flush invocation and prevents
+// a reused runtime error object from carrying progress into another flush.
+const BINDING_FAILURE_PROGRESS = Symbol("ruseact.bindingFailureProgress");
+
+type BindingFlushResult = CoreResult<unknown> & {
+  readonly [BINDING_FAILURE_PROGRESS]?: BindingFailureProgress;
+};
+
+export function readBindingFailureProgress(result: CoreResult<unknown>): BindingFailureProgress | undefined {
+  if (!isObject(result)) {
+    return undefined;
+  }
+  try {
+    return (result as BindingFlushResult)[BINDING_FAILURE_PROGRESS];
+  } catch {
+    return undefined;
+  }
+}
+
 const ACTIVE_RUNTIME_CONTEXTS = new WeakMap<object, BindingContext>();
 
 function success<T>(value: T): CoreResult<T> {
@@ -241,6 +268,19 @@ function callHost(
 
 function progressError(error: CoreError, progress: ProgressFields): CoreError {
   return { ...error, ...progress } as CoreError;
+}
+
+function failureWithProgress<T>(error: CoreError, progress: ProgressFields): CoreResult<T> {
+  const result = failure<T>(error) as BindingFlushResult;
+  Object.defineProperty(result, BINDING_FAILURE_PROGRESS, {
+    value: {
+      drainedCount: progress.pendingCount,
+      executedCount: progress.executedCount,
+      skippedCount: progress.skippedCount,
+    } satisfies BindingFailureProgress,
+    enumerable: false,
+  });
+  return result as CoreResult<T>;
 }
 
 function validateRuntime(runtime: ReactiveCore): void {
@@ -394,7 +434,9 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
     if (record.kind === "binding") {
       const target = validateTarget(record.target, "binding_target");
       if (!target.ok) {
-        return failure(progress === undefined ? target.error : progressError(target.error, progress));
+        return failure(progress === undefined
+          ? target.error
+          : progressError(target.error, progress));
       }
     }
 
@@ -405,22 +447,25 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
       const converted = errorFromThrown(
         error,
         record.kind === "binding" ? "execute_binding" : "execute_structural",
-        progress,
       );
-      return failure(converted);
+      return failure(progress === undefined
+        ? converted
+        : progressError(converted, progress));
     }
     if (!isCoreResult(result)) {
-      return failure(
-        internalError(
-          "invalid_update_result",
-          record.kind === "binding" ? "execute_binding" : "execute_structural",
-          `${record.kind} update must return a CoreResult`,
-          progress,
-        ),
+      const invalidResult = internalError(
+        "invalid_update_result",
+        record.kind === "binding" ? "execute_binding" : "execute_structural",
+        `${record.kind} update must return a CoreResult`,
       );
+      return failure(progress === undefined
+        ? invalidResult
+        : progressError(invalidResult, progress));
     }
     if (!result.ok) {
-      return failure(progress === undefined ? result.error : progressError(result.error, progress));
+      return failure(progress === undefined
+        ? result.error
+        : progressError(result.error, progress));
     }
     return success(undefined);
   }
@@ -615,7 +660,10 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
     try {
       const drained = callCore("drain_pending_bindings", () => runtime.drainPendingComputations());
       if (!drained.ok) {
-        return drained as CoreResult<BindingFlushReport>;
+        // Always return a fresh flush result. The runtime may deliberately
+        // reuse its structured error object, but that must not reuse a prior
+        // flush invocation's internal progress provenance.
+        return failure(drained.error);
       }
       const pending = Array.from(drained.value);
       const records: DispatchRecord[] = [];
@@ -657,27 +705,33 @@ export function createBindingContext(host: HostContext, runtime: ReactiveCore): 
             skippedCount += 1;
             continue;
           }
-          return failure(
-            internalError(
-              record.cleanupFailed ? "binding_cleanup_failed" : "unknown_pending_binding",
-              "flush",
-              record.cleanupFailed
-                ? "a pending computation failed renderer-managed disposal"
-                : "pending computation is no longer live without verified renderer disposal",
+          return failureWithProgress(
+            progressError(
+              internalError(
+                record.cleanupFailed ? "binding_cleanup_failed" : "unknown_pending_binding",
+                "flush",
+                record.cleanupFailed
+                  ? "a pending computation failed renderer-managed disposal"
+                  : "pending computation is no longer live without verified renderer disposal",
+              ),
               progress,
             ),
+            progress,
           );
         }
         const updated = execute(record, progress);
         if (!updated.ok) {
           if (record.kind === "structural") {
-            return failure(updated.error);
+            return failureWithProgress(updated.error, progress);
           }
           const cleanup = cleanupRecord(record);
-          return failure(cleanup.ok ? updated.error : {
+          if (cleanup.ok) {
+            return failureWithProgress(updated.error, progress);
+          }
+          return failureWithProgress({
             ...updated.error,
             cleanupCode: cleanup.error.code,
-          } as CoreError);
+          } as CoreError, progress);
         }
         executedCount += 1;
       }

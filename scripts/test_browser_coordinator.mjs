@@ -918,11 +918,13 @@ function browserPage() {
             // notification observers. The callback itself contains no test
             // assertions; outcomes are checked after the bounded drain.
             if (indirectSameRootCallbacks <= 8) {
+              // Exercise an empty real-runtime batch before the changed write.
               const began = indirectSameRootRuntime.beginBatch();
               indirectSameRootBegins.push(began);
-              if (began.ok) {
+              const ended = indirectSameRootRuntime.endBatch();
+              indirectSameRootEnds.push(ended);
+              if (began.ok && ended.ok) {
                 indirectSameRootWrites.push(indirectSameRootRuntime.set(indirectSameRootSignal, indirectSameRootCallbacks + 1));
-                indirectSameRootEnds.push(indirectSameRootRuntime.endBatch());
               }
             }
           },

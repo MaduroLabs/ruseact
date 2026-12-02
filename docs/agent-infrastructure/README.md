@@ -40,8 +40,10 @@ Codex upgrade before treating native custom-agent activation as verified.
   code in this PR.
 - [`activation-readiness.json`](activation-readiness.json) separates
   infrastructure existence, implementation completeness, native verification,
-  and activation readiness. The current record explicitly selects the
-  human-approved `process-enforced` mode without claiming native verification.
+  and activation readiness. The current human-approved mode is `disabled`:
+  Main Codex owns tasks directly, sub-agents are opt-in only, and mandatory
+  internal orchestration/review gates are inactive. D01–D20 and the records
+  remain preserved for a future explicitly authorized activation.
 
 The validation entry point is:
 

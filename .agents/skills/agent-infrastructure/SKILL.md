@@ -26,8 +26,11 @@ and the task packet before acting.
    Use the native `multi_agent_v1` backend when available. Pass role records as
    context when named dispatch is unavailable, and label that fallback
    explicitly rather than claiming descriptors are native registrations.
-6. Keep AG-01 as the only engineering delegator. Reviewers are read-only and
-   cannot modify the candidate revision they inspect.
+6. Read the activation mode before invoking any sub-agent. In `disabled` mode,
+   do not spawn or delegate; Main Codex owns the task directly. In an
+   explicitly human-authorized active mode, keep AG-01 as the only engineering
+   delegator and keep reviewers read-only; reviewers cannot modify the
+   candidate revision they inspect.
 7. Record facts, hypotheses, failed experiments, and blocked capabilities
    separately in the execution report.
 8. Promote task knowledge to project or canonical knowledge only after source
@@ -36,9 +39,13 @@ and the task packet before acting.
    owns delegated GitHub operations and never merges or enables auto-merge.
 10. Read the activation mode from `activation-readiness.json`: `disabled`,
     `process-enforced`, or `native-verified`.
-11. In `process-enforced` mode, enforce typed packets, canonical policy,
-    independent review, protected Git workflow, and human approval without
-    claiming native ACLs. `native-verified` requires new evidence and approval.
+11. In `disabled` mode, treat the registry and skills as preserved reference
+    infrastructure only; do not require internal orchestration or independent
+    reviewer gates. External review, protected Git workflow, and human
+    approval remain required. In `process-enforced` mode, enforce typed
+    packets, canonical policy, independent review, protected Git workflow,
+    and human approval without claiming native ACLs. `native-verified`
+    requires new evidence and approval.
 
 ## Scope and permission boundary
 

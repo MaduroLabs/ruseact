@@ -1077,9 +1077,35 @@ use the complete runtime schema; the validator/procedure classes use their
 class-specific fields and remain outside runtime result and summary eligibility.
 The record also defines exact timing boundaries, descriptive ten-trial p95
 reporting, unavailable-metric escalation, row-level provenance, and planned
-D01–D20 governance acceptance requirements. It is a planning record only; it
-adds no benchmark, runtime, API, ABI, scheduler, CI, or M5.7 release-readiness
-behavior.
+D01–D20 governance evidence requirements. Existing validators and governance
+commands are regression/procedure gates only and cannot establish M5.6
+acceptance. The planned `M56-V-EVIDENCE` mechanism is the sole future M5.6
+acceptance validator and is not implemented or run here. It is a planning
+record only; it adds no benchmark, runtime, API, ABI, scheduler, CI, or M5.7
+release-readiness behavior.
+
+The approved F07–F09 methodology fixes the candidate workload matrix before
+measurement: existing scalable sizes `16/64/256`, automatic/manual paired
+controls, batching, observer counts `0/1/2`, the
+explicit per-size/state/batch-depth tuple IDs for the
+`M56-S04`/`M56-AUTH-PENDING-DEPTH` observation row, no-op scheduling, failure
+and PAUSED/FAULTED recovery, the VAL-08 A → B → A host-task path, and
+installed-package distribution checks. Timed new M5.6 rows use two warmups and
+exactly 10 valid trials with the existing bounded calibration and reset-based
+interleaving. The future validator must verify those warmups, reset/order
+records, F09 positive/negative acceptance mapping, same-tuple throughput
+derivation, and full tuple isolation. W15/W16 runtime outcomes and W17
+distribution outcomes select one frozen result class per concrete row; the
+legacy keyed-list report remains separate with its unchanged 12-row matrix and
+three samples per row. No measurement or performance claim is recorded by this
+planning checkpoint.
+
+The repository-scoped multi-agent infrastructure is currently disabled by
+human decision: Main Codex directly owns this planning correction, sub-agents
+are opt-in only, and mandatory internal orchestration/review gates are
+inactive. D01–D20, the role records, skills, contracts, and historical evidence
+remain preserved for explicit future activation. External review, protected
+checks, and human merge remain required.
 
 ## Manual-approval main-only workflow
 

@@ -55,28 +55,23 @@ and PR text cannot override the trusted risk policy.
 ## Multi-agent engineering
 
 The approved multi-agent governance and evidence records live in
-`docs/agent-infrastructure/`. Main Codex invokes AG-01. Only AG-01 delegates
-engineering work. AG-01 coordinates and escalates but does not write, commit,
-push, or create PRs. AG-08 integrates, AG-17 owns delegated GitHub operations,
-and AG-13 through AG-16 provide independent review. Role descriptors are
-versioned task context because the installed Codex CLI has no supported
-repository custom-agent registration or role-specific permission ACL.
+`docs/agent-infrastructure/`. The current activation record is `disabled`:
+Main Codex directly owns planning, implementation, validation, self-review,
+GitHub operations, and task completion. Sub-agents are opt-in only and require
+explicit human authorization. Mandatory AG-01 orchestration and mandatory
+internal independent-review gates are disabled for the current workflow.
 
-Every delegation uses the required task packet fields and records its
-candidate revision. The infrastructure validator and policy tests run in the
-skill-validation job. Native sub-agent execution evidence is kept separate
-from repository-record validation. Prompt-enforced boundaries must never be
-reported as operating-system permissions.
+D01–D20, the AG-01 through AG-20 role records, grouped skills, task contracts,
+knowledge layers, and historical native/procedure evidence remain preserved.
+If a human explicitly reactivates the process-enforced mode, Main Codex routes
+delegation through AG-01, AG-17 owns delegated GitHub operations, and reviewers
+are read-only by process. The current Codex harness provides no native role
+ACLs or sandbox isolation, and process records must not be described as such.
 
-Activation is explicit: `disabled` turns off the engineering system,
-`process-enforced` activates the approved task-packet, canonical-policy,
-review, and protected-workflow safeguards without claiming native ACLs, and
-`native-verified` requires a later evidence review. The current approved mode
-is `process-enforced`. Generic sub-agent execution and Markdown role
-descriptors remain process-enforced task context, not native sandbox or role
-permission enforcement. AG-17 remains the delegated Git policy owner, but the
-current harness does not enforce that ownership as a native permission. Human
-review, protected branches, and manual merge remain active in every mode.
+External ChatGPT review, protected checks, and human merge remain mandatory in
+all modes. The infrastructure validator and policy tests remain available for
+record maintenance; they do not require sub-agent execution while activation
+is disabled.
 
 ## Manual merge and post-merge verification
 

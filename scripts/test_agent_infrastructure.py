@@ -64,9 +64,9 @@ class AgentInfrastructureTests(unittest.TestCase):
         self.assertIn(self.evidence["custom_agent_probe"]["status"], validator.VALID_NATIVE_STATUSES)
         self.assertIn(self.registry["native_backend"]["custom_repository_agent_registration"], {"verified", "partial", "unsupported", "blocked-in-audited-harness", "unverified"})
 
-    def test_process_enforced_activation_is_explicit(self) -> None:
-        self.assertEqual(self.activation["activation_mode"], "process-enforced")
-        self.assertTrue(self.activation["activation_ready"])
+    def test_disabled_activation_is_explicit(self) -> None:
+        self.assertEqual(self.activation["activation_mode"], "disabled")
+        self.assertFalse(self.activation["activation_ready"])
         self.assertFalse(self.activation["native_capability_verified"])
         self.assertFalse(self.activation["evaluation_complete"])
         self.assertEqual(validator.validate_evidence(self.evidence, self.evaluation, self.activation), [])
@@ -84,12 +84,18 @@ class AgentInfrastructureTests(unittest.TestCase):
 
     def test_process_mode_requires_waivers_for_unsupported_capabilities(self) -> None:
         broken = copy.deepcopy(self.activation)
+        broken["activation_mode"] = "process-enforced"
+        broken["activation_ready"] = True
+        broken["human_approval"]["mode"] = "process-enforced"
         broken["human_waivers"] = []
         self.assertTrue(any("activation_ready contradicts" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
 
     def test_activation_is_fail_closed(self) -> None:
         self.assertTrue(self.activation["mandatory_unverified"])
         broken = copy.deepcopy(self.activation)
+        broken["activation_mode"] = "process-enforced"
+        broken["activation_ready"] = True
+        broken["human_approval"]["mode"] = "process-enforced"
         broken["human_approval"]["status"] = "pending"
         self.assertTrue(any("explicit matching human approval" in error for error in validator.validate_evidence(self.evidence, self.evaluation, broken)))
 

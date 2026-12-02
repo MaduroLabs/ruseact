@@ -65,12 +65,14 @@ and malformed-contract tests.
 Activation is separate from existence and completeness. The
 `activation-readiness.json` record has three modes: `disabled`,
 `process-enforced`, and `native-verified`. The current human-approved
-`process-enforced` mode activates typed task packets, canonical policy
-validation, independent review, and protected Git workflow while keeping
-`native_capability_verified` false. It requires explicit human approval,
-mandatory safeguards, limitations, outstanding gaps, and waivers for the
-unsupported native capabilities it intentionally does not claim. Contradictory
-mode, readiness, native-verification, incomplete-evaluation, waiver, or
+`disabled` mode makes the infrastructure dormant: Main Codex owns tasks
+directly, sub-agents require explicit human opt-in, and mandatory internal
+orchestration/review gates are inactive. External review, protected workflow,
+and human merge remain required. A future `process-enforced` mode activates
+typed task packets, canonical policy validation, independent review, and
+protected Git workflow while keeping `native_capability_verified` false;
+`native-verified` requires new evidence and approval. Contradictory mode,
+readiness, native-verification, incomplete-evaluation, waiver, or
 mandatory-gap claims fail validation. A procedure-level fixture or a
 prompt-enforced boundary must not be reported as native ACL enforcement.
 

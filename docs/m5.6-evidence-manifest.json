@@ -60,6 +60,755 @@
       "the separate ruseact-example repository"
     ]
   },
+  "m56F07WorkloadMatrix": {
+    "status": "planned-not-run",
+    "matrixId": "M56-F07-W01-W17",
+    "source": "M56-F07 methodology matrix approved with the F07-F09 documentation packet",
+    "rowCount": 17,
+    "acceptanceValidator": "M56-V-EVIDENCE",
+    "existingValidatorBoundary": "Existing benchmark, distribution, infrastructure, workflow, and skill commands remain regression or procedure gates only; none establishes M5.6 acceptance.",
+    "sharedPolicy": {
+      "warmups": 2,
+      "measuredTrials": 10,
+      "trialIndices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "p95": "nearest-rank ceil(0.95 * 10) over the same ten valid measured rows for one metric/scenario/workload/mode/environment tuple; descriptive sample statistic only",
+      "interleaving": "Paired rows use the same declared fixture, size, source revision, environment, calibration policy, and correctness assertions; exact order is recorded. W01/W02, W03/W04, W05/W06, W08/W09, W10/W11, and W12/W13 rotate the starting member. W08/W09 require comparison_group, fixture_tuple, and reset metadata, but do not require triad metadata. W14-W16 require those same fields plus triad metadata; their explicit W14-first exception uses W14 → W15 → W16 on odd measured trials and W14 → W16 → W15 on even measured trials. All paired rows remain separate summaries and are never pooled.",
+      "throughput": "Derive only from the declared completed operation count divided by the duration from that same trial and tuple; retain the count and formula and make no absolute threshold or framework-comparison claim.",
+      "tupleIsolation": "Key every raw row and summary by metric, scenario, workload, layer, execution mode, fixture/control values, source/candidate revision, and environment; reject pooling across unlike tuples.",
+      "provenance": "Every row and summary carries source/candidate revision, environment, artifact path/hash, validator output, and exact raw-row links; the containing documentation candidate SHA remains intentionally omitted.",
+      "unavailableMetricRule": "Unavailable is an explicit metric state, not zero or pass. If a required observation or timing boundary cannot be collected, retain the reason and escalation, exclude the row from summaries, and do not impute a value."
+    },
+    "authoritativeObservation": {
+      "scenarioId": "M56-S04",
+      "metricId": "M56-AUTH-PENDING-DEPTH",
+      "domain": "authoritative-work-state-observation",
+      "layer": "runtime-observation-boundary",
+      "fixtureSizes": [16, 64, 256],
+      "tupleKey": ["fixtureSize", "hasPendingWork", "batchDepth"],
+      "tuples": [
+        {
+          "id": "M56-S04-S16-IDLE-BD0",
+          "fixtureSize": 16,
+          "expectedObservation": {
+            "before": {"hasPendingWork": false, "batchDepth": 0},
+            "after": {"hasPendingWork": false, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S16-PENDING-BD0",
+          "fixtureSize": 16,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 0},
+            "after": {"hasPendingWork": true, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S16-PENDING-BD1",
+          "fixtureSize": 16,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 1},
+            "after": {"hasPendingWork": true, "batchDepth": 1},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S16-PENDING-BD2",
+          "fixtureSize": 16,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 2},
+            "after": {"hasPendingWork": true, "batchDepth": 2},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S64-IDLE-BD0",
+          "fixtureSize": 64,
+          "expectedObservation": {
+            "before": {"hasPendingWork": false, "batchDepth": 0},
+            "after": {"hasPendingWork": false, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S64-PENDING-BD0",
+          "fixtureSize": 64,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 0},
+            "after": {"hasPendingWork": true, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S64-PENDING-BD1",
+          "fixtureSize": 64,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 1},
+            "after": {"hasPendingWork": true, "batchDepth": 1},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S64-PENDING-BD2",
+          "fixtureSize": 64,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 2},
+            "after": {"hasPendingWork": true, "batchDepth": 2},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S256-IDLE-BD0",
+          "fixtureSize": 256,
+          "expectedObservation": {
+            "before": {"hasPendingWork": false, "batchDepth": 0},
+            "after": {"hasPendingWork": false, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S256-PENDING-BD0",
+          "fixtureSize": 256,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 0},
+            "after": {"hasPendingWork": true, "batchDepth": 0},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S256-PENDING-BD1",
+          "fixtureSize": 256,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 1},
+            "after": {"hasPendingWork": true, "batchDepth": 1},
+            "pending_queue_depth": "unavailable"
+          }
+        },
+        {
+          "id": "M56-S04-S256-PENDING-BD2",
+          "fixtureSize": 256,
+          "expectedObservation": {
+            "before": {"hasPendingWork": true, "batchDepth": 2},
+            "after": {"hasPendingWork": true, "batchDepth": 2},
+            "pending_queue_depth": "unavailable"
+          }
+        }
+      ],
+      "expectedObservation": {
+        "fields": ["hasPendingWork", "batchDepth"],
+        "beforeAndAfterMustMatchDeclaredTuple": true,
+        "pending_queue_depth": "unavailable",
+        "unavailableReason": "The current contract exposes work presence and batch depth, not a numeric pending queue count."
+      },
+      "executionMode": "automatic",
+      "pairing": {
+        "kind": "standalone-before-after-observation",
+        "sameTupleBeforeAndAfter": true,
+        "pairedRowIds": [],
+        "pooling": "Never pool with execution, notification, batching, failure, recovery, or distribution rows."
+      },
+      "boundary": {
+        "start": "Immediately before observeWorkState()",
+        "end": "After the returned hasPendingWork/batchDepth shape is validated",
+        "resultClass": "timed_success"
+      },
+      "assertions": [
+        "The returned shape contains the authoritative hasPendingWork and batchDepth fields.",
+        "Observation is non-destructive: it does not consume, reorder, clear, flush, or replay work.",
+        "The before and after authoritative state and any diagnostic are recorded independently of the duration."
+      ],
+      "acceptance": [
+        "M56-V-EVIDENCE accepts the row only with exact returned fields, raw observation timing, complete provenance, and two warmups followed by ten valid measured trials for each explicit size/state/depth tuple.",
+        "Numeric pending queue depth is recorded as unavailable because the current contract exposes presence and batch depth, not a numeric queue count.",
+        "A malformed or failed observation is an explicitly diagnosed expected_failure or blocked row; it cannot become a quiescence or queue-depth claim."
+      ],
+      "unavailableDepthHandling": {
+        "field": "pending_queue_depth",
+        "value": "unavailable",
+        "recordInstead": ["hasPendingWork", "batchDepth", "observation_before", "observation_after", "unavailable_reason"],
+        "prohibited": ["infer a count from hasPendingWork", "invent a scheduler counter", "add an ABI/API method", "consume or drain work to obtain a count"],
+        "escalation": "Escalate the unmet numeric-depth requirement to human review; do not expand M5.6 into API, ABI, or scheduler work."
+      },
+      "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+    },
+    "rows": [
+      {
+        "id": "M56-F07-W01",
+        "shortId": "W01",
+        "domain": "changed-write-latency",
+        "layer": "automatic-notification-to-binding",
+        "fixture": "changed-write fixture",
+        "sizes": [16, 64, 256],
+        "executionMode": "automatic",
+        "controlValues": {},
+        "pairedRowIds": ["M56-F07-W02"],
+        "pairingRule": "Same fixture and size as W02; retain separate automatic and manual summaries.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "Validated runtime notification-callback entry",
+          "end": "First automatic binding snapshot after authoritative preflight",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["No error or failure diagnostic.", "Idle at the declared quiescence boundary.", "Authoritative hasPendingWork=false and batchDepth=0 when observable; otherwise the quiescence claim is unavailable.", "No duplicate binding execution or replay.", "Declared work completes exactly once."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size tuple.", "p95 uses only those ten raw rows.", "M56-V-EVIDENCE accepts only with complete row and artifact provenance."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W02",
+        "shortId": "W02",
+        "domain": "changed-write-latency",
+        "layer": "manual-root-control-to-binding",
+        "fixture": "changed-write fixture",
+        "sizes": [16, 64, 256],
+        "executionMode": "manual",
+        "controlValues": {},
+        "pairedRowIds": ["M56-F07-W01"],
+        "pairingRule": "Same fixture and size as W01; explicit manual control remains a separate result tuple.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "Explicit manual flush entry after the same authoritative preflight boundary",
+          "end": "First binding snapshot",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["No error or failure diagnostic.", "Idle at the declared quiescence boundary.", "Authoritative pending and batch-depth fields are recorded when observable.", "No duplicate binding execution or replay.", "Declared work completes exactly once."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size tuple.", "Do not pool manual samples with W01 automatic samples.", "M56-V-EVIDENCE accepts only with complete row and artifact provenance."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W03",
+        "shortId": "W03",
+        "domain": "changed-write-throughput-and-scaling",
+        "layer": "automatic-notification-to-binding",
+        "fixture": "changed-write fixture",
+        "sizes": [16, 64, 256],
+        "executionMode": "automatic",
+        "controlValues": {"operationCount": "declared completed work"},
+        "pairedRowIds": ["M56-F07-W04"],
+        "pairingRule": "Same declared work and size as W04; throughput summaries remain separate by mode.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "W01 automatic notification-callback entry",
+          "end": "W01 first automatic binding snapshot after authoritative preflight",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["All W01 correctness assertions hold.", "Completed operation count is recorded from the same trial and tuple.", "Throughput formula and duration input are retained."],
+        "acceptance": ["Derive throughput as declared completed operations divided by the W01 duration.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Two warmups and exactly ten valid measured trials precede any p95 or throughput summary."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W04",
+        "shortId": "W04",
+        "domain": "changed-write-throughput-and-scaling",
+        "layer": "manual-root-control-to-binding",
+        "fixture": "changed-write fixture",
+        "sizes": [16, 64, 256],
+        "executionMode": "manual",
+        "controlValues": {"operationCount": "declared completed work"},
+        "pairedRowIds": ["M56-F07-W03"],
+        "pairingRule": "Same declared work and size as W03; throughput summaries remain separate by mode.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "W02 explicit manual flush entry",
+          "end": "W02 first binding snapshot after authoritative preflight",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["All W02 correctness assertions hold.", "Completed operation count is recorded from the same trial and tuple.", "Throughput formula and duration input are retained."],
+        "acceptance": ["Derive throughput as declared completed operations divided by the W02 duration.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Do not pool W04 samples with W03 samples."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W05",
+        "shortId": "W05",
+        "domain": "batched-changed-writes",
+        "layer": "automatic-outermost-batch-notification-to-binding",
+        "fixture": "batched changed-write fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"batchWidth": [1, 16, 64]},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W06"],
+        "pairingRule": "Same fixture, size, and batch width as W06; automatic and manual rows remain separate.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "Outermost-batch-completed notification-hint entry",
+          "end": "First automatic binding snapshot after authoritative preflight",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["One outermost completion produces the declared batch work.", "Batch width and completed operation count are recorded.", "No duplicate execution or replay.", "Pending and batch depth are recorded when observable."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials for every size/batch-width tuple.", "No manual pooling; p95 is per isolated tuple.", "M56-V-EVIDENCE requires the outermost-completion and no-duplicate assertions."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W06",
+        "shortId": "W06",
+        "domain": "batched-changed-writes",
+        "layer": "manual-batch-control-to-binding",
+        "fixture": "batched changed-write fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"batchWidth": [1, 16, 64]},
+        "executionMode": "manual",
+        "pairedRowIds": ["M56-F07-W05"],
+        "pairingRule": "Same fixture, size, and batch width as W05; explicit control remains separate.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "Matching explicit flush entry",
+          "end": "First binding snapshot",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["One explicit completion produces the declared batch work.", "Batch width and completed operation count are recorded.", "No duplicate execution or replay.", "Pending and batch depth are recorded when observable."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials for every size/batch-width tuple.", "Do not pool W06 with W05 or across batch widths.", "M56-V-EVIDENCE requires matching batch assertions and provenance."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W07",
+        "shortId": "W07",
+        "domain": "observer-overhead",
+        "layer": "notification-runtime-observer-path",
+        "fixture": "observer-enabled changed-write fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"observerCount": [0, 1, 2]},
+        "executionMode": "automatic",
+        "pairedRowIds": [],
+        "pairingRule": "Within-row control: observer count 0 is paired with counts 1 and 2; no manual pooling and each size/count tuple is isolated.",
+        "metricId": "M56-NOTIFY-FLUSH",
+        "boundary": {
+          "start": "Notification entry",
+          "end": "First binding snapshot for the same observer-count tuple",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["Observer count and callback work are recorded.", "No duplicate observer callback or binding execution.", "The same pending, batch-depth, status, and replay assertions apply at each count."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size/count tuple.", "Record exact within-row ordering and keep each observer-count summary separate.", "M56-V-EVIDENCE rejects pooled observer-count samples."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W08",
+        "shortId": "W08",
+        "domain": "VAL-08-cross-root-host-task-yielding",
+        "layer": "cross-root-host-task-continuation",
+        "fixture": "Root A to Root B to Root A generated-write fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"generatedWritesPerRoot": "declared"},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W09"],
+        "pairingRule": "Same declared work as W09, with W08 adding the bounded cross-root A-to-B-to-A host-task path.",
+        "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+        "fixture_tuple": {
+          "size": "same declared size",
+          "generatedWork": "same declared work/count as W09",
+          "sourceRevision": "same source revision",
+          "environment": "same environment and calibration policy"
+        },
+        "reset": {
+          "beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.",
+          "oddMeasuredTrial": ["reset", "W08", "reset", "W09"],
+          "evenMeasuredTrial": ["reset", "W09", "reset", "W08"],
+          "record": ["both reset boundaries", "exact member order"]
+        },
+        "metricId": "M56-VAL08-CROSS-ROOT",
+        "boundary": {
+          "start": "Initial notification entry",
+          "end": "Idle after the final A-to-B-to-A host-task continuation",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["Observed order is exactly Root A to Root B to Root A.", "The generated work crosses the host-task boundary.", "Callback identity and progress are independently recorded.", "Final state reaches the declared idle/quiescence boundary.", "No binding or continuation is replayed or duplicated."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size.", "Host-task yielding and callback identity are required evidence, not inferred from duration.", "M56-V-EVIDENCE rejects a generic benchmark pass without the VAL-08 assertions."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W09",
+        "shortId": "W09",
+        "domain": "VAL-08-single-root-control",
+        "layer": "single-root-continuation",
+        "fixture": "single-root continuation control",
+        "sizes": [16, 64, 256],
+        "controlValues": {"generatedWrites": "declared same work as W08"},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W08"],
+        "pairingRule": "Same work as W08 without the cross-root A-to-B-to-A path; remain a distinct control row.",
+        "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+        "fixture_tuple": {
+          "size": "same declared size",
+          "generatedWork": "same declared work/count as W08",
+          "sourceRevision": "same source revision",
+          "environment": "same environment and calibration policy"
+        },
+        "reset": {
+          "beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.",
+          "oddMeasuredTrial": ["reset", "W08", "reset", "W09"],
+          "evenMeasuredTrial": ["reset", "W09", "reset", "W08"],
+          "record": ["both reset boundaries", "exact member order"]
+        },
+        "metricId": "M56-VAL08-SINGLE-ROOT",
+        "boundary": {
+          "start": "Initial notification entry",
+          "end": "Idle after the final single-root continuation",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["Single-root continuation order and callback identity are recorded.", "Final state reaches the declared idle/quiescence boundary.", "Progress is complete without duplicate binding or continuation replay."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size.", "Keep the control separate from W08 and do not claim host-task yielding for W09.", "M56-V-EVIDENCE requires the declared control provenance."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W10",
+        "shortId": "W10",
+        "domain": "no-op-scheduling",
+        "layer": "automatic-scheduling-decision",
+        "fixture": "no-pending-work fixture",
+        "sizes": [0],
+        "controlValues": {"pendingWork": false},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W11"],
+        "pairingRule": "Same root fixture and no-work state as W11; automatic and manual no-op rows remain separate.",
+        "metricId": "M56-NOOP-SCHED",
+        "boundary": {
+          "start": "No-op hint/decision entry",
+          "end": "Decision or callback completion proving no flush",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["flush_count=0.", "No failure diagnostic or binding snapshot.", "Authoritative no-work state is unchanged.", "No replay or scheduled drain is inferred."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials for the no-work tuple.", "The no-op boundary proves a decision, not a fabricated zero-duration flush.", "M56-V-EVIDENCE requires the no-flush assertions."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W11",
+        "shortId": "W11",
+        "domain": "no-op-scheduling",
+        "layer": "manual-scheduling-decision",
+        "fixture": "no-pending-work fixture",
+        "sizes": [0],
+        "controlValues": {"pendingWork": false},
+        "executionMode": "manual",
+        "pairedRowIds": ["M56-F07-W10"],
+        "pairingRule": "Same root fixture and no-work state as W10; explicit manual no-op remains separate.",
+        "metricId": "M56-NOOP-SCHED",
+        "boundary": {
+          "start": "Explicit manual no-op flush entry",
+          "end": "Completion proving no binding snapshot",
+          "resultClass": "timed_success"
+        },
+        "assertions": ["flush_count=0.", "No failure diagnostic or binding snapshot.", "Authoritative no-work state is unchanged.", "No replay."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials for the no-work tuple.", "Do not pool with W10 or reinterpret no-op completion as execution latency.", "M56-V-EVIDENCE requires the no-flush assertions."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W12",
+        "shortId": "W12",
+        "domain": "partial-binding-fail-stop",
+        "layer": "automatic-binding-execution-to-faulted",
+        "fixture": "partial-binding failure fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"failingBindingPosition": "declared"},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W13"],
+        "pairingRule": "Same failure fixture and declared failing position as W13; failure rows are not pooled with success rows.",
+        "metricId": "M56-FAILSTOP-COST",
+        "boundary": {
+          "start": "Failure injection or failing automatic snapshot start",
+          "end": "FAULTED settlement and structured error delivery after guard release",
+          "resultClass": "expected_failure"
+        },
+        "assertions": ["Exact injected structured error and diagnostic are retained.", "Committed binding progress is recorded only within the established boundary.", "Status settles to FAULTED.", "No snapshot replay, retry, rollback, later flush, or resume."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size/failure-position tuple when the boundary is measurable.", "Expected failure is distinct from validation_rejection.", "A failure timing is descriptive evidence only; no success p95 or throughput claim is inferred."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W13",
+        "shortId": "W13",
+        "domain": "partial-binding-fail-stop",
+        "layer": "manual-binding-execution-to-faulted",
+        "fixture": "partial-binding failure fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"failingBindingPosition": "same declared position as W12"},
+        "executionMode": "manual",
+        "pairedRowIds": ["M56-F07-W12"],
+        "pairingRule": "Same failure fixture and declared failing position as W12; compare assertions, not unlike timing semantics.",
+        "metricId": "M56-FAILSTOP-COST",
+        "boundary": {
+          "start": "Explicit failing flush entry",
+          "end": "Structured error result and FAULTED settlement",
+          "resultClass": "expected_failure"
+        },
+        "assertions": ["Exact injected structured error and diagnostic are retained.", "Committed binding progress is recorded only within the established boundary.", "Status settles to FAULTED.", "No snapshot replay, retry, rollback, later flush, or resume."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size/failure-position tuple when the boundary is measurable.", "Compare W12 and W13 assertions only; do not pool their failure samples.", "M56-V-EVIDENCE rejects a generic validator failure in place of a runtime expected_failure."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W14",
+        "shortId": "W14",
+        "domain": "paused-establishment",
+        "layer": "work-state-or-continuation-safety",
+        "fixture": "pending-work pause-trigger fixture",
+        "sizes": [16, 64, 256],
+        "controlValues": {"pauseTrigger": "declared overflow, observation, or continuation-budget failure"},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W15", "M56-F07-W16"],
+        "pairingRule": "W15 and W16 use the same paused fixture and trigger; establishment remains separate from recovery.",
+        "comparison_group": "M56-PAUSED-S<size>-T<trigger>-R<source>",
+        "fixture_tuple": {
+          "size": "same pending-work size as W15/W16",
+          "pauseTrigger": "same declared pause trigger as W15/W16",
+          "sourceRevision": "same source revision",
+          "environment": "same environment and calibration policy"
+        },
+        "reset": {
+          "establishment": "Start from a fresh baseline and capture the exact settled PAUSED checkpoint.",
+          "recoveryMembers": "Create equivalent resets/clones from that checkpoint for W15 and W16.",
+          "record": ["fresh baseline", "settled PAUSED checkpoint", "each equivalent recovery reset"]
+        },
+        "triad": {
+          "members": ["M56-F07-W14", "M56-F07-W15", "M56-F07-W16"],
+          "establishWith": "M56-F07-W14",
+          "oddMeasuredTrial": ["W14", "W15", "W16"],
+          "evenMeasuredTrial": ["W14", "W16", "W15"],
+          "separateSummaries": true,
+          "pooling": "Never pool W14 establishment, W15 admission, or W16 end-to-end recovery."
+        },
+        "metricId": "M56-PAUSED-ESTABLISH",
+        "boundary": {
+          "start": "Declared pause trigger",
+          "end": "Settled PAUSED status and diagnostic",
+          "resultClass": "expected_failure",
+          "timing": "Only when the trigger boundary is measurable; otherwise duration is unavailable."
+        },
+        "assertions": ["Exact trigger and diagnostic are recorded.", "Status settles to PAUSED.", "Pending work and batch depth are retained when observable; numeric queue depth remains unavailable.", "No retry or replay before explicit recovery."],
+        "acceptance": ["Record the trigger, state, diagnostics, and unavailable timing reason when applicable.", "If timed, use two warmups and exactly ten valid measured trials per size/trigger tuple.", "M56-V-EVIDENCE rejects a pause claim without its authoritative observation or explicit unavailable reason."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W15",
+        "shortId": "W15",
+        "domain": "paused-recovery-admission",
+        "layer": "resume-to-accepted-scheduling-request",
+        "fixture": "same paused pending-work fixture as W14/W16",
+        "sizes": [16, 64, 256],
+        "controlValues": {},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W14", "M56-F07-W16"],
+        "pairingRule": "Same paused fixture as W14 and W16; admission and end-to-end recovery summaries remain separate.",
+        "comparison_group": "M56-PAUSED-S<size>-T<trigger>-R<source>",
+        "fixture_tuple": {
+          "size": "same pending-work size as W14/W16",
+          "pauseTrigger": "same declared pause trigger as W14/W16",
+          "pausedCheckpoint": "same settled W14 PAUSED checkpoint",
+          "sourceRevision": "same source revision",
+          "environment": "same environment and calibration policy"
+        },
+        "reset": {
+          "fromCheckpoint": "Create an equivalent reset/clone from the W14 settled PAUSED checkpoint before resume().",
+          "triadOrder": ["W14", "W15", "W16"],
+          "record": ["checkpoint identity", "recovery reset boundary", "exact triad order"]
+        },
+        "triad": {
+          "members": ["M56-F07-W14", "M56-F07-W15", "M56-F07-W16"],
+          "establishWith": "M56-F07-W14",
+          "oddMeasuredTrial": ["W14", "W15", "W16"],
+          "evenMeasuredTrial": ["W14", "W16", "W15"],
+          "separateSummaries": true,
+          "pooling": "Never pool W14 establishment, W15 admission, or W16 end-to-end recovery."
+        },
+        "metricId": "M56-PAUSED-RECOVERY",
+        "boundary": {
+          "start": "resume() entry",
+          "end": "Accepted scheduling request",
+          "resultClassSource": "resultClassInstanceIds"
+        },
+        "resultClassInstanceIds": ["M56-F07-W15-S16-ACCEPT", "M56-F07-W15-S16-REJECT", "M56-F07-W15-S64-ACCEPT", "M56-F07-W15-S64-REJECT", "M56-F07-W15-S256-ACCEPT", "M56-F07-W15-S256-REJECT"],
+        "assertions": ["resume() does not synchronously drain work at entry.", "Recovery re-observes authoritative state where possible.", "Eligible recovery is admitted explicitly; rejection retains the declared PAUSED or FAULTED state.", "No replay."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size when admission is measurable.", "Record accepted or rejected recovery outcome and all pending-depth limitations.", "Do not pool admission cost with W16 end-to-end recovery."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W16",
+        "shortId": "W16",
+        "domain": "paused-recovery-end-to-end",
+        "layer": "resume-to-idle-recovery-chain",
+        "fixture": "same paused pending-work fixture as W14/W15",
+        "sizes": [16, 64, 256],
+        "controlValues": {},
+        "executionMode": "automatic",
+        "pairedRowIds": ["M56-F07-W14", "M56-F07-W15"],
+        "pairingRule": "Same paused fixture as W14 and W15; the longer recovery boundary has its own summary.",
+        "comparison_group": "M56-PAUSED-S<size>-T<trigger>-R<source>",
+        "fixture_tuple": {
+          "size": "same pending-work size as W14/W15",
+          "pauseTrigger": "same declared pause trigger as W14/W15",
+          "pausedCheckpoint": "same settled W14 PAUSED checkpoint",
+          "sourceRevision": "same source revision",
+          "environment": "same environment and calibration policy"
+        },
+        "reset": {
+          "fromCheckpoint": "Create an equivalent reset/clone from the W14 settled PAUSED checkpoint before resume().",
+          "triadOrder": ["W14", "W16", "W15"],
+          "record": ["checkpoint identity", "recovery reset boundary", "exact triad order"]
+        },
+        "triad": {
+          "members": ["M56-F07-W14", "M56-F07-W15", "M56-F07-W16"],
+          "establishWith": "M56-F07-W14",
+          "oddMeasuredTrial": ["W14", "W15", "W16"],
+          "evenMeasuredTrial": ["W14", "W16", "W15"],
+          "separateSummaries": true,
+          "pooling": "Never pool W14 establishment, W15 admission, or W16 end-to-end recovery."
+        },
+        "metricId": "M56-PAUSED-RECOVERY",
+        "boundary": {
+          "start": "resume() entry",
+          "end": "Idle after the recovery chain",
+          "resultClassSource": "resultClassInstanceIds"
+        },
+        "resultClassInstanceIds": ["M56-F07-W16-S16-ACCEPT", "M56-F07-W16-S16-REJECT", "M56-F07-W16-S64-ACCEPT", "M56-F07-W16-S64-REJECT", "M56-F07-W16-S256-ACCEPT", "M56-F07-W16-S256-REJECT"],
+        "assertions": ["resume() does not synchronously drain work at entry.", "Recovery reaches idle only at the declared end-to-end boundary when accepted.", "Pending state and batch depth are re-observed where possible.", "No continuation or binding replay."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size when end-to-end recovery is measurable.", "Omit p95 when fewer than ten valid trials or required observations remain unavailable.", "Do not pool W16 with W15 admission or W14 establishment."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
+      },
+      {
+        "id": "M56-F07-W17",
+        "shortId": "W17",
+        "domain": "installed-package-consumer-and-distribution",
+        "layer": "package-artifact-to-installed-consumer",
+        "fixture": "distribution artifact set",
+        "sizes": [],
+        "executionMode": "not-applicable",
+        "controlValues": {"artifactSet": "declared package artifacts"},
+        "pairedRowIds": [],
+        "pairingRule": "Package artifact and installed-consumer provenance must identify the same source revision; no runtime timing comparison.",
+        "metricId": "M56-DISTRIBUTION",
+        "boundary": {
+          "start": "Existing distribution validation boundary",
+          "end": "Installed-consumer and metadata/content validation completion",
+          "resultClassSource": "resultClassInstanceIds"
+        },
+        "resultClassInstanceIds": ["M56-F07-W17-DIST-NOT-TIMED", "M56-F07-W17-DIST-REJECTION"],
+        "assertions": ["Package metadata and entry points are present.", "Generated assets and checksums are present and match the artifact record.", "Installed consumer provenance identifies the same source/candidate revision.", "No runtime p95, scheduler, or performance claim is derived."],
+        "acceptance": ["Existing V-DIST output is attached as a regression gate only.", "M56-V-EVIDENCE accepts only with artifact hashes, consumer provenance, and the declared not_timed classification.", "A missing or mismatched artifact is validation_rejection and remains outside runtime summaries."],
+        "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-06", "M56-07", "M56-08", "M56-09"]
+      }
+    ],
+    "plannedResultClassInstances": [
+      {
+        "id": "M56-F07-W15-S16-ACCEPT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S16-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() accepts the scheduling request",
+        "mutuallyExclusiveWith": "M56-F07-W15-S16-REJECT"
+      },
+      {
+        "id": "M56-F07-W15-S16-REJECT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S16-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected with the declared runtime error/state assertions",
+        "mutuallyExclusiveWith": "M56-F07-W15-S16-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W15-S64-ACCEPT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S64-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() accepts the scheduling request",
+        "mutuallyExclusiveWith": "M56-F07-W15-S64-REJECT"
+      },
+      {
+        "id": "M56-F07-W15-S64-REJECT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S64-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected with the declared runtime error/state assertions",
+        "mutuallyExclusiveWith": "M56-F07-W15-S64-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W15-S256-ACCEPT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S256-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() accepts the scheduling request",
+        "mutuallyExclusiveWith": "M56-F07-W15-S256-REJECT"
+      },
+      {
+        "id": "M56-F07-W15-S256-REJECT",
+        "rowId": "M56-F07-W15",
+        "fixtureTuple": "M56-PAUSED-S256-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected with the declared runtime error/state assertions",
+        "mutuallyExclusiveWith": "M56-F07-W15-S256-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W16-S16-ACCEPT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S16-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() reaches idle at the declared recovery boundary",
+        "mutuallyExclusiveWith": "M56-F07-W16-S16-REJECT"
+      },
+      {
+        "id": "M56-F07-W16-S16-REJECT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S16-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected or recovery remains paused/faulted with the declared runtime assertions",
+        "mutuallyExclusiveWith": "M56-F07-W16-S16-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W16-S64-ACCEPT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S64-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() reaches idle at the declared recovery boundary",
+        "mutuallyExclusiveWith": "M56-F07-W16-S64-REJECT"
+      },
+      {
+        "id": "M56-F07-W16-S64-REJECT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S64-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected or recovery remains paused/faulted with the declared runtime assertions",
+        "mutuallyExclusiveWith": "M56-F07-W16-S64-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W16-S256-ACCEPT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S256-T<trigger>-R<source>",
+        "resultClass": "timed_success",
+        "outcome": "resume() reaches idle at the declared recovery boundary",
+        "mutuallyExclusiveWith": "M56-F07-W16-S256-REJECT"
+      },
+      {
+        "id": "M56-F07-W16-S256-REJECT",
+        "rowId": "M56-F07-W16",
+        "fixtureTuple": "M56-PAUSED-S256-T<trigger>-R<source>",
+        "resultClass": "expected_failure",
+        "outcome": "resume() is rejected or recovery remains paused/faulted with the declared runtime assertions",
+        "mutuallyExclusiveWith": "M56-F07-W16-S256-ACCEPT"
+      },
+      {
+        "id": "M56-F07-W17-DIST-NOT-TIMED",
+        "rowId": "M56-F07-W17",
+        "fixtureTuple": "distribution artifact set and installed consumer",
+        "resultClass": "not_timed",
+        "outcome": "declared distribution and consumer checks pass with no runtime timing claim",
+        "mutuallyExclusiveWith": "M56-F07-W17-DIST-REJECTION"
+      },
+      {
+        "id": "M56-F07-W17-DIST-REJECTION",
+        "rowId": "M56-F07-W17",
+        "fixtureTuple": "distribution artifact set and installed consumer",
+        "resultClass": "validation_rejection",
+        "outcome": "artifact or provenance evidence is deliberately rejected at the validation boundary",
+        "mutuallyExclusiveWith": "M56-F07-W17-DIST-NOT-TIMED"
+      }
+    ],
+    "resultClassInstanceSelectionRule": "For each concrete W15/W16 size and pause-trigger tuple, select exactly one outcome-specific instance ID and never mix result classes in one measured tuple. Select exactly one W17 distribution instance ID; W17 is never a runtime expected_failure.",
+    "roadmapMapping": {
+      "M56-02": "Freeze this matrix, row classes, boundaries, tuple keys, and provenance checklist.",
+      "M56-03": "Implement only the future candidate-bound M56-V-EVIDENCE contract; existing validators remain regression/procedure gates.",
+      "M56-04": "Prepare disposable positive and negative fixtures for every matrix boundary, including exact trials, pairing, throughput, provenance, and pending-depth handling.",
+      "M56-05": "Capture candidate-bound runtime rows for W01-W16 and separately classified W17 distribution evidence.",
+      "M56-06": "Capture W17 package and installed-consumer artifacts without treating them as runtime evidence.",
+      "M56-07": "Reconcile matrix rows, validator/procedure outputs, unavailable metrics, and open findings.",
+      "M56-08": "Independently review assertions, artifact hashes, tuple isolation, and candidate identity.",
+      "M56-09": "Hand off the evidence index and human closure decision without recording a self-referential containing SHA."
+    }
+  },
   "classificationVocabulary": {
     "timed_success": "A future runtime timing row whose required timer, sample, integrity, and validator gates all pass; this checkpoint records the acceptance rule only and supplies no M5.6 measurement.",
     "expected_failure": "A future runtime row for a deliberately injected or contractually rejected runtime path; it records runtime error, diagnostic, state, pending, replay, and progress assertions and is distinct from a validator/procedure rejection.",
@@ -113,9 +862,13 @@
     "exact_measured_trials": 10,
     "required_trial_indices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     "p95_definition": "nearest-rank ceil(0.95 * 10) over the same ten valid measured rows; descriptive sample statistic only",
-    "minimum_applicable_existing_validators": 2,
-    "applicable_validator_ids": ["V-BENCH", "V-DOM-BENCH", "V-DIST"],
-    "validator_policy": "At least two applicable existing validators must pass against the candidate-bound artifacts. Existing validator scripts, thresholds, and workload contracts remain unchanged.",
+    "minimum_applicable_existing_validators": 0,
+    "applicable_validator_ids": [],
+    "existing_regression_gate_ids": ["V-BENCH", "V-DOM-BENCH", "V-DIST"],
+    "minimum_applicable_existing_regression_gates": 2,
+    "validator_policy": "The two-gate floor is preserved as existing regression evidence only. Existing validator scripts, thresholds, and workload contracts remain unchanged; a pass from an existing validator does not establish M5.6 acceptance. Future M5.6 acceptance is determined by the planned candidate-bound mechanism recorded under futureM56ValidationMechanism.",
+    "existing_validators_are_regression_gates_only": true,
+    "m56_acceptance_validator_id": "M56-V-EVIDENCE",
     "legacy_keyed_exclusion": "V-KEYED-BENCH remains a legacy_regression gate with 12 rows and exactly three positive samples_ns values per row; it cannot satisfy this exact-ten-trial M5.6 gate."
   },
   "validatorInventory": [
@@ -127,7 +880,9 @@
       "executionStatus": "planned-not-run",
       "purpose": "Validate direct-WASM and TypeScript runtime benchmark integrity, row completeness, calibration, samples, summary calculations, and unresolved-row rejection.",
       "existing": true,
-      "loadsM56Manifest": false
+      "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false
     },
     {
       "id": "V-DOM-BENCH",
@@ -137,7 +892,9 @@
       "executionStatus": "planned-not-run",
       "purpose": "Validate DOM end-to-end benchmark matrix, positive samples, calibration attempts, and integrity fields.",
       "existing": true,
-      "loadsM56Manifest": false
+      "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false
     },
     {
       "id": "V-KEYED-BENCH",
@@ -148,6 +905,8 @@
       "purpose": "Validate keyed-list benchmark integrity and unresolved-row rejection.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "classificationNote": "Preserves the existing keyed-list harness and validator classification; M5.6 does not replace or reinterpret it."
     },
     {
@@ -158,7 +917,9 @@
       "executionStatus": "planned-not-run",
       "purpose": "Validate package distribution metadata, entry points, declarations, source maps, WASM assets, dependency boundaries, and checksums.",
       "existing": true,
-      "loadsM56Manifest": false
+      "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false
     },
     {
       "id": "V-INFRA",
@@ -169,6 +930,8 @@
       "purpose": "Validate the registered roles, governance records, contracts, follow-up schema, review schema, and derived activation evidence.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "scopeBoundary": "Loads the fixed docs/agent-infrastructure records named by the script; it does not load or validate docs/m5.6-evidence-manifest.json."
     },
     {
@@ -180,6 +943,8 @@
       "purpose": "Execute the existing infrastructure validator and its mutation-based contract tests.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "scopeBoundary": "Tests the fixed infrastructure validator and records; it does not load or validate docs/m5.6-evidence-manifest.json."
     },
     {
@@ -191,6 +956,8 @@
       "purpose": "Exercise the disposable worktree, scoped-write, handoff, failure-isolation, checkpoint-restore, review, remediation, and human-approval-gate procedure.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "evidenceRef": "docs/agent-infrastructure/evidence/workflow-evaluation.json",
       "scopeBoundary": "The recorded procedure pass does not prove native role ACLs, named custom-agent dispatch, or automatic merge protection."
     },
@@ -203,6 +970,8 @@
       "purpose": "Validate local SKILL.md frontmatter, naming, descriptions, non-empty bodies, and required post-merge skill policy.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "scopeBoundary": "Checks skill files and the active skill policy only; it does not prove native skill discovery or invocation."
     },
     {
@@ -214,6 +983,8 @@
       "purpose": "Execute the existing protected-workflow and manual-approval policy tests.",
       "existing": true,
       "loadsM56Manifest": false,
+      "regressionGateOnly": true,
+      "m56AcceptanceEligible": false,
       "scopeBoundary": "Checks repository workflow-policy helpers and workflow files; it does not execute the disposable agent procedure or load the M5.6 manifest."
     }
   ],
@@ -1344,12 +2115,434 @@
     "status": "not-started",
     "requiredBeforeM5.6Implementation": [
       "Create a feature branch from the synchronized merged baseline.",
-      "Run only the existing benchmark and distribution validators against candidate artifacts.",
+      "Run the existing benchmark and distribution validators against candidate artifacts as regression gates only; their passes do not establish M5.6 acceptance.",
       "Record every measured row, rejected row, validator outcome, and metric-availability reason.",
       "Keep benchmark thresholds, operation definitions, runtime semantics, API, ABI, scheduler, and CI unchanged unless a separately approved task authorizes a change.",
       "Obtain independent review and required hosted CI before any M5.6 completion claim."
     ],
     "currentClaim": "This checkpoint is a documentation and evidence plan only; it does not claim M5.6 performance, distribution, release, or governance completion."
+  },
+  "documentationCandidateContext": {
+    "status": "reviewed-planning-candidate",
+    "reviewedHead": "117245bbe6e715cd6176753c8a1175fb6fe2a447",
+    "pullRequest": 79,
+    "humanApprovedDependencies": ["M56-F07", "M56-F08", "M56-F09"],
+    "disjointDocumentationHandoff": "AG-18",
+    "scope": "This context identifies the reviewed documentation candidate supplied by the parent task; it does not replace the merged M5.5 baseline or claim M5.6 execution.",
+    "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through external PR and hosted-CI provenance"
+  },
+  "futureM56ValidationMechanism": {
+    "status": "planned-not-implemented",
+    "finding": "M56-F09",
+    "ownerSubMilestone": "M56-03",
+    "owner": "AG-12",
+    "evidenceOwner": "AG-20",
+    "purpose": "Define a future candidate-bound M5.6 evidence validator and its disposable positive/negative fixtures. Existing repository validators remain regression gates and are inputs to this mechanism, not M5.6 acceptance validators.",
+    "existingValidatorBoundary": {
+      "rule": "V-BENCH, V-DOM-BENCH, V-KEYED-BENCH, V-DIST, V-INFRA, V-INFRA-TEST, V-WORKFLOW-EVAL, V-SKILLS, and V-WORKFLOW retain their existing contracts and are regression or procedure gates only.",
+      "regressionGateIds": ["V-BENCH", "V-DOM-BENCH", "V-KEYED-BENCH", "V-DIST", "V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL", "V-SKILLS", "V-WORKFLOW"],
+      "m56AcceptanceEligible": false,
+      "passDoesNotEstablishM56Acceptance": true,
+      "manifestLoading": "No existing validator loads docs/m5.6-evidence-manifest.json; the future mechanism must perform the candidate-bound manifest, artifact, classification, trial, and provenance checks."
+    },
+    "futureValidator": {
+      "id": "M56-V-EVIDENCE",
+      "command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>",
+      "status": "planned-not-present",
+      "implementationOwner": "AG-12",
+      "reviewOwner": "AG-16",
+      "acceptanceBoundary": "Accept only a candidate bundle whose row classes, declared warmups, exact ten measured trials, interleaving order, p95 input set, throughput derivation, tuple isolation, VAL-08 assertions, pending-depth handling, rejection separation, artifact hashes, source provenance, and regression-gate outputs satisfy this manifest. It must reject validator-pass-only claims and must never treat legacy keyed-list evidence as an M5.6 runtime result.",
+      "runtimeSummaryRule": "Only valid timed_success and runtime expected_failure rows enter an M5.6 runtime summary; validation_rejection, not_timed, and legacy_regression remain outside it."
+    },
+    "minimumTwoRegressionGateFloor": {
+      "minimumApplicableGateCount": 2,
+      "preferredGateIds": ["V-BENCH", "V-DOM-BENCH"],
+      "classification": "regression_or_procedure_input_only",
+      "m56Acceptance": false,
+      "acceptanceAuthority": "M56-V-EVIDENCE",
+      "positiveTestIds": ["M56-F09-P01", "M56-F09-P02", "M56-F09-P05", "M56-F09-P06"],
+      "negativeTestId": "M56-F09-N02",
+      "negativeFixture": "regression-pass-without-m56-validation.json",
+      "rule": "When the candidate evidence scope exposes two or more applicable existing gates, attach at least two gate outputs as regression/procedure evidence. Passing that floor, whether one gate or two or more, never establishes M5.6 acceptance and cannot replace a passing M56-V-EVIDENCE result."
+    },
+    "requiredEvidenceRequirements": [
+      {
+        "id": "M56-F09-REQ-WARMUPS",
+        "requirement": "Warmups",
+        "positive": "Every measurable W01-W16 tuple records two warmups, every attempted warmup, calibration attempts, invalidity reasons, and the transition to measured trials.",
+        "negative": "Reject a row that omits warmups, silently discards a failed warmup, substitutes a measured trial for a warmup, or changes the declared calibration policy.",
+        "fixtures": ["m56-runtime-results-warmups-valid.json", "m56-runtime-results-warmups-missing.json"]
+      },
+      {
+        "id": "M56-F09-REQ-TRIALS",
+        "requirement": "Exact ten trials",
+        "positive": "Every measurable metric/scenario/workload/mode/environment tuple contains trial indices 1 through 10 exactly once, with ten valid raw durations before p95.",
+        "negative": "Reject missing, duplicate, non-contiguous, non-positive, non-finite, or padded trials and omit p95 when fewer than ten valid trials remain.",
+        "fixtures": ["m56-runtime-results-exact-ten.json", "m56-runtime-results-invalid-trials.json"]
+      },
+      {
+        "id": "M56-F09-REQ-INTERLEAVING",
+        "requirement": "Paired interleaving",
+        "positive": "Every paired group records the exact interleaved trial order while holding fixture, size, revision, environment, calibration, and correctness assertions constant. W01/W02, W03/W04, W05/W06, W08/W09, W10/W11, and W12/W13 rotate their starting member. W14-W16 use the explicit W14-first exception: odd measured trials use W14 → W15 → W16 and even measured trials use W14 → W16 → W15.",
+        "negative": "Reject a paired summary with missing order, an unrotated starting member for the rotatable pairs, a W14-W16 order other than W14 → W15 → W16 or W14 → W16 → W15, changed tuple values, or pooled samples from the pair members.",
+        "fixtures": ["m56-paired-interleaving-valid.json", "m56-paired-interleaving-invalid.json"]
+      },
+      {
+        "id": "M56-F09-REQ-THROUGHPUT",
+        "requirement": "Throughput derivation",
+        "positive": "W03/W04 retain the completed operation count and derive throughput from that count divided by the duration from the same trial and tuple, with no threshold claim.",
+        "negative": "Reject inferred operation counts, cross-row durations, pooled modes, absolute thresholds, or framework-comparison claims presented as M5.6 acceptance.",
+        "fixtures": ["m56-throughput-derived-valid.json", "m56-throughput-cross-row-invalid.json"]
+      },
+      {
+        "id": "M56-F09-REQ-TUPLE-ISOLATION",
+        "requirement": "Tuple isolation",
+        "positive": "Every raw row and summary is keyed by metric, scenario, workload, layer, execution mode, fixture/size/control values, source/candidate revision, and environment; each W01-W17 row remains in its declared class.",
+        "negative": "Reject pooling across automatic/manual modes, sizes, observer counts, batch widths, failure positions, recovery boundaries, revisions, environments, row classes, or distribution/runtime evidence.",
+        "fixtures": ["m56-tuple-isolation-valid.json", "m56-tuple-isolation-pooled-invalid.json"]
+      },
+      {
+        "id": "M56-F09-REQ-PROVENANCE",
+        "requirement": "Artifact and source provenance",
+        "positive": "Every artifact has a cryptographic hash, source/candidate revision, environment, command, validator output, raw-row links, and external PR/hosted-CI identity where applicable; tracked docs omit the containing documentation SHA.",
+        "negative": "Reject missing artifact hashes, missing source/candidate provenance, ambiguous candidate identity, validator-only provenance, or a self-referential containing documentation SHA.",
+        "fixtures": ["m56-provenance-complete.json", "m56-evidence-missing-provenance.json"]
+      },
+      {
+        "id": "M56-F09-REQ-PENDING-DEPTH",
+        "requirement": "M56-S04/M56-AUTH-PENDING-DEPTH handling",
+        "positive": "Accept a non-destructive observation that records hasPendingWork and batchDepth, proves before/after state preservation, and explicitly records numeric pending_queue_depth as unavailable under the current contract.",
+        "negative": "Reject an invented numeric queue depth, a count inferred from hasPendingWork, an observation that drains/reorders work, or a row that claims quiescence without the required observation or unavailable reason.",
+        "fixtures": ["m56-auth-pending-depth-valid.json", "m56-auth-pending-depth-invented-count.json"]
+      }
+    ],
+    "positiveTests": [
+      {
+        "id": "M56-F09-P01",
+        "assertion": "Accept a runtime artifact with two declared warmups followed by trial indices 1 through 10 exactly once, complete row provenance, valid raw durations, and a nearest-rank p95 computed from those same ten rows.",
+        "artifacts": ["m56-runtime-results.json", "m56-runtime-summary.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH"]
+      },
+      {
+        "id": "M56-F09-P02",
+        "assertion": "Accept a VAL-08 production-validation row only when the bounded Root A → Root B → Root A generated-write sequence, host-task yield, callback identity, progress, and no-duplicate assertions are present and independently evidenced.",
+        "artifacts": ["m56-runtime-results.json", "m56-val08-evidence.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH"]
+      },
+      {
+        "id": "M56-F09-P03",
+        "assertion": "Accept a legacy keyed-list report only as legacy_regression when its unchanged validator accepts the complete 12-row matrix with exactly three positive samples_ns values per row; keep it outside the M5.6 runtime summary.",
+        "artifacts": ["legacy-keyed-results.json"],
+        "regressionGates": ["V-KEYED-BENCH"]
+      },
+      {
+        "id": "M56-F09-P04",
+        "assertion": "Accept a distribution evidence bundle only after package metadata, generated assets, checksums, and installed-consumer provenance are present and the existing distribution gate output is attached.",
+        "artifacts": ["distribution-manifest.json", "package-artifacts", "consumer-report.json"],
+        "regressionGates": ["V-DIST"]
+      },
+      {
+        "id": "M56-F09-P05",
+        "assertion": "Accept paired W01/W02, W03/W04, W05/W06, W08/W09, W10/W11, and W12/W13 only when the exact interleaved order is recorded with a rotated starting member, and accept W14-W16 only with the explicit W14-first orders W14 → W15 → W16 or W14 → W16 → W15; paired samples remain separate.",
+        "artifacts": ["m56-runtime-results.json", "m56-pairing-order.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH"]
+      },
+      {
+        "id": "M56-F09-P06",
+        "assertion": "Accept W03/W04 throughput only when completed operation counts and same-trial durations are present and the retained formula is operations divided by duration, with no threshold or framework-comparison claim.",
+        "artifacts": ["m56-runtime-results.json", "m56-runtime-summary.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH"]
+      },
+      {
+        "id": "M56-F09-P07",
+        "assertion": "Accept a candidate bundle only when every raw row and summary is isolated by the full metric/scenario/workload/layer/mode/fixture/control/revision/environment tuple and validation or distribution rows are not promoted to runtime rows.",
+        "artifacts": ["m56-runtime-results.json", "m56-runtime-summary.json", "m56-governance-report.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH", "V-DIST", "V-INFRA"]
+      },
+      {
+        "id": "M56-F09-P08",
+        "assertion": "Accept candidate evidence only when artifact hashes, source/candidate revisions, environment, commands, validator outputs, raw-row links, and external candidate identity are complete while the containing documentation SHA remains omitted.",
+        "artifacts": ["m56-provenance-index.json", "m56-runtime-results.json", "m56-governance-report.json"],
+        "regressionGates": ["V-DIST", "V-INFRA", "V-WORKFLOW"]
+      },
+      {
+        "id": "M56-F09-P09",
+        "assertion": "Accept M56-S04/M56-AUTH-PENDING-DEPTH only when observation is non-destructive, hasPendingWork and batchDepth are validated before/after, and numeric pending_queue_depth is explicitly unavailable rather than inferred.",
+        "artifacts": ["m56-auth-pending-depth.json", "m56-runtime-summary.json"],
+        "regressionGates": ["V-BENCH", "V-DOM-BENCH"]
+      }
+    ],
+    "negativeTests": [
+      {
+        "id": "M56-F09-N01",
+        "assertion": "Reject missing, duplicate, non-contiguous, or non-positive trial rows; do not compute or preserve a p95 from fewer than ten valid M5.6 trials.",
+        "invalidInput": "m56-runtime-results-invalid-trials.json"
+      },
+      {
+        "id": "M56-F09-N02",
+        "assertion": "Reject a bundle that passes one or more existing regression/procedure gates, including the minimum two-gate floor of V-BENCH plus V-DOM-BENCH, but lacks a passing M56-V-EVIDENCE result; the floor is not M5.6 evidence.",
+        "invalidInput": "regression-pass-without-m56-validation.json",
+        "mapsTo": "minimumTwoRegressionGateFloor",
+        "existingRegressionGates": ["V-BENCH", "V-DOM-BENCH"],
+        "expectedResultClass": "validation_rejection"
+      },
+      {
+        "id": "M56-F09-N03",
+        "assertion": "Reject padding, pooling, or relabeling the legacy 12-row/three-sample keyed-list report as an exact-ten-trial M5.6 runtime artifact.",
+        "invalidInput": "legacy-keyed-relabelled-as-m56.json"
+      },
+      {
+        "id": "M56-F09-N04",
+        "assertion": "Reject a validation_rejection row serialized into a runtime result or runtime summary, even when the underlying existing validator exits with its expected non-zero status.",
+        "invalidInput": "validation-rejection-in-runtime-summary.json"
+      },
+      {
+        "id": "M56-F09-N05",
+        "assertion": "Reject missing artifact hashes, missing source/candidate provenance, or a self-referential containing documentation SHA; preserve the no-self-SHA provenance boundary.",
+        "invalidInput": "m56-evidence-missing-provenance.json"
+      },
+      {
+        "id": "M56-F09-N06",
+        "assertion": "Reject a VAL-08 row that omits host-task yielding, callback identity, progress provenance, or the no-duplicate assertion; do not infer those facts from a generic benchmark pass.",
+        "invalidInput": "val08-without-production-assertions.json"
+      },
+      {
+        "id": "M56-F09-N07",
+        "assertion": "Reject missing warmup records, omitted calibration attempts, silently discarded warmup failures, or a measured-trial count that is not exactly ten valid rows after the declared warmups.",
+        "invalidInput": "m56-runtime-results-warmups-or-trial-count-invalid.json"
+      },
+      {
+        "id": "M56-F09-N08",
+        "assertion": "Reject paired evidence with no exact interleaving order, an unrotated starting member for the rotatable pairs, a W14-W16 order other than W14 → W15 → W16 or W14 → W16 → W15, changed fixture/control values, or pooled pair-member samples. For W08/W09 reject missing or mismatched comparison_group/fixture_tuple/reset metadata; triad metadata is not required. For W14-W16 reject missing or mismatched comparison_group/fixture_tuple/reset/triad metadata, failure to record W14 first, or failure to use one of the two explicit recovery orders.",
+        "invalidInput": "m56-paired-interleaving-invalid.json",
+        "mapsTo": ["M56-F09-REQ-INTERLEAVING", "M56-F07-W08", "M56-F07-W09", "M56-F07-W14", "M56-F07-W15", "M56-F07-W16"]
+      },
+      {
+        "id": "M56-F09-N09",
+        "assertion": "Reject throughput derived from an inferred operation count, a duration from another row, a pooled mode, an absolute threshold, or a framework-comparison claim.",
+        "invalidInput": "m56-throughput-cross-row-invalid.json"
+      },
+      {
+        "id": "M56-F09-N10",
+        "assertion": "Reject raw rows or summaries pooled across modes, sizes, observer counts, batch widths, failure positions, recovery boundaries, revisions, environments, or result classes.",
+        "invalidInput": "m56-tuple-isolation-pooled-invalid.json"
+      },
+      {
+        "id": "M56-F09-N11",
+        "assertion": "Reject M56-S04/M56-AUTH-PENDING-DEPTH evidence that invents numeric queue depth, infers a count from hasPendingWork, consumes or reorders work during observation, or claims quiescence without the required fields or unavailable reason.",
+        "invalidInput": "m56-auth-pending-depth-invented-count.json"
+      }
+    ],
+    "artifactToValidatorMapping": [
+      {
+        "artifact": "docs/m5.6-evidence-manifest.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": [],
+        "role": "Schema, classification, dependency, acceptance-boundary, and provenance input; no existing validator loads this manifest."
+      },
+      {
+        "artifact": "m56-runtime-results.json and m56-runtime-summary.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": ["V-BENCH", "V-DOM-BENCH"],
+        "role": "Candidate-bound runtime rows, exact-ten-trial accounting, summary eligibility, and VAL-08 evidence. Existing gates check their own result formats only."
+      },
+      {
+        "artifact": "legacy-keyed-results.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": ["V-KEYED-BENCH"],
+        "role": "Legacy regression classification only; complete 12-row and three-sample-per-row contract remains separate from M5.6 runtime evidence."
+      },
+      {
+        "artifact": "m56-validation-rejections.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": ["V-BENCH", "V-DOM-BENCH", "V-DIST", "V-INFRA", "V-INFRA-TEST", "V-SKILLS", "V-WORKFLOW"],
+        "role": "Expected validator/procedure rejection records with exact input provenance and non-runtime eligibility; existing gates provide their own regression output only."
+      },
+      {
+        "artifact": "distribution-manifest.json, package artifacts, and consumer-report.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": ["V-DIST"],
+        "role": "Distribution artifact hashes, consumer provenance, and regression-gate output; package behavior is not runtime or scheduler evidence."
+      },
+      {
+        "artifact": "m56-governance-report.json",
+        "futureValidator": "M56-V-EVIDENCE",
+        "existingRegressionGates": ["V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL", "V-SKILLS", "V-WORKFLOW"],
+        "role": "Candidate-bound governance evidence and declared evidence boundaries; existing infrastructure/procedure commands do not prove M5.6 acceptance by themselves."
+      }
+    ],
+    "humanReviewCheckpoint": "Human approval is required for the future validator contract, its positive/negative fixtures, and the artifact mapping before any implementation or evidence run. This planning checkpoint records no validator implementation or execution."
+  },
+  "postM56Roadmap": {
+    "status": "planned-not-started",
+    "basis": ["M56-00 planning checkpoint", "human approval of M56-F07 through M56-F09", "AG-18 disjoint documentation handoff"],
+    "provenanceRule": "Use the merged M5.5 baseline and candidate-bound external PR/hosted-CI provenance. Do not write the containing documentation candidate SHA into tracked records.",
+    "sequence": [
+      {
+        "id": "M56-02",
+        "name": "candidate-contract-freeze",
+        "owner": "AG-02 with AG-20 evidence ownership",
+        "objective": "Freeze the candidate-bound scenario matrix, row classes, metric boundaries, VAL-08 assertions, and provenance checklist before evidence collection.",
+        "dependencies": ["M56-00", "M56-F07-F09 human approval", "AG-18 disjoint documentation handoff"],
+        "deliverables": ["candidate scenario/workload matrix", "row-schema and metric-boundary checklist", "VAL-08 assertion contract", "recoverable dependency checkpoint"],
+        "scope": {
+          "included": ["documentation and evidence-contract planning", "exact-ten-trial rule", "legacy keyed-list separation", "source and artifact provenance"],
+          "excluded": ["production code", "benchmark execution", "CI changes", "public API or ABI changes", "scheduler changes", "package changes"]
+        },
+        "acceptance": ["Every planned row has one result class and one evidence boundary.", "VAL-08 remains a future production-validation gate and is not marked complete.", "The exact 10-trial rule and legacy 12-row/three-sample rule remain separate.", "No self-referential containing SHA is required."],
+        "commands": [
+          {"command": "jq empty docs/m5.6-evidence-manifest.json", "status": "planned"},
+          {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},
+          {"command": "node scripts/validate_dom_benchmark_results.mjs <candidate-dom.json>", "status": "planned-regression-gate-only"},
+          {"command": "node scripts/validate_keyed_benchmark_results.mjs <legacy-keyed.json>", "status": "planned-regression-gate-only"}
+        ],
+        "humanReviewCheckpoint": "Human approves the frozen candidate contract and dependency checkpoint before M56-03 starts."
+      },
+      {
+        "id": "M56-03",
+        "name": "candidate-validator-mechanism",
+        "owner": "AG-12",
+        "supportingOwners": ["AG-20", "AG-16"],
+        "objective": "Specify and later implement the candidate-bound M56-V-EVIDENCE mechanism that composes existing regression outputs without treating them as M5.6 acceptance.",
+        "dependencies": ["M56-02"],
+        "deliverables": ["future validator contract", "positive-test catalog", "negative-test catalog", "artifact-to-validator mapping", "failure and escalation semantics"],
+        "scope": {
+          "included": ["manifest and artifact validation design", "runtime versus validation_rejection separation", "10-trial and p95 integrity checks", "VAL-08 evidence checks"],
+          "excluded": ["current-checkpoint code", "threshold changes", "existing-validator rewrites", "API, ABI, scheduler, CI, or package changes"]
+        },
+        "acceptance": ["M56-V-EVIDENCE is the only planned M5.6 acceptance validator.", "Existing validators are explicitly regression/procedure gates only.", "All positive and negative tests have expected outcomes and artifact inputs.", "The mapping identifies which existing gate output is consumed without promoting its scope."],
+        "commands": [
+          {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"},
+          {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},
+          {"command": "node scripts/validate_distribution.mjs", "status": "planned-regression-gate-only"}
+        ],
+        "humanReviewCheckpoint": "Human and independent test review approve the future validator contract and fixture catalog before any validator implementation or candidate run."
+      },
+      {
+        "id": "M56-04",
+        "name": "validator-fixture-and-rejection-contract",
+        "owner": "AG-12",
+        "supportingOwners": ["AG-20", "AG-16"],
+        "objective": "Prepare disposable positive and negative evidence fixtures that prove the future validator rejects malformed, conflated, or under-proven records.",
+        "dependencies": ["M56-03"],
+        "deliverables": ["valid exact-ten-trial fixture", "invalid trial-count fixtures", "legacy 12x3 separation fixture", "VAL-08 missing-assertion fixture", "provenance and self-SHA rejection fixture"],
+        "scope": {
+          "included": ["deterministic fixture design", "expected validator outputs", "runtime-summary eligibility checks", "rejection diagnostics"],
+          "excluded": ["production behavior", "new runtime APIs", "benchmark measurement", "CI workflow changes", "package publication"]
+        },
+        "acceptance": ["Each negative fixture fails for the declared reason.", "Validation rejection records remain outside runtime results and summaries.", "A legacy report cannot be padded or pooled into the M5.6 ten-trial set.", "VAL-08 omissions fail closed rather than being inferred from a generic pass."],
+        "commands": [
+          {"command": "node scripts/validate_m56_evidence.mjs <positive-fixture-manifest.json> <positive-fixtures>", "status": "planned-not-present"},
+          {"command": "node scripts/validate_m56_evidence.mjs <negative-fixture-manifest.json> <negative-fixtures>", "status": "planned-not-present; expected rejection cases"}
+        ],
+        "humanReviewCheckpoint": "AG-16 independently reviews fixture assertions; a human approves the expected rejection taxonomy before runtime evidence collection."
+      },
+      {
+        "id": "M56-05",
+        "name": "runtime-evidence-capture",
+        "owner": "AG-09",
+        "supportingOwners": ["AG-08", "AG-12"],
+        "objective": "Collect candidate-bound runtime rows and summaries against the frozen contract, including the VAL-08 production-validation evidence.",
+        "dependencies": ["M56-04"],
+        "deliverables": ["raw runtime rows", "exact-ten-trial summaries", "expected-failure records where applicable", "VAL-08 evidence artifact", "environment and cleanup provenance"],
+        "scope": {
+          "included": ["approved runtime scenarios", "ten valid measured trials per measured tuple", "explicit unavailable metrics", "candidate-bound raw evidence"],
+          "excluded": ["threshold changes", "performance claims beyond descriptive p95", "scheduler redesign", "API or ABI changes", "legacy report reinterpretation"]
+        },
+        "acceptance": ["Every measured tuple contains exactly ten valid trials before p95.", "Runtime failures use expected_failure rather than validation_rejection.", "VAL-08 records the bounded Root A → Root B → Root A sequence and all required assertions.", "Missing data is explicit and escalated; no value is imputed."],
+        "commands": [
+          {"command": "candidate-declared M5.6 runtime harness command", "status": "must be selected and recorded by this sub-milestone"},
+          {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"},
+          {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},
+          {"command": "node scripts/validate_dom_benchmark_results.mjs <candidate-dom.json>", "status": "planned-regression-gate-only"}
+        ],
+        "humanReviewCheckpoint": "Human approves the candidate-bound runtime artifact and descriptive summaries only after independent evidence review; this checkpoint does not authorize a performance or compatibility claim."
+      },
+      {
+        "id": "M56-06",
+        "name": "distribution-evidence-capture",
+        "owner": "AG-11",
+        "supportingOwners": ["AG-08", "AG-20"],
+        "objective": "Capture package-distribution and installed-consumer evidence for the already-approved surface without changing package or publication policy.",
+        "dependencies": ["M56-03"],
+        "parallelSafeWith": ["M56-05"],
+        "deliverables": ["distribution manifest", "package artifact hashes", "installed-consumer report", "existing distribution-gate output", "provenance handoff"],
+        "scope": {
+          "included": ["existing distribution build and validation commands", "artifact and checksum provenance", "consumer evidence"],
+          "excluded": ["package surface changes", "publication", "dependency policy changes", "runtime benchmark interpretation", "CI workflow changes"]
+        },
+        "acceptance": ["The existing distribution gate passes its declared artifact checks.", "The future M5.6 validator receives hashes and source/candidate provenance.", "Distribution evidence is classified as not_timed and is not used as scheduler or performance evidence.", "No package contract or publication decision is changed."],
+        "commands": [
+          {"command": "corepack pnpm typecheck", "status": "planned"},
+          {"command": "corepack pnpm build:distribution", "status": "planned"},
+          {"command": "corepack pnpm pack:packages", "status": "planned"},
+          {"command": "corepack pnpm validate:distribution", "status": "planned-regression-gate-only"},
+          {"command": "corepack pnpm test:packages", "status": "planned"}
+        ],
+        "humanReviewCheckpoint": "Human approves the artifact hashes and consumer provenance separately from runtime evidence; no publication follows from this record."
+      },
+      {
+        "id": "M56-07",
+        "name": "governance-evidence-reconciliation",
+        "owner": "AG-20",
+        "supportingOwners": ["AG-12", "AG-17"],
+        "objective": "Reconcile candidate-bound runtime, distribution, procedure, and D01–D20 evidence without promoting regression-gate output beyond its declared boundary.",
+        "dependencies": ["M56-04", "M56-05", "M56-06"],
+        "deliverables": ["candidate governance report", "validator/procedure output bundle", "evidence-level reconciliation", "open-findings and recovery checkpoint"],
+        "scope": {
+          "included": ["D01–D20 evidence mapping", "existing gate output attachment", "planned versus observed classification", "escalation and recovery records"],
+          "excluded": ["native permission claims not observed", "workflow or ruleset changes", "auto-merge", "future milestone work"]
+        },
+        "acceptance": ["All five existing governance commands are recorded with exact candidate-bound outputs or explicit not-run status.", "The report states that those commands are regression/procedure gates, not M5.6 acceptance by themselves.", "Unverified native behavior remains unverified.", "Every open finding has an owner, dependency, and recovery action."],
+        "commands": [
+          {"command": "python3 scripts/validate_agent_infrastructure.py", "status": "planned-regression-gate-only"},
+          {"command": "python3 scripts/test_agent_infrastructure.py", "status": "planned-regression-gate-only"},
+          {"command": "python3 scripts/evaluate_agent_workflow.py", "status": "planned-procedure-gate-only"},
+          {"command": "python3 scripts/validate_skills.py", "status": "planned-regression-gate-only"},
+          {"command": "python3 scripts/test_workflow_policy.py", "status": "planned-regression-gate-only"},
+          {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"}
+        ],
+        "humanReviewCheckpoint": "Human reviews the evidence-level reconciliation and decides whether the candidate may proceed to independent review; no status is promoted automatically."
+      },
+      {
+        "id": "M56-08",
+        "name": "independent-evidence-review",
+        "owner": "AG-14",
+        "supportingOwners": ["AG-15", "AG-16"],
+        "objective": "Perform independent architecture, correctness, and evidence-integrity review of the complete candidate bundle.",
+        "dependencies": ["M56-07"],
+        "deliverables": ["independent review reports", "blocking-finding disposition", "candidate-bound review verdicts", "human escalation packet"],
+        "scope": {
+          "included": ["contract and invariant review", "edge-case and regression review", "assertion and artifact review", "provenance and scope review"],
+          "excluded": ["reviewer self-approval", "implementation edits by reviewers", "merge or auto-merge", "new benchmarks"]
+        },
+        "acceptance": ["Independent reviewers inspect the same candidate identity.", "Blocking findings are resolved and re-reviewed or remain explicitly blocking.", "No reviewer infers M5.6 acceptance from an existing regression gate alone.", "The review packet preserves the no-self-SHA provenance rule."],
+        "commands": [
+          {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"},
+          {"command": "jq empty docs/m5.6-evidence-manifest.json", "status": "planned"}
+        ],
+        "humanReviewCheckpoint": "Human approval is mandatory after independent PASS results and before any candidate-closure decision."
+      },
+      {
+        "id": "M56-09",
+        "name": "evidence-handoff-and-closure-decision",
+        "owner": "AG-20",
+        "supportingOwners": ["AG-17", "AG-18"],
+        "objective": "Produce a recoverable final evidence handoff and record a human decision without converting a planning record into an unsupported completion claim.",
+        "dependencies": ["M56-08"],
+        "deliverables": ["final candidate evidence index", "external provenance references", "limitations and recovery handoff", "human decision record"],
+        "scope": {
+          "included": ["documentation reconciliation", "exact candidate identity and external provenance", "limitations", "next-action or blocked status"],
+          "excluded": ["protected-branch mutation", "automatic merge", "package publication", "API/ABI/scheduler changes", "future milestone work"]
+        },
+        "acceptance": ["The evidence index links each artifact to its future validator and existing regression-gate output.", "The final record contains no self-referential containing SHA.", "Limitations, unavailable metrics, and unresolved findings are explicit.", "A human, not an agent or existing validator, decides whether the candidate may advance."],
+        "commands": [
+          {"command": "jq empty docs/m5.6-evidence-manifest.json", "status": "planned"},
+          {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"}
+        ],
+        "humanReviewCheckpoint": "Human records the final approval, rejection, or blocked decision in external PR/review provenance; tracked docs retain only non-self-referential evidence and recovery facts."
+      }
+    ]
   },
   "limitations": [
     "No M5.6 benchmark or package-distribution artifact is present in this checkpoint, so timing and package metrics are unavailable.",

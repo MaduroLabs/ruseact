@@ -1,0 +1,1361 @@
+{
+  "schemaVersion": 1,
+  "milestone": "M5.6",
+  "title": "Performance and distribution validation planning checkpoint",
+  "checkpoint": "M56-00",
+  "status": "planning-only-suspended",
+  "implementation": "not-started",
+  "baseline": {
+    "repository": "MaduroLabs/ruseact",
+    "branch": "main",
+    "sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+    "source": "PR #78 squash merge; synchronized local main baseline"
+  },
+  "provenance": {
+    "m55Merge": {
+      "pullRequest": 78,
+      "baseSha": "2068a4ae13d64fc7040d42b997e4906212ce7499",
+      "publishedCandidateSha": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e",
+      "mergeCommit": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "mergedAt": "2026-12-02T08:13:32Z",
+      "hostedCiRun": "46839348042",
+      "hostedCiConclusion": "success",
+      "hostedCiJobs": {
+        "successful": 6,
+        "skipped": 5,
+        "interpretation": "Conditional jobs skipped on the post-merge push are not counted as executed passes."
+      }
+    },
+    "immutableReviewedRevisions": {
+      "original": "36c22685ad369d190a7fd96a950cebe3f80a843e",
+      "r1": "8c1427c16e6e43a9be24c92feaa6dba88a338ea7",
+      "corrected": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+      "reviewedImplementation": "f5aecc06b19668a59989a86143d33c6783690998",
+      "publishedCandidate": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e"
+    },
+    "historicalRecords": [
+      "docs/m5.5-evidence-manifest.json",
+      "docs/m5.5-public-api-observability.md",
+      "docs/agent-infrastructure/evidence/independent-review.json",
+      "docs/agent-infrastructure/follow-ups/m5.5-s1-s2.json"
+    ],
+    "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through its external PR and hosted-CI provenance"
+  },
+  "scope": {
+    "included": [
+      "M5.6 evidence-row and validator mapping",
+      "explicit runtime and validation-rejection classifications",
+      "explicit metric availability for measured and rejected rows",
+      "D01-D20 acceptance conditions using existing repository validators",
+      "checkpoint and recovery facts for a future implementation task"
+    ],
+    "excluded": [
+      "production code",
+      "tests and benchmark harnesses",
+      "new benchmark execution or threshold changes",
+      "public API or ABI changes",
+      "scheduler or runtime behavior changes",
+      "CI workflow or Git configuration changes",
+      "M5.7 release-readiness work",
+      "the separate ruseact-example repository"
+    ]
+  },
+  "classificationVocabulary": {
+    "timed_success": "A future runtime timing row whose required timer, sample, integrity, and validator gates all pass; this checkpoint records the acceptance rule only and supplies no M5.6 measurement.",
+    "expected_failure": "A future runtime row for a deliberately injected or contractually rejected runtime path; it records runtime error, diagnostic, state, pending, replay, and progress assertions and is distinct from a validator/procedure rejection.",
+    "validation_rejection": "A planning/procedure row for a validator expected to reject deliberately invalid benchmark, package, or governance evidence; it is not a runtime result, runtime failure trial, or runtime-summary input.",
+    "not_timed": "A provenance, distribution, or governance row for which a duration metric is not meaningful; it must expose that fact explicitly rather than borrowing timing evidence.",
+    "legacy_regression": "An existing keyed-list regression report accepted by its unchanged three-sample validator; it is not an M5.6 runtime row or runtime-summary input. A future M5.6 keyed-list artifact must be separate and contain exactly 10 measured trials."
+  },
+  "metricAvailabilityVocabulary": {
+    "available": "A value is present in the cited evidence and can be independently checked.",
+    "unavailable": "The value is intentionally absent because this checkpoint did not run the measurement; validator/procedure rejection rows use validation_rejection and mark runtime metrics not_applicable.",
+    "not_applicable": "The metric has no meaning for the row category.",
+    "not_collected": "The source event exists, but the referenced record did not collect that metric."
+  },
+  "governanceEvidenceVocabulary": {
+    "validator": "A named repository command checks records, schemas, policy, or validator output; it does not prove behavior outside its declared input boundary.",
+    "procedure": "A disposable fixture or workflow procedure exercises the behavior recorded in its own output; it does not prove native role permissions or unexercised behavior.",
+    "model": "A plan, contract, or reasoning record specifies an obligation without executable observation of that obligation.",
+    "native_observation": "A bounded real-stack observation establishes only the path and limitations recorded by that observation.",
+    "prompt_process": "Repository instructions or role records impose a boundary without native runtime enforcement evidence.",
+    "unverified": "No executable or source evidence establishes the claimed behavior in this checkpoint."
+  },
+  "resultSchemaBoundary": {
+    "runtimeResultClasses": ["timed_success", "expected_failure"],
+    "validationProcedureClasses": ["validation_rejection", "not_timed", "legacy_regression"],
+    "validation_rejection": {
+      "runtimeResultEligible": false,
+      "runtimeSummaryEligible": false,
+      "requiredFields": [
+        "schema_version",
+        "record_type",
+        "evidence_classification",
+        "row_id",
+        "validation_scope",
+        "validator.id",
+        "validator.command",
+        "validator.expected_exit",
+        "validator.observed_exit",
+        "input.artifact_and_sha256_or_not_produced_reason",
+        "input.source_sha",
+        "rejection.reason_and_invalid_fields_or_diagnostics",
+        "runtime_result_eligible=false",
+        "runtime_summary_eligible=false",
+        "metric_availability.not_applicable_for_runtime_metrics",
+        "evidence.status_and_validation_output"
+      ],
+      "summaryRule": "List only in a validation/procedure report; never serialize into runtime result files or runtime timing, throughput, or p95 summaries."
+    }
+  },
+  "candidate_bound_acceptance": {
+    "status": "planned-not-run",
+    "exact_measured_trials": 10,
+    "required_trial_indices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "p95_definition": "nearest-rank ceil(0.95 * 10) over the same ten valid measured rows; descriptive sample statistic only",
+    "minimum_applicable_existing_validators": 2,
+    "applicable_validator_ids": ["V-BENCH", "V-DOM-BENCH", "V-DIST"],
+    "validator_policy": "At least two applicable existing validators must pass against the candidate-bound artifacts. Existing validator scripts, thresholds, and workload contracts remain unchanged.",
+    "legacy_keyed_exclusion": "V-KEYED-BENCH remains a legacy_regression gate with 12 rows and exactly three positive samples_ns values per row; it cannot satisfy this exact-ten-trial M5.6 gate."
+  },
+  "validatorInventory": [
+    {
+      "id": "V-BENCH",
+      "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+      "role": "runtime benchmark-result validator",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate direct-WASM and TypeScript runtime benchmark integrity, row completeness, calibration, samples, summary calculations, and unresolved-row rejection.",
+      "existing": true,
+      "loadsM56Manifest": false
+    },
+    {
+      "id": "V-DOM-BENCH",
+      "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+      "role": "DOM benchmark-result validator",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate DOM end-to-end benchmark matrix, positive samples, calibration attempts, and integrity fields.",
+      "existing": true,
+      "loadsM56Manifest": false
+    },
+    {
+      "id": "V-KEYED-BENCH",
+      "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+      "role": "legacy keyed-list benchmark-result validator",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate keyed-list benchmark integrity and unresolved-row rejection.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "classificationNote": "Preserves the existing keyed-list harness and validator classification; M5.6 does not replace or reinterpret it."
+    },
+    {
+      "id": "V-DIST",
+      "command": "node scripts/validate_distribution.mjs",
+      "role": "package-distribution validator",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate package distribution metadata, entry points, declarations, source maps, WASM assets, dependency boundaries, and checksums.",
+      "existing": true,
+      "loadsM56Manifest": false
+    },
+    {
+      "id": "V-INFRA",
+      "command": "python3 scripts/validate_agent_infrastructure.py",
+      "role": "infrastructure record, contract, and derived-activation validator",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate the registered roles, governance records, contracts, follow-up schema, review schema, and derived activation evidence.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "scopeBoundary": "Loads the fixed docs/agent-infrastructure records named by the script; it does not load or validate docs/m5.6-evidence-manifest.json."
+    },
+    {
+      "id": "V-INFRA-TEST",
+      "command": "python3 scripts/test_agent_infrastructure.py",
+      "role": "infrastructure mutation and contract-test runner",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Execute the existing infrastructure validator and its mutation-based contract tests.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "scopeBoundary": "Tests the fixed infrastructure validator and records; it does not load or validate docs/m5.6-evidence-manifest.json."
+    },
+    {
+      "id": "V-WORKFLOW-EVAL",
+      "command": "python3 scripts/evaluate_agent_workflow.py",
+      "role": "disposable workflow/procedure evaluator",
+      "status": "procedure-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Exercise the disposable worktree, scoped-write, handoff, failure-isolation, checkpoint-restore, review, remediation, and human-approval-gate procedure.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "evidenceRef": "docs/agent-infrastructure/evidence/workflow-evaluation.json",
+      "scopeBoundary": "The recorded procedure pass does not prove native role ACLs, named custom-agent dispatch, or automatic merge protection."
+    },
+    {
+      "id": "V-SKILLS",
+      "command": "python3 scripts/validate_skills.py",
+      "role": "repository skill-structure validator",
+      "status": "unverified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Validate local SKILL.md frontmatter, naming, descriptions, non-empty bodies, and required post-merge skill policy.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "scopeBoundary": "Checks skill files and the active skill policy only; it does not prove native skill discovery or invocation."
+    },
+    {
+      "id": "V-WORKFLOW",
+      "command": "python3 scripts/test_workflow_policy.py",
+      "role": "protected-workflow and manual-approval policy-test runner",
+      "status": "repository-verified",
+      "executionStatus": "planned-not-run",
+      "purpose": "Execute the existing protected-workflow and manual-approval policy tests.",
+      "existing": true,
+      "loadsM56Manifest": false,
+      "scopeBoundary": "Checks repository workflow-policy helpers and workflow files; it does not execute the disposable agent procedure or load the M5.6 manifest."
+    }
+  ],
+  "governanceEvidencePolicy": {
+    "statusMeaning": "governanceAcceptance.status classifies the strongest current evidence; it is not an M5.6 acceptance result and does not mean the M56-00 command bundle ran.",
+    "acceptanceStateMeaning": "Every D01-D20 row remains planned-revalidation because this M56-00 record is a suspended planning checkpoint.",
+    "executableBoundary": "Record validators prove only the records and fields they load, procedure fixtures prove only the exercised procedure, native observations prove only the observed path, and model/process records prove only their stated boundary. Model, procedure, native-partial, and unverified evidence must not be promoted to full executable governance validation.",
+    "commandBundle": {
+      "status": "planned-not-run",
+      "commands": [
+        {
+          "id": "V-INFRA",
+          "command": "python3 scripts/validate_agent_infrastructure.py",
+          "role": "infrastructure record, contract, and derived-activation validator",
+          "status": "planned-not-run",
+          "evidenceType": "validator",
+          "loadsM56Manifest": false
+        },
+        {
+          "id": "V-INFRA-TEST",
+          "command": "python3 scripts/test_agent_infrastructure.py",
+          "role": "infrastructure mutation and contract-test runner",
+          "status": "planned-not-run",
+          "evidenceType": "validator",
+          "loadsM56Manifest": false
+        },
+        {
+          "id": "V-WORKFLOW-EVAL",
+          "command": "python3 scripts/evaluate_agent_workflow.py",
+          "role": "disposable workflow/procedure evaluator",
+          "status": "planned-not-run",
+          "priorEvidenceStatus": "procedure-verified",
+          "evidenceType": "procedure",
+          "loadsM56Manifest": false
+        },
+        {
+          "id": "V-SKILLS",
+          "command": "python3 scripts/validate_skills.py",
+          "role": "repository skill-structure validator",
+          "status": "planned-not-run",
+          "priorEvidenceStatus": "unverified",
+          "evidenceType": "validator",
+          "loadsM56Manifest": false
+        },
+        {
+          "id": "V-WORKFLOW",
+          "command": "python3 scripts/test_workflow_policy.py",
+          "role": "protected-workflow and manual-approval policy-test runner",
+          "status": "planned-not-run",
+          "evidenceType": "validator",
+          "loadsM56Manifest": false
+        }
+      ],
+      "evidenceBoundary": "This checkpoint does not claim that the command bundle ran. The recorded procedure result for evaluate_agent_workflow.py is historical evidence for that disposable fixture, not a M56-00 execution. validate_skills.py and test_workflow_policy.py have no candidate-bound execution result in this checkpoint. Any future execution result must be recorded by candidate-bound review or CI evidence."
+    }
+  },
+  "planned_workload_row": {
+    "row_id": "M56-PLANNED-WORKLOAD-01",
+    "classification": "planned_runtime_acceptance",
+    "record_type": "planned_workload",
+    "repository": "MaduroLabs/ruseact",
+    "branch": "main",
+    "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+    "candidate_revision": null,
+    "scenario_id": "M56-S01",
+    "metric_id": "M56-NOTIFY-FLUSH",
+    "workload_id": "candidate-declared-clean-automatic-execution",
+    "evidence_state": "planned-not-run",
+    "metric_availability": {
+      "duration_ns": "not_collected",
+      "p95_ns": "not_collected",
+      "pending_queue_depth": "not_collected"
+    },
+    "setup": {
+      "description": "Declare the fixture, environment, warmups, and ten-trial workload before measurement.",
+      "command": "candidate-declared-before-measurement",
+      "artifact": "not-produced-in-planning-checkpoint",
+      "artifact_sha256": "not-produced-in-planning-checkpoint"
+    },
+    "excluded_work": ["fixture setup", "validator execution", "cleanup/disposal"],
+    "units": "ns",
+    "timing": {
+      "start_event": "validated runtime notification callback entry",
+      "end_event": "first automatic binding snapshot entry after authoritative preflight",
+      "units": "ns",
+      "duration_ns": null
+    },
+    "cleanup": {
+      "command": "candidate-declared-disposal",
+      "disposal": "dispose the root and release fixture resources after the row",
+      "result": "planned-not-run"
+    },
+    "evidence": {
+      "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+      "artifact": "not-produced-in-planning-checkpoint",
+      "artifact_sha256": "not-produced-in-planning-checkpoint",
+      "raw_rows": [],
+      "validator": {
+        "id": "V-BENCH",
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "expected_exit": "0",
+        "observed_exit": "not-run"
+      },
+      "validation": "not-produced-in-planning-checkpoint",
+      "status": "planned-not-run"
+    },
+    "escalation": {
+      "id": "M56-PLANNING-NOT-RUN",
+      "condition": "The candidate cannot provide the declared metric, artifact, or provenance.",
+      "action": "Record unavailable evidence and stop before summary or p95 publication."
+    },
+    "limitations": ["M56-00 performed no runtime measurement."],
+    "row_provenance": {
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "evidence_state": "planned-not-run",
+      "artifact": "not-produced-in-planning-checkpoint",
+      "artifact_sha256": "not-produced-in-planning-checkpoint",
+      "validator": {
+        "id": "V-BENCH",
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "expected_exit": "0",
+        "observed_exit": "not-run"
+      },
+      "record_source": "M56-00 planning checkpoint"
+    }
+  },
+  "evidenceRows": [
+    {
+      "id": "M56-TIME-CORE-ACCEPT",
+      "category": "core-and-typescript-runtime-timing",
+      "classification": "timed_success",
+      "schema_version": 1,
+      "record_type": "timed_success",
+      "row_id": "M56-TIME-CORE-ACCEPT",
+      "metric_id": "M56-CORE-RUNTIME",
+      "scenario_id": "M56-SCENARIO-MATRIX",
+      "workload_id": "core-direct-wasm-and-typescript-matrix",
+      "trial_index": "not-collected",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "evidence_state": "planned-not-run",
+      "evidence_classification": "planned-runtime-acceptance",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "acceptance": "A future result contains the required direct-WASM and TypeScript rows with finite positive samples, valid calibration metadata, and zero unresolved rows.",
+      "environment": {
+        "os": "not-collected",
+        "arch": "not-collected",
+        "node": "not-collected",
+        "pnpm": "not-collected",
+        "rust": "not-collected",
+        "wasm_bindgen": "not-collected",
+        "browser": "not-applicable",
+        "timer": "not-collected"
+      },
+      "fixture": {
+        "layer": "direct-WASM-and-TypeScript",
+        "execution_mode": "automatic",
+        "workload_size": "not-collected",
+        "setup": {
+          "description": "Declare the direct-WASM and TypeScript fixture before measurement.",
+          "command": "candidate-declared-before-measurement",
+          "artifact": "not-produced-in-planning-checkpoint",
+          "artifact_sha256": "not-produced-in-planning-checkpoint"
+        },
+        "excluded_work": ["fixture setup", "validator execution", "cleanup/disposal"],
+        "warmups": "not-collected",
+        "measured_trials": 10
+      },
+      "timing": {
+        "clock": "not-collected",
+        "start_event": "declared by future candidate",
+        "end_event": "declared by future candidate",
+        "units": "ns",
+        "duration_ns": null,
+        "unavailable_reason": "M56-00 did not execute a benchmark"
+      },
+      "expected": {
+        "error_code": null,
+        "diagnostic_codes": [],
+        "execution_status": "idle",
+        "has_pending_work": false,
+        "batch_depth": 0,
+        "replay_count": 0
+      },
+      "observed": {
+        "error_code": "not-collected",
+        "diagnostic_codes": "not-collected",
+        "execution_status": "not-collected",
+        "has_pending_work": "not-collected",
+        "batch_depth": "not-collected",
+        "replay_count": "not-collected",
+        "flush_count": "not-collected",
+        "drained_count": "not-collected",
+        "executed_count": "not-collected",
+        "skipped_count": "not-collected"
+      },
+      "assertions": {
+        "error": "not-run",
+        "diagnostics": "not-run",
+        "status": "not-run",
+        "pending_state": "not-run",
+        "replay": "not-run",
+        "progress": "not-run"
+      },
+      "validator": {
+        "id": "V-BENCH",
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "requiredOutcome": "exit 0",
+        "observed_exit": "not-run"
+      },
+      "metric_availability": {
+        "duration_ns": "not_collected",
+        "median_ns": "not_collected",
+        "p95_ns": "not_collected",
+        "throughput_ops_per_second": "not_collected",
+        "row_integrity": "not_collected"
+      },
+      "evidence": {
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "raw_rows": [],
+        "validator": {
+          "id": "V-BENCH",
+          "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run"
+      },
+      "cleanup": {
+        "command": "candidate-declared-disposal",
+        "disposal": "dispose the root and release fixture resources after the row",
+        "result": "planned-not-run"
+      },
+      "limitations": ["No M5.6 benchmark artifact is claimed by this planning checkpoint."],
+      "row_provenance": {
+        "repository": "MaduroLabs/ruseact",
+        "branch": "main",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null,
+        "evidence_state": "planned-not-run",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validator": {
+          "id": "V-BENCH",
+          "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "record_source": "M56-00 planning checkpoint"
+      },
+      "record_source": "M56-00 planning checkpoint",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-TIME-CORE-REJECT",
+      "category": "core-and-typescript-runtime-timing",
+      "classification": "validation_rejection",
+      "schema_version": 1,
+      "record_type": "validation_rejection",
+      "row_id": "M56-TIME-CORE-REJECT",
+      "validation_scope": "benchmark-integrity",
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "evidence_classification": "planned-validation-rejection",
+      "evidence_state": "planned-not-run",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "requiredFields": [
+        "validator identity and exact command",
+        "expected and observed exit status or not-run",
+        "input artifact/hash or explicit not-produced reason",
+        "source/candidate provenance",
+        "exact rejection reason and invalid fields/diagnostics",
+        "runtimeResultEligible=false and runtimeSummaryEligible=false"
+      ],
+      "acceptance": "A row with unresolved, zero, non-finite, or invalid calibration evidence remains rejected; no summary or throughput claim is made for it.",
+      "validator": {
+        "id": "V-BENCH",
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "expected_exit": "non-zero",
+        "requiredOutcome": "non-zero for invalid evidence",
+        "observed_exit": "not-run"
+      },
+      "input": {
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null
+      },
+      "rejection": {
+        "reason": "unresolved, zero, non-finite, or invalid calibration evidence",
+        "invalid_fields": ["not-observed-in-planning-checkpoint"],
+        "diagnostics": "not-produced-in-planning-checkpoint"
+      },
+      "timing": null,
+      "metric_availability": {
+        "duration_ns": "not_applicable",
+        "median_ns": "not_applicable",
+        "p95_ns": "not_applicable",
+        "throughput_ops_per_second": "not_applicable"
+      },
+      "evidence": {
+        "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "raw_rows": [],
+        "validator": {
+          "id": "V-BENCH",
+          "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+          "expected_exit": "non-zero",
+          "observed_exit": "not-run"
+        },
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run",
+        "validation_output": "not-produced-in-planning-checkpoint"
+      },
+      "cleanup": {
+        "command": "not-applicable",
+        "disposal": "not-applicable",
+        "result": "not-applicable"
+      },
+      "limitations": ["The rejection rule is inherited from the existing benchmark validator; no failing M5.6 artifact is supplied here."],
+      "row_provenance": {
+        "repository": "MaduroLabs/ruseact",
+        "branch": "main",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null,
+        "evidence_state": "planned-not-run",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validator": {
+          "id": "V-BENCH",
+          "command": "node scripts/validate_benchmark_results.mjs <result.json>",
+          "expected_exit": "non-zero",
+          "observed_exit": "not-run"
+        },
+        "record_source": "M56-00 planning checkpoint"
+      },
+      "record_source": "M56-00 planning checkpoint",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-TIME-DOM-ACCEPT",
+      "category": "dom-end-to-end-timing",
+      "classification": "timed_success",
+      "schema_version": 1,
+      "record_type": "timed_success",
+      "row_id": "M56-TIME-DOM-ACCEPT",
+      "metric_id": "M56-DOM-E2E",
+      "scenario_id": "M56-SCENARIO-MATRIX",
+      "workload_id": "dom-ruseact-and-native-reference-matrix",
+      "trial_index": "not-collected",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "evidence_state": "planned-not-run",
+      "evidence_classification": "planned-runtime-acceptance",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "acceptance": "A future DOM report contains the complete Ruseact and native reference matrix with positive finite samples and zero unresolved rows.",
+      "environment": {
+        "os": "not-collected",
+        "arch": "not-collected",
+        "node": "not-collected",
+        "pnpm": "not-collected",
+        "rust": "not-collected",
+        "wasm_bindgen": "not-collected",
+        "browser": "not-collected",
+        "timer": "not-collected"
+      },
+      "fixture": {
+        "layer": "browser-DOM-end-to-end",
+        "execution_mode": "automatic",
+        "workload_size": "not-collected",
+        "setup": {
+          "description": "Declare the browser DOM fixture and native reference before measurement.",
+          "command": "candidate-declared-before-measurement",
+          "artifact": "not-produced-in-planning-checkpoint",
+          "artifact_sha256": "not-produced-in-planning-checkpoint"
+        },
+        "excluded_work": ["fixture setup", "validator execution", "cleanup/disposal"],
+        "warmups": "not-collected",
+        "measured_trials": 10
+      },
+      "timing": {
+        "clock": "not-collected",
+        "start_event": "declared by future candidate",
+        "end_event": "declared by future candidate",
+        "units": "ns",
+        "duration_ns": null,
+        "unavailable_reason": "M56-00 did not execute a browser benchmark"
+      },
+      "expected": {
+        "error_code": null,
+        "diagnostic_codes": [],
+        "execution_status": "idle",
+        "has_pending_work": false,
+        "batch_depth": 0,
+        "replay_count": 0
+      },
+      "observed": {
+        "error_code": "not-collected",
+        "diagnostic_codes": "not-collected",
+        "execution_status": "not-collected",
+        "has_pending_work": "not-collected",
+        "batch_depth": "not-collected",
+        "replay_count": "not-collected",
+        "flush_count": "not-collected",
+        "drained_count": "not-collected",
+        "executed_count": "not-collected",
+        "skipped_count": "not-collected"
+      },
+      "assertions": {
+        "error": "not-run",
+        "diagnostics": "not-run",
+        "status": "not-run",
+        "pending_state": "not-run",
+        "replay": "not-run",
+        "progress": "not-run"
+      },
+      "validator": {
+        "id": "V-DOM-BENCH",
+        "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+        "requiredOutcome": "exit 0",
+        "observed_exit": "not-run"
+      },
+      "metric_availability": {
+        "duration_ns": "not_collected",
+        "median_ns": "not_collected",
+        "p95_ns": "not_collected",
+        "throughput_ops_per_second": "not_collected",
+        "row_integrity": "not_collected"
+      },
+      "evidence": {
+        "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "raw_rows": [],
+        "validator": {
+          "id": "V-DOM-BENCH",
+          "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run"
+      },
+      "cleanup": {
+        "command": "candidate-declared-disposal",
+        "disposal": "dispose the root, unmount the fixture, and release browser resources after the row",
+        "result": "planned-not-run"
+      },
+      "limitations": ["No M5.6 DOM benchmark artifact is claimed by this planning checkpoint."],
+      "row_provenance": {
+        "repository": "MaduroLabs/ruseact",
+        "branch": "main",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null,
+        "evidence_state": "planned-not-run",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validator": {
+          "id": "V-DOM-BENCH",
+          "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "record_source": "M56-00 planning checkpoint"
+      },
+      "record_source": "M56-00 planning checkpoint",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-TIME-DOM-REJECT",
+      "category": "dom-end-to-end-timing",
+      "classification": "validation_rejection",
+      "schema_version": 1,
+      "record_type": "validation_rejection",
+      "row_id": "M56-TIME-DOM-REJECT",
+      "validation_scope": "dom-benchmark-integrity",
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "evidence_classification": "planned-validation-rejection",
+      "evidence_state": "planned-not-run",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "requiredFields": [
+        "validator identity and exact command",
+        "expected and observed exit status or not-run",
+        "input artifact/hash or explicit not-produced reason",
+        "source/candidate provenance",
+        "exact rejection reason and invalid fields/diagnostics",
+        "runtimeResultEligible=false and runtimeSummaryEligible=false"
+      ],
+      "acceptance": "A DOM row with unresolved, zero, non-finite, or incomplete calibration evidence remains rejected and cannot be summarized as a successful measurement.",
+      "validator": {
+        "id": "V-DOM-BENCH",
+        "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+        "expected_exit": "non-zero",
+        "requiredOutcome": "non-zero for invalid evidence",
+        "observed_exit": "not-run"
+      },
+      "input": {
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null
+      },
+      "rejection": {
+        "reason": "unresolved, zero, non-finite, or incomplete calibration evidence",
+        "invalid_fields": ["not-observed-in-planning-checkpoint"],
+        "diagnostics": "not-produced-in-planning-checkpoint"
+      },
+      "timing": null,
+      "metric_availability": {
+        "duration_ns": "not_applicable",
+        "median_ns": "not_applicable",
+        "p95_ns": "not_applicable",
+        "throughput_ops_per_second": "not_applicable"
+      },
+      "evidence": {
+        "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "raw_rows": [],
+        "validator": {
+          "id": "V-DOM-BENCH",
+          "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+          "expected_exit": "non-zero",
+          "observed_exit": "not-run"
+        },
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run",
+        "validation_output": "not-produced-in-planning-checkpoint"
+      },
+      "cleanup": {
+        "command": "not-applicable",
+        "disposal": "not-applicable",
+        "result": "not-applicable"
+      },
+      "limitations": ["The rejection rule is inherited from the existing DOM benchmark validator; no failing M5.6 artifact is supplied here."],
+      "row_provenance": {
+        "repository": "MaduroLabs/ruseact",
+        "branch": "main",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null,
+        "evidence_state": "planned-not-run",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validator": {
+          "id": "V-DOM-BENCH",
+          "command": "node scripts/validate_dom_benchmark_results.mjs <result.json>",
+          "expected_exit": "non-zero",
+          "observed_exit": "not-run"
+        },
+        "record_source": "M56-00 planning checkpoint"
+      },
+      "record_source": "M56-00 planning checkpoint",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-TIME-KEYED-ACCEPT",
+      "category": "keyed-list-timing",
+      "classification": "legacy_regression",
+      "schema_version": 1,
+      "record_type": "legacy_regression",
+      "row_id": "M56-TIME-KEYED-ACCEPT",
+      "metric_id": "M56-KEYED-HARNESS",
+      "scenario_id": "M56-SCENARIO-MATRIX",
+      "workload_id": "legacy-keyed-list-harness-matrix",
+      "trial_index": "not-collected",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "repository": "MaduroLabs/ruseact",
+      "branch": "main",
+      "evidence_state": "planned-not-run",
+      "evidence_classification": "legacy-regression-non-m56-runtime",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "acceptance": "The existing keyed-list report remains legacy_regression evidence only when its unchanged validator accepts the complete 12-row matrix with exactly three positive samples_ns values per row; it is outside M5.6 runtime result files and runtime summaries.",
+      "environment": {
+        "os": "not-collected",
+        "arch": "not-collected",
+        "node": "not-collected",
+        "pnpm": "not-collected",
+        "rust": "not-collected",
+        "wasm_bindgen": "not-collected",
+        "browser": "not-collected",
+        "timer": "not-collected"
+      },
+      "fixture": {
+        "layer": "legacy-keyed-list-harness",
+        "execution_mode": "automatic",
+        "workload_size": "not-collected",
+        "setup": {
+          "description": "Preserve the existing keyed-list harness matrix without converting it into an M5.6 runtime result.",
+          "command": "candidate-declared-before-measurement",
+          "artifact": "not-produced-in-planning-checkpoint",
+          "artifact_sha256": "not-produced-in-planning-checkpoint"
+        },
+        "excluded_work": ["fixture setup", "validator execution", "cleanup/disposal"],
+        "warmups": "not-collected",
+        "measured_trials": "not-applicable-to-M5.6",
+        "classification": "legacy-keyed-harness",
+        "legacy_matrix_rows": 12,
+        "legacy_positive_samples_ns_per_row": 3
+      },
+      "timing": {
+        "clock": "not-collected",
+        "start_event": "declared by existing keyed harness",
+        "end_event": "declared by existing keyed harness",
+        "units": "ns",
+        "duration_ns": null,
+        "unavailable_reason": "M56-00 did not execute the keyed-list harness"
+      },
+      "expected": {
+        "error_code": null,
+        "diagnostic_codes": [],
+        "execution_status": "idle",
+        "has_pending_work": false,
+        "batch_depth": 0,
+        "replay_count": 0
+      },
+      "observed": {
+        "error_code": "not-collected",
+        "diagnostic_codes": "not-collected",
+        "execution_status": "not-collected",
+        "has_pending_work": "not-collected",
+        "batch_depth": "not-collected",
+        "replay_count": "not-collected",
+        "flush_count": "not-collected",
+        "drained_count": "not-collected",
+        "executed_count": "not-collected",
+        "skipped_count": "not-collected"
+      },
+      "assertions": {
+        "error": "not-run",
+        "diagnostics": "not-run",
+        "status": "not-run",
+        "pending_state": "not-run",
+        "replay": "not-run",
+        "progress": "not-run"
+      },
+      "validator": {
+        "id": "V-KEYED-BENCH",
+        "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+        "requiredOutcome": "exit 0",
+        "observed_exit": "not-run"
+      },
+      "metric_availability": {
+        "duration_ns": "not_collected",
+        "median_ns": "not_collected",
+        "p95_ns": "not_collected",
+        "throughput_ops_per_second": "not_collected",
+        "row_integrity": "not_collected"
+      },
+      "evidence": {
+        "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "raw_rows": [],
+        "validator": {
+          "id": "V-KEYED-BENCH",
+          "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run"
+      },
+      "cleanup": {
+        "command": "candidate-declared-disposal",
+        "disposal": "dispose the keyed-list fixture and release resources after the row",
+        "result": "planned-not-run"
+      },
+      "limitations": ["No M5.6 keyed-list benchmark artifact is claimed; the existing legacy keyed-list harness classification is preserved."],
+      "row_provenance": {
+        "repository": "MaduroLabs/ruseact",
+        "branch": "main",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null,
+        "evidence_state": "planned-not-run",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validator": {
+          "id": "V-KEYED-BENCH",
+          "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+          "expected_exit": "0",
+          "observed_exit": "not-run"
+        },
+        "record_source": "M56-00 planning checkpoint"
+      },
+      "record_source": "M56-00 planning checkpoint",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-TIME-KEYED-REJECT",
+      "category": "keyed-list-timing",
+      "classification": "validation_rejection",
+      "schema_version": 1,
+      "record_type": "validation_rejection",
+      "row_id": "M56-TIME-KEYED-REJECT",
+      "rejection_reason": "unresolved or non-positive keyed-list samples",
+      "validation_scope": "legacy-keyed-benchmark-integrity",
+      "evidence_classification": "planned-validation-rejection",
+      "evidence_state": "planned-not-run",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "requiredFields": [
+        "validator identity and exact command",
+        "expected and observed exit status or not-run",
+        "input artifact/hash or explicit not-produced reason",
+        "source/candidate provenance",
+        "exact rejection reason and invalid fields/diagnostics",
+        "runtimeResultEligible=false and runtimeSummaryEligible=false"
+      ],
+      "acceptance": "A keyed-list row with unresolved or non-positive samples remains rejected; it is not converted to a performance claim by documentation.",
+      "validator": {
+        "id": "V-KEYED-BENCH",
+        "command": "node scripts/validate_keyed_benchmark_results.mjs <result.json>",
+        "expected_exit": "non-zero",
+        "requiredOutcome": "non-zero for invalid evidence",
+        "observed_exit": "not-run"
+      },
+      "input": {
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null
+      },
+      "rejection": {
+        "reason": "unresolved or non-positive keyed-list samples",
+        "invalid_fields": ["not-observed-in-planning-checkpoint"],
+        "diagnostics": "not-produced-in-planning-checkpoint"
+      },
+      "timing": null,
+      "metric_availability": {
+        "duration_ns": "not_applicable",
+        "median_ns": "not_applicable",
+        "p95_ns": "not_applicable",
+        "throughput_ops_per_second": "not_applicable"
+      },
+      "evidence": {
+        "status": "planned-not-run",
+        "validation_output": "not-produced-in-planning-checkpoint"
+      },
+      "limitation": "The existing legacy keyed-list validator remains the classification boundary; no failing M5.6 artifact is supplied.",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-DIST-ACCEPT",
+      "category": "package-distribution",
+      "classification": "not_timed",
+      "schema_version": 1,
+      "record_type": "not_timed",
+      "row_id": "M56-DIST-ACCEPT",
+      "metric_id": "M56-DISTRIBUTION",
+      "scenario_id": "M56-S08",
+      "workload_id": "installed-package-consumer-and-distribution-metadata",
+      "trial_index": "not-applicable",
+      "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "candidate_revision": null,
+      "evidence_state": "planned-not-run",
+      "evidence_classification": "planned-provenance-check",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "acceptance": "A future release-candidate package set passes the existing distribution validator before any publication decision.",
+      "environment": {
+        "os": "not-collected",
+        "arch": "not-collected",
+        "node": "not-collected",
+        "pnpm": "not-collected",
+        "rust": "not-collected",
+        "wasm_bindgen": "not-collected",
+        "browser": "not-applicable",
+        "timer": "not-applicable"
+      },
+      "fixture": {
+        "layer": "package-distribution",
+        "execution_mode": "not-applicable",
+        "workload_size": "not-applicable",
+        "warmups": "not-applicable",
+        "measured_trials": "not-applicable"
+      },
+      "timing": null,
+      "expected": {
+        "error_code": null,
+        "diagnostic_codes": [],
+        "execution_status": "distribution-valid",
+        "has_pending_work": "not-applicable",
+        "batch_depth": "not-applicable",
+        "replay_count": "not-applicable"
+      },
+      "observed": {
+        "error_code": "not-collected",
+        "diagnostic_codes": "not-collected",
+        "execution_status": "not-collected",
+        "has_pending_work": "not-applicable",
+        "batch_depth": "not-applicable",
+        "replay_count": "not-applicable",
+        "package_checksums": "not-collected"
+      },
+      "assertions": {
+        "error": "not-run",
+        "diagnostics": "not-run",
+        "status": "not-run",
+        "pending_state": "not-applicable",
+        "replay": "not-applicable",
+        "progress": "not-applicable"
+      },
+      "validator": {
+        "id": "V-DIST",
+        "command": "node scripts/validate_distribution.mjs",
+        "requiredOutcome": "exit 0",
+        "observed_exit": "not-run"
+      },
+      "metric_availability": {
+        "duration_ns": "not_applicable",
+        "median_ns": "not_applicable",
+        "throughput_ops_per_second": "not_applicable",
+        "distribution_manifest": "unavailable",
+        "package_checksums": "unavailable"
+      },
+      "evidence": {
+        "command": "node scripts/validate_distribution.mjs",
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "validation": "not-produced-in-planning-checkpoint",
+        "status": "planned-not-run"
+      },
+      "cleanup": "not-applicable",
+      "limitation": "M5.5 installed-package evidence is historical; this checkpoint supplies no new M5.6 distribution artifact.",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    },
+    {
+      "id": "M56-DIST-REJECT",
+      "category": "package-distribution",
+      "classification": "validation_rejection",
+      "schema_version": 1,
+      "record_type": "validation_rejection",
+      "row_id": "M56-DIST-REJECT",
+      "rejection_reason": "missing, mismatched, or invalid distribution metadata",
+      "validation_scope": "package-distribution-integrity",
+      "evidence_classification": "planned-validation-rejection",
+      "evidence_state": "planned-not-run",
+      "runtime_result_eligible": false,
+      "runtime_summary_eligible": false,
+      "requiredFields": [
+        "validator identity and exact command",
+        "expected and observed exit status or not-run",
+        "input artifact/hash or explicit not-produced reason",
+        "source/candidate provenance",
+        "exact rejection reason and invalid fields/diagnostics",
+        "runtimeResultEligible=false and runtimeSummaryEligible=false"
+      ],
+      "acceptance": "A package with missing, mismatched, or invalid distribution metadata remains rejected by the existing validator and is not treated as release-ready.",
+      "validator": {
+        "id": "V-DIST",
+        "command": "node scripts/validate_distribution.mjs",
+        "expected_exit": "non-zero",
+        "requiredOutcome": "non-zero for invalid distribution",
+        "observed_exit": "not-run"
+      },
+      "input": {
+        "artifact": "not-produced-in-planning-checkpoint",
+        "artifact_sha256": "not-produced-in-planning-checkpoint",
+        "source_sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+        "candidate_revision": null
+      },
+      "rejection": {
+        "reason": "missing, mismatched, or invalid distribution metadata",
+        "invalid_fields": ["not-observed-in-planning-checkpoint"],
+        "diagnostics": "not-produced-in-planning-checkpoint"
+      },
+      "timing": null,
+      "metric_availability": {
+        "duration_ns": "not_applicable",
+        "median_ns": "not_applicable",
+        "throughput_ops_per_second": "not_applicable",
+        "distribution_manifest": "not_applicable",
+        "package_checksums": "not_applicable"
+      },
+      "evidence": {
+        "status": "planned-not-run",
+        "validation_output": "not-produced-in-planning-checkpoint"
+      },
+      "limitation": "No failing M5.6 package artifact is supplied; the validation-rejection classification records the required fail-closed boundary.",
+      "escalation_id": "M56-PLANNING-NOT-RUN"
+    }
+  ],
+  "governanceAcceptance": [
+    {
+      "id": "D01",
+      "condition": "The registry contains exactly AG-01 through AG-20 and roles are selected by task requirements.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-verified",
+      "validationClaim": "record-validator",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E01", "docs/agent-infrastructure/agent-registry.json"],
+      "evidence": "The registry and descriptors are repository records checked by the infrastructure validators; native role selection is not claimed.",
+      "evidenceTypes": ["validator"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D02",
+      "condition": "The Human → Main Codex → AG-01 → specialized-agent hierarchy is represented in the records.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "real-stack-integration-verified",
+      "validationClaim": "native-observation-of-the-hierarchy-only",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E03", "docs/agent-infrastructure/evaluation-manifest.json#E04"],
+      "evidence": "The audited run observed Main Codex invoking AG-01 and AG-01 delegating bounded work; it did not establish native role ACLs or isolation.",
+      "evidenceTypes": ["validator", "native_observation"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D03",
+      "condition": "Only AG-01 is recorded as the internal delegator.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-verified",
+      "validationClaim": "record-and-policy-validation-only",
+      "evidenceRef": ["docs/agent-infrastructure/canonical-policy.json", "docs/agent-infrastructure/agent-registry.json"],
+      "evidence": "The canonical policy and registry record AG-01 as the delegator; no native ACL claim is made.",
+      "evidenceTypes": ["validator", "prompt_process"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D04",
+      "condition": "Adaptive orchestration can change task order and dependencies without changing approved architecture or human boundaries.",
+      "validatorIds": ["V-INFRA-TEST"],
+      "status": "model-verified",
+      "validationClaim": "model-and-procedure-only; adaptive order/dependency behavior is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E06", "docs/agent-infrastructure/evaluation-manifest.json#E07"],
+      "evidence": "Dependency-aware planning is supported by the AG-02 report and risk routing by a disposable procedure; no listed validator exercises adaptive order and dependency mutation end to end.",
+      "evidenceTypes": ["validator", "procedure", "model", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D05",
+      "condition": "AG-01 remains a pure inspect-and-validate orchestrator with no write, commit, push, or PR authority.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "prompt-process-enforced",
+      "validationClaim": "record-and-process-boundary-only; native ACL is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E08", ".agents/agents/AG-01-orchestrator.md"],
+      "evidence": "Task packets and role descriptors impose the boundary; the audited execution surface exposed no native write or Git ACL.",
+      "evidenceTypes": ["validator", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D06",
+      "condition": "Every delegated task records behavior, write scope, impact limit, acceptance criteria, and escalation conditions.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-verified",
+      "validationClaim": "contract-record validation",
+      "evidenceRef": ["docs/agent-infrastructure/contracts.md", "scripts/validate_agent_infrastructure.py"],
+      "evidence": "The structured delegation contract and machine checks cover the required packet fields; this does not prove every future task is correctly delegated.",
+      "evidenceTypes": ["validator"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D07",
+      "condition": "Research and independent writes use the documented shared-revision and isolated-worktree boundaries, with AG-17 owning Git operations.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; native isolation and role ACLs are unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E10", "docs/agent-infrastructure/evaluation-manifest.json#E19"],
+      "evidence": "The disposable fixture exercises worker/failure/scope-violation worktrees and the records assign Git ownership to AG-17; it is not native agent isolation evidence.",
+      "evidenceTypes": ["validator", "procedure", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D08",
+      "condition": "Conflicts are resolved from source evidence, reproducible behavior, tests, and approved contracts.",
+      "validatorIds": ["V-INFRA-TEST"],
+      "status": "unverified",
+      "validationClaim": "conflict-resolution behavior is not exercised",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E13"],
+      "evidence": "The evaluation manifest records the conflict fixture as not executed; the infrastructure validators do not prove evidence-based conflict resolution.",
+      "evidenceTypes": ["validator", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D09",
+      "condition": "Mandatory and relevant context is supplied per task and recoverable through AG-20 records.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-procedure-verified",
+      "validationClaim": "record and recovery-procedure evidence; universal task coverage is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E16", "docs/agent-infrastructure/knowledge.md"],
+      "evidence": "The L1-L4 knowledge and checkpoint records define the recovery procedure and are repository-checked; they do not prove every task receives complete context.",
+      "evidenceTypes": ["validator", "procedure", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D10",
+      "condition": "L1 canonical, L2 project, L3 task, and L4 working knowledge remain distinct and classified.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-procedure-verified",
+      "validationClaim": "procedure-only; promotion and retention behavior are unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E16", "docs/agent-infrastructure/knowledge.md"],
+      "evidence": "The knowledge-layer records and checkpoint fields are present and classified; current validators check records, not live knowledge-promotion behavior.",
+      "evidenceTypes": ["validator", "procedure", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D11",
+      "condition": "Implementers cannot approve their own work and blocking findings require independent re-review.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; native reviewer ACL is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E14", "docs/agent-infrastructure/evaluation-manifest.json#E15"],
+      "evidence": "The disposable workflow stops at review, exercises blocking remediation and re-review, and preserves the human gate; it does not establish native reviewer permissions.",
+      "evidenceTypes": ["validator", "procedure", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D12",
+      "condition": "Remediation follows actual progress and bounded resources; stalled or unbounded retries escalate.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; adaptive stall detection and retry escalation are unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E15"],
+      "evidence": "The fixture exercises blocking remediation and re-review, but the evaluation manifest explicitly leaves adaptive stall detection unverified.",
+      "evidenceTypes": ["validator", "procedure", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D13",
+      "condition": "Delegation is selected from specialization, complexity, dependencies, and repository risk.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; native routing is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E07"],
+      "evidence": "The disposable procedure derives risk routing from canonical capability policy and checks the observable route; it does not prove a native router.",
+      "evidenceTypes": ["validator", "procedure", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D14",
+      "condition": "Model and reasoning selection uses supported options without unverified hardcoded aliases.",
+      "validatorIds": ["V-INFRA-TEST"],
+      "status": "model-verified",
+      "validationClaim": "model-only; selection and alias rejection are unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evidence/native-capability-audit.json", "docs/agent-infrastructure/capability-audit.md"],
+      "evidence": "The capability audit records supported model/reasoning options and the probe limitation; listed validators do not execute model selection or alias rejection.",
+      "evidenceTypes": ["validator", "model", "native_observation", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D15",
+      "condition": "AG-01 manages concurrency, budgets, active agents, and controlled degradation or escalation.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "model-and-procedure-only; live AG-01 resource management is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/contracts.md", "docs/agent-infrastructure/evaluation-manifest.json#E06"],
+      "evidence": "Resource constraints are required by the task contracts and bounded execution is used by the procedure; no listed validator proves live concurrency, budget, or degradation management.",
+      "evidenceTypes": ["validator", "procedure", "model", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D16",
+      "condition": "Checkpoints support pause, resume, interruption, and recovery without losing scope or findings.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; native recovery is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E17"],
+      "evidence": "The fixture serializes and restores a checkpoint against a candidate revision; it does not establish native session recovery.",
+      "evidenceTypes": ["validator", "procedure", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D17",
+      "condition": "AG-17 exclusively owns delegated Git/GitHub operations and human merge plus branch protection remain mandatory.",
+      "validatorIds": ["V-INFRA", "V-WORKFLOW-EVAL", "V-WORKFLOW"],
+      "status": "repository-procedure-verified",
+      "validationClaim": "process and workflow evidence; native AG-17 ACL is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E19", "docs/agent-infrastructure/evaluation-manifest.json#E20"],
+      "evidence": "The Git ownership record, protected workflow, and no-merge procedure are present; the audited runtime exposes no role-specific Git ACL.",
+      "evidenceTypes": ["validator", "procedure", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D18",
+      "condition": "Failed tasks and dependents are isolated while safe independent work can continue.",
+      "validatorIds": ["V-INFRA-TEST", "V-WORKFLOW-EVAL"],
+      "status": "procedure-verified",
+      "validationClaim": "procedure-only; native agent isolation is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#E18"],
+      "evidence": "The disposable workflow records a failed branch without changing the successful candidate or main; it does not prove native agent isolation.",
+      "evidenceTypes": ["validator", "procedure", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D19",
+      "condition": "Delegation, reports, handoffs, findings, checkpoints, conflicts, remediation, escalation, and acceptance use stable structured fields and evidence levels.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST"],
+      "status": "repository-verified",
+      "validationClaim": "contract-record validation",
+      "evidenceRef": ["docs/agent-infrastructure/contracts.md", "scripts/validate_agent_infrastructure.py"],
+      "evidence": "The structured contracts and required-field checks validate repository records; they do not prove every future report is complete or truthful.",
+      "evidenceTypes": ["validator"],
+      "acceptanceState": "planned-revalidation"
+    },
+    {
+      "id": "D20",
+      "condition": "Native discovery, invocation, delegation, skills, permissions, isolation, review, and recovery are validated by executable evidence rather than configuration alone.",
+      "validatorIds": ["V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL", "V-SKILLS", "V-WORKFLOW"],
+      "status": "unverified",
+      "validationClaim": "partial native evidence only; complete executable D20 validation is unverified",
+      "evidenceRef": ["docs/agent-infrastructure/evaluation-manifest.json#native_execution_claim", "docs/agent-infrastructure/evaluation.md"],
+      "evidence": "Only hierarchy and bounded read-only delegation were executed natively; role ACLs, named dispatch, parallelism, isolation, and native recovery remain unverified.",
+      "evidenceTypes": ["validator", "procedure", "native_observation", "prompt_process", "unverified"],
+      "acceptanceState": "planned-revalidation"
+    }
+  ],
+  "checkpointAcceptance": {
+    "status": "not-started",
+    "requiredBeforeM5.6Implementation": [
+      "Create a feature branch from the synchronized merged baseline.",
+      "Run only the existing benchmark and distribution validators against candidate artifacts.",
+      "Record every measured row, rejected row, validator outcome, and metric-availability reason.",
+      "Keep benchmark thresholds, operation definitions, runtime semantics, API, ABI, scheduler, and CI unchanged unless a separately approved task authorizes a change.",
+      "Obtain independent review and required hosted CI before any M5.6 completion claim."
+    ],
+    "currentClaim": "This checkpoint is a documentation and evidence plan only; it does not claim M5.6 performance, distribution, release, or governance completion."
+  },
+  "limitations": [
+    "No M5.6 benchmark or package-distribution artifact is present in this checkpoint, so timing and package metrics are unavailable.",
+    "The M5.5 post-merge CI run validates the merged baseline; it is not a substitute for M5.6 measurement evidence.",
+    "The existing infrastructure validator requires the S1/S2 follow-up record to remain open; that validator-compatible status is preserved while merge provenance is recorded separately.",
+    "No containing documentation commit SHA is recorded in tracked docs to avoid self-referential provenance.",
+    "M5.7 release readiness and the sibling example repository remain out of scope."
+  ]
+}

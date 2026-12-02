@@ -2,12 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.5-corrective-s1-s2`
+- Branch: `feature/m5.6-baseline-reconcile`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`
-- Last verified on: Linux x86_64, 2026-12-01 for the
-  `M5.5-CORRECTION-S1-S2` checkpoint; the candidate checkout was observed
-  clean before this documentation-only correction
+- Baseline: `origin/main` at `bd6d6c099c0afdc954950bd7f95901a503cbeccc`
+- Last verified on: 2026-12-02 for the merged M5.5 corrective checkpoint;
+  the M5.6 M56-00 record is planning-only and has no containing documentation
+  SHA in tracked records
 
 ## Main-only GitHub Flow configuration
 
@@ -836,7 +836,7 @@ and only then update `MaduroLabs/ruseact-example`.
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
 
-## M5.5-CORRECTION-S1-S2 task checkpoint
+## Historical M5.5-CORRECTION-S1-S2 pre-merge task checkpoint
 
 - Checkpoint state: the reviewed corrective implementation is anchored to
   immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Prior AG-15
@@ -970,5 +970,75 @@ and only then update `MaduroLabs/ruseact-example`.
   is deferred.
 - [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
   corrected-revision findings without modifying M5.5 production code.
-- [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
+- [ ] M5.6 remains suspended. The M56-00 planning checkpoint records validator
+  mappings, row-level timing classifications, explicit metric availability, and
+  D01-D20 acceptance conditions only; it does not implement runtime benchmarks,
   scheduling changes, or production behavior.
+
+## M5.6 M56-00 planning/checkpoint remediation
+
+- Checkpoint state: planning-only and suspended. The baseline is synchronized
+  `main` at merged commit `bd6d6c099c0afdc954950bd7f95901a503cbeccc` from PR
+  #78; no M5.6 production, test, benchmark, API, ABI, scheduler, CI, Git, or
+  M5.7 work is included.
+- M5.5 merge provenance: PR #78 used base
+  `2068a4ae13d64fc7040d42b997e4906212ce7499`, published candidate
+  `86bb36ef3bace70ed79fe3d85ee1faf96f11952e`, and was squash-merged at
+  `2026-12-02T08:13:32Z`. Post-merge hosted `Ruseact CI` run `46839348042`
+  completed successfully with six successful jobs and five conditional jobs
+  skipped; skipped jobs are not counted as executed passes.
+- Immutable M5.5 provenance remains unchanged: historical review revisions are
+  `36c22685ad369d190a7fd96a950cebe3f80a843e`,
+  `8c1427c16e6e43a9be24c92feaa6dba88a338ea7`, and
+  `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`; the reviewed implementation is
+  `f5aecc06b19668a59989a86143d33c6783690998`, and the published candidate is
+  `86bb36ef3bace70ed79fe3d85ee1faf96f11952e`.
+- The new manifest [`docs/m5.6-evidence-manifest.json`](m5.6-evidence-manifest.json)
+  defines distinct `timed_success`, runtime `expected_failure`, validator
+  `validation_rejection`, and `not_timed` row classes, supplies the runtime
+  templates and validator commands from existing repository scripts, and uses
+  explicit available, unavailable, not-applicable, and not-collected metric
+  states. It records no M5.6 measurement or distribution result.
+- D01-D20 remain planned revalidation requirements, not a claim that this
+  documentation checkpoint completed governance execution. The manifest now
+  records the strongest current evidence per row: repository records, the
+  observed native hierarchy, model evidence, or procedure evidence. D04, D08,
+  D10, D12, D14, and D15 are explicitly not executable-validated; they retain
+  model/procedure or unverified classifications, and D20 remains unverified
+  beyond the partial native observation already recorded by the infrastructure
+  evaluation.
+- Each M5.6 evidence row now carries the applicable schema class, metric and
+  scenario identifiers, source/candidate provenance, environment and fixture
+  fields, timing or explicit not-applicable timing, expected/observed outcome
+  fields, field-level assertions, validator input/output boundary, cleanup,
+  limitation, and escalation state. `validation_rejection` rows remain outside
+  runtime result and summary eligibility; runtime `timed_success` rows remain
+  planned acceptance shapes with no observed measurements.
+- The D01-D20 mapping distinguishes record validators, the disposable workflow
+  procedure, model/process records, bounded native observations, and
+  unverified behavior. `evaluate_agent_workflow.py` is recorded as the
+  disposable procedure evaluator with historical `procedure-verified` evidence;
+  `validate_skills.py` is recorded as a skill-structure validator with no
+  candidate-bound result. `validate_agent_infrastructure.py` is explicitly
+  limited to the fixed infrastructure records and does not load the M5.6
+  manifest.
+- The planned governance command bundle is `python3
+  scripts/validate_agent_infrastructure.py`, `python3
+  scripts/test_agent_infrastructure.py`, `python3
+  scripts/evaluate_agent_workflow.py`, `python3 scripts/validate_skills.py`,
+  and `python3 scripts/test_workflow_policy.py`. M56-00 does not claim that
+  this bundle ran; the workflow-policy command is listed as an applicable
+  validator and any result requires candidate-bound review or CI evidence.
+- The keyed-list evidence row is classified as `legacy_regression`, is outside
+  M5.6 runtime result files and summaries, and preserves the existing
+  `V-KEYED-BENCH` gate: a complete 12-row matrix with exactly three positive
+  `samples_ns` values per row. A future M5.6 keyed-list artifact remains a
+  separate candidate-bound record with exactly 10 measured trials; this
+  checkpoint does not merge or reinterpret the legacy report.
+- Recovery: start any future M5.6 implementation from this merged baseline,
+  preserve the historical M5.5 records, run the cited validators against
+  candidate artifacts, and record each row's result and metric availability.
+  Do not infer a timing or release result from the M5.5 hosted CI run.
+- Provenance boundary: this planning record intentionally does not record its
+  own future containing commit SHA; external PR and hosted-CI records must
+  identify that candidate after it exists.

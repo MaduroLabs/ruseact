@@ -204,7 +204,8 @@ new evidence and approval. Run
 | M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
-| M5.5 — Public API and observability | Implemented on the review branch; public automatic-root surface and installed-package evidence recorded |
+| M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
+| M5.6 — Performance and distribution validation | Planning record complete; implementation and measurement not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1065,6 +1066,15 @@ For the M5.5 S1/S2 correction, the reviewed implementation evidence is anchored
 to immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Any later
 documentation commit, pull request, or CI metadata is separate final-record
 provenance and does not redefine that reviewed implementation revision.
+
+## M5.6 performance and distribution validation planning
+
+The [M5.6 planning and methodology record](docs/m5.6-planning-methodology.md)
+defines separate success and expected-failure evidence schemas, exact timing
+boundaries, descriptive ten-trial p95 reporting, unavailable-metric escalation,
+row-level provenance, and planned D01–D20 governance acceptance requirements.
+It is a planning record only; it adds no benchmark, runtime, API, ABI,
+scheduler, CI, or M5.7 release-readiness behavior.
 
 ## Manual-approval main-only workflow
 

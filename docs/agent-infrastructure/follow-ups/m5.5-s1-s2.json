@@ -4,6 +4,23 @@
   "status": "open",
   "source_revision": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
   "owner": "future M5.5 corrective review",
+  "historicalReviewedImplementationRevision": "f5aecc06b19668a59989a86143d33c6783690998",
+  "publishedCandidateRevision": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e",
+  "mergeProvenance": {
+    "repository": "MaduroLabs/ruseact",
+    "pullRequest": 78,
+    "target": "main",
+    "baseSha": "2068a4ae13d64fc7040d42b997e4906212ce7499",
+    "mergeCommit": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+    "mergedAt": "2026-12-02T08:13:32Z",
+    "hostedCiRun": "46839348042",
+    "hostedCiConclusion": "success",
+    "hostedCiJobs": {
+      "successful": 6,
+      "skipped": 5
+    }
+  },
+  "recordDisposition": "The published candidate is merged and its post-merge CI is recorded above. The status remains open because the existing follow-up validator requires an open S1/S2 record; the historical findings and no-production scope are preserved rather than rewritten.",
   "findings": [
     {
       "id": "S1",

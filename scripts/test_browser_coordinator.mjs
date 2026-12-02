@@ -898,15 +898,74 @@ function browserPage() {
         value(sameRootReportRuntime.dispose(), "same-root report runtime disposes");
         document.body.removeChild(sameRootReportContainer);
 
+        const indirectSameRootRuntime = value(await createReactiveCore(() => wasm), "indirect same-root runtime initializes");
+        const indirectSameRootSignal = value(indirectSameRootRuntime.createSignal(0), "indirect same-root signal creates");
+        const indirectSameRootContainer = document.createElement("section");
+        document.body.appendChild(indirectSameRootContainer);
+        const indirectSameRootReports = [];
+        const indirectSameRootDiagnostics = [];
+        const indirectSameRootBegins = [];
+        const indirectSameRootWrites = [];
+        const indirectSameRootEnds = [];
+        let indirectSameRootCallbacks = 0;
+        const indirectSameRootRoot = value(createRootForTests(indirectSameRootContainer, indirectSameRootRuntime, {
+          continuationBudget: 2,
+          onDiagnostic: (diagnostic) => indirectSameRootDiagnostics.push(diagnostic),
+          onExecutionReport: (report) => {
+            indirectSameRootReports.push(report);
+            indirectSameRootCallbacks += 1;
+            // Route the same-root write through the real runtime's batch and
+            // notification observers. The callback itself contains no test
+            // assertions; outcomes are checked after the bounded drain.
+            if (indirectSameRootCallbacks <= 8) {
+              const began = indirectSameRootRuntime.beginBatch();
+              indirectSameRootBegins.push(began);
+              if (began.ok) {
+                indirectSameRootWrites.push(indirectSameRootRuntime.set(indirectSameRootSignal, indirectSameRootCallbacks + 1));
+                indirectSameRootEnds.push(indirectSameRootRuntime.endBatch());
+              }
+            }
+          },
+        }), "indirect same-root report root creates");
+        value(indirectSameRootRoot.mount(viewFor([{
+          id: "indirect-same-root",
+          signal: indirectSameRootSignal,
+          evaluations: 0,
+        }])), "indirect same-root report root mounts");
+        value(indirectSameRootRuntime.set(indirectSameRootSignal, 1), "indirect same-root trigger write succeeds");
+        await microtask();
+        for (let index = 0; index < 8; index += 1) await tick();
+        const indirectSameRootHostReports = indirectSameRootReports.filter((report) => report.trigger === "host-task");
+        correctiveCheck(indirectSameRootCallbacks === 3, "indirect same-root report delivery remains bounded");
+        correctiveCheck(indirectSameRootBegins.length === 3 && indirectSameRootBegins.every((result) => result.ok), "indirect same-root report callback begins real batches");
+        correctiveCheck(indirectSameRootWrites.length === 3 && indirectSameRootWrites.every((result) => result.ok && result.value === "changed"), "indirect same-root batch callback writes tracked values");
+        correctiveCheck(indirectSameRootEnds.length === 3 && indirectSameRootEnds.every((result) => result.ok), "indirect same-root batch callbacks complete real batches");
+        correctiveCheck(indirectSameRootHostReports.length === 2 && indirectSameRootHostReports.every((report, index) => report.continuationCount === index + 1), "indirect same-root notifications consume host-task continuations");
+        const indirectSameRootObservedStatus = indirectSameRootRoot.executionStatus;
+        correctiveCheck(indirectSameRootObservedStatus === "paused", "indirect same-root continuation budget pauses the root");
+        correctiveCheck(indirectSameRootDiagnostics.some((diagnostic) => diagnostic.code === "continuation_budget_exhausted"), "indirect same-root budget exhaustion is diagnosed");
+        correctiveCheck(indirectSameRootContainer.textContent === "3", "indirect same-root tracked writes commit only within the bounded snapshots");
+        const indirectSameRootPendingState = value(indirectSameRootRuntime.observeWorkState(), "indirect same-root pending state");
+        correctiveCheck(indirectSameRootPendingState.hasPendingWork, "indirect same-root budget exhaustion preserves pending work");
+        value(indirectSameRootRoot.dispose(), "indirect same-root report root disposes");
+        value(indirectSameRootRuntime.dispose(), "indirect same-root runtime disposes");
+        document.body.removeChild(indirectSameRootContainer);
+
         const structuredDrainBaseRuntime = value(await createReactiveCore(() => wasm), "structured drain failure runtime initializes");
+        // This failure is injected before the binding context can establish a
+        // destructive snapshot. Its plausible progress fields must stay
+        // unavailable even when the returned operation is unrelated.
         const structuredDrainRuntime = compatibleRuntimeWithDrainFailure(structuredDrainBaseRuntime, () => ({
           kind: "internal",
           code: "pre_snapshot_structured_failure",
-          operation: "drain_pending_bindings",
+          operation: "unrelated_pre_snapshot_operation",
           resource: "computation",
           pendingCount: 9,
+          processedCount: 7,
+          remainingCount: 1,
           executedCount: 6,
           skippedCount: 1,
+          metadataOperation: "execute_binding",
           failureMarker: "underlying-structured-failure",
         }));
         const structuredDrainSignal = value(structuredDrainBaseRuntime.createSignal(0), "structured drain failure signal creates");
@@ -929,6 +988,8 @@ function browserPage() {
         const structuredDrainFailureReport = structuredDrainReports.find((report) => report.executionStatus === "faulted");
         correctiveCheck(structuredDrainErrors.length === 1 && structuredDrainErrors[0]?.error?.code === "pre_snapshot_structured_failure", "automatic delivery preserves the structured pre-snapshot failure");
         correctiveCheck(structuredDrainErrors[0]?.error?.failureMarker === "underlying-structured-failure", "automatic delivery preserves structured failure fields");
+        correctiveCheck(structuredDrainErrors[0]?.error?.operation === "unrelated_pre_snapshot_operation", "pre-snapshot delivery preserves the unrelated operation");
+        correctiveCheck(structuredDrainErrors[0]?.error?.metadataOperation === "execute_binding", "pre-snapshot delivery preserves unrelated operation metadata without using it as progress");
         correctiveCheck(
           structuredDrainFailureReport?.drainedCount === undefined &&
           structuredDrainFailureReport?.executedCount === undefined &&
@@ -968,6 +1029,7 @@ function browserPage() {
         const explicitDrainResult = explicitDrainRoot.flush();
         correctiveExpectError(explicitDrainResult, "explicit_pre_snapshot_failure", "explicit flush returns its structured pre-snapshot failure");
         correctiveCheck(explicitDrainResult?.error?.failureMarker === "explicit-structured-failure", "explicit flush preserves the underlying structured failure");
+        await microtask();
         correctiveCheck(explicitDrainErrorCallbacks === 0, "explicit flush does not invoke the automatic error callback");
         value(explicitDrainRoot.dispose(), "explicit drain failure root disposes");
         value(explicitDrainBaseRuntime.dispose(), "explicit drain failure runtime disposes");
@@ -1027,6 +1089,13 @@ function browserPage() {
               status: sameRootObservedStatus,
               pending: sameRootPendingState.hasPendingWork,
               diagnostics: sameRootDiagnostics.map((diagnostic) => diagnostic.code),
+            },
+            indirectSameRoot: {
+              callbackCount: indirectSameRootCallbacks,
+              reports: indirectSameRootReports.map((report) => ({ trigger: report.trigger, continuationCount: report.continuationCount, executionStatus: report.executionStatus })),
+              status: indirectSameRootObservedStatus,
+              pending: indirectSameRootPendingState.hasPendingWork,
+              diagnostics: indirectSameRootDiagnostics.map((diagnostic) => diagnostic.code),
             },
             structuredDrain: {
               reports: structuredDrainReports,
@@ -1491,7 +1560,14 @@ function browserPage() {
         for (const signal of partialSignals) value(partialRuntime.set(signal, 1), "partial snapshot write commits");
         const partialResult = partialRoot.flush();
         expectError(partialResult, "partial_snapshot_failure", "partial snapshot failure is returned");
-        check(partialResult.error.processedCount === 1 && partialResult.error.remainingCount === 1, "partial snapshot reports consumed progress without replay claims");
+        check(
+          partialResult.error.pendingCount === 3 &&
+          partialResult.error.processedCount === 1 &&
+          partialResult.error.remainingCount === 1 &&
+          partialResult.error.executedCount === 1 &&
+          partialResult.error.skippedCount === 0,
+          "partial snapshot reports exact consumed progress without replay claims",
+        );
         check(partialEvaluations[0] === 2 && partialEvaluations[1] === 2 && partialEvaluations[2] === 1, "partial snapshot does not replay destructively consumed work");
         check(value(partialRoot.flush(), "partial snapshot follow-up flush").drainedCount === 0, "partial snapshot follow-up has no implicit retry");
         value(partialRoot.dispose(), "partial-snapshot root disposes");
@@ -1526,7 +1602,18 @@ function browserPage() {
               if (!generated.ok) return generated;
             }
             return index === 1 && automaticPartialShouldFail
-              ? { ok: false, error: { kind: "internal", code: "automatic_partial_snapshot_failure", operation: "execute_binding", resource: "computation" } }
+              ? {
+                ok: false,
+                error: {
+                  kind: "internal",
+                  code: "automatic_partial_snapshot_failure",
+                  // This error is returned after the snapshot was drained;
+                  // the operation name is intentionally misleading.
+                  operation: "drain_pending_bindings",
+                  resource: "computation",
+                  metadataOperation: "execute_binding",
+                },
+              }
               : undefined;
           },
         }));
@@ -1540,8 +1627,10 @@ function browserPage() {
         const partialFailureReport = automaticPartialReports.find((report) => report.executionStatus === "faulted");
         check(
           partialFailureReport?.drainedCount === 3 && partialFailureReport.executedCount === 1 && partialFailureReport.skippedCount === 0,
-          "failed execution report preserves executed and unexecuted snapshot counts",
+          "failed execution report preserves exact executed and unexecuted snapshot counts",
         );
+        check(automaticPartialError?.operation === "drain_pending_bindings", "post-snapshot failure preserves the misleading operation");
+        check(automaticPartialError?.metadataOperation === "execute_binding", "post-snapshot failure preserves its execution metadata while retaining its execution boundary");
         check(automaticPartialRoot.executionStatus === "faulted", "automatic partial snapshot enters faulted state");
         check(automaticPartialContainer.textContent === "1000", "successful earlier partial mutation remains committed");
         check(automaticPartialEvaluations[0] === 2 && automaticPartialEvaluations[1] === 2 && automaticPartialEvaluations[2] === 1 && automaticPartialEvaluations[3] === 1, "automatic partial snapshot does not replay or requeue unexecuted entries");

@@ -7,7 +7,10 @@ import type {
   ReactiveRuntime,
   ReactiveWorkState,
 } from "ruseact";
-import type { BindingFlushReport } from "./bindings.js";
+import {
+  readBindingFailureProgress,
+  type BindingFlushReport,
+} from "./bindings.js";
 
 export type CoordinatorExecutionState =
   | "inactive"
@@ -281,23 +284,6 @@ export function measureExecutionDuration(startedAt: ExecutionTimeSample | undefi
   return finishedAt.value - startedAt.value;
 }
 
-function numericField(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : undefined;
-}
-
-function safeNumericField(
-  record: Record<string, unknown>,
-  field: string,
-): number | undefined {
-  try {
-    return numericField(record[field]);
-  } catch {
-    return undefined;
-  }
-}
-
 function safeErrorForDelivery(error: CoreError): CoreError {
   const copy: Record<string, unknown> = {};
   try {
@@ -324,37 +310,7 @@ interface ExecutionFailureProgress {
 }
 
 function failureProgress(error: CoreError): ExecutionFailureProgress | undefined {
-  const candidate = error as CoreError & Record<string, unknown>;
-  let operation: unknown;
-  try {
-    operation = candidate.operation;
-  } catch {
-    return undefined;
-  }
-  // A drain failure occurs before the binding context has established a
-  // destructive snapshot. Runtime-provided fields with progress-like names
-  // are therefore not execution metrics.
-  if (operation === "drain_pending_bindings" || operation === "drain_pending_computations") {
-    return undefined;
-  }
-
-  const pendingCount = safeNumericField(candidate, "pendingCount");
-  const processedCount = safeNumericField(candidate, "processedCount");
-  const remainingCount = safeNumericField(candidate, "remainingCount");
-  const executedCount = safeNumericField(candidate, "executedCount");
-  const skippedCount = safeNumericField(candidate, "skippedCount");
-  if (
-    pendingCount === undefined ||
-    processedCount === undefined ||
-    remainingCount === undefined ||
-    executedCount === undefined ||
-    skippedCount === undefined ||
-    processedCount + remainingCount + 1 !== pendingCount ||
-    executedCount + skippedCount !== processedCount
-  ) {
-    return undefined;
-  }
-  return { drainedCount: pendingCount, executedCount, skippedCount };
+  return readBindingFailureProgress(error);
 }
 
 export function createRootExecutionCoordinator(
@@ -653,6 +609,14 @@ export function createRootExecutionCoordinator(
 
   function requestFromAuthoritativeState(kind: CoordinatorRequestKind): CoreResult<void> {
     if (!lifecycleActive || !schedulingEnabled || !rootIsMounted(isMounted)) {
+      return success(undefined);
+    }
+    if (deliveringExecutionReport) {
+      // Report delivery is one host-local quiescence boundary. Notifications
+      // from a callback-owned batch must be observed only after the callback
+      // returns, so they cannot schedule or reset the continuation chain from
+      // inside the report callback.
+      rememberDeferredRequest(kind);
       return success(undefined);
     }
     const state = observeWorkState("coordinator_observe_work_state");

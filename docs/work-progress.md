@@ -877,6 +877,24 @@ and only then update `MaduroLabs/ruseact-example`.
   Chromium `154.0.8037.57` passed `544` checks, including corrective S1/S2
   coverage. This remains supplied evidence; hosted CI and human approval are
   still required.
+- M5.5 F01/F02 corrective evidence is separately recorded as a pending
+  candidate. F01 covers same-root observer-generated writes becoming bounded
+  host-task continuations, consuming the root continuation budget, pausing at
+  exhaustion, and preserving authoritative pending work. F02 covers deriving
+  progress only from binding-owned post-snapshot provenance: pre-snapshot
+  failures retain unavailable metrics, while post-snapshot failures retain
+  exact consumed progress. AG-12 recorded structured QA PASS for F01/F02 and
+  assertion integrity PASS.
+- The supplied elevated generated-WASM Chromium coordinator suite passed `566`
+  checks for the F01/F02 candidate. This result was not rerun by the
+  documentation update. The frozen pnpm install remains blocked by the
+  read-only InstaBox pnpm store operation lock, and the default sandbox cannot
+  bind the temporary loopback server (`listen EPERM`); supported elevation was
+  required for the browser result.
+- The F01/F02 candidate remains pending until AG-17 commits it and reviewers
+  inspect the committed diff. The containing documentation candidate SHA is
+  intentionally not recorded in tracked docs. M5.6 performance/distribution
+  validation and M5.7 release readiness remain out of scope.
 - Executed checkpoint evidence: a read-only worktree check immediately before
   this edit observed the candidate checkout clean apart from the pre-existing
   user README change. This edit is limited to the six allowlisted governance,

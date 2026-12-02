@@ -1007,13 +1007,17 @@ and only then update `MaduroLabs/ruseact-example`.
   model/procedure or unverified classifications, and D20 remains unverified
   beyond the partial native observation already recorded by the infrastructure
   evaluation.
-- Each M5.6 evidence row now carries the applicable schema class, metric and
-  scenario identifiers, source/candidate provenance, environment and fixture
-  fields, timing or explicit not-applicable timing, expected/observed outcome
-  fields, field-level assertions, validator input/output boundary, cleanup,
-  limitation, and escalation state. `validation_rejection` rows remain outside
-  runtime result and summary eligibility; runtime `timed_success` rows remain
-  planned acceptance shapes with no observed measurements.
+- Each M5.6 runtime evidence row (`timed_success` or runtime
+  `expected_failure`) now carries the complete runtime schema: the applicable
+  schema class, metric and scenario identifiers, source/candidate provenance,
+  environment and fixture fields, timing or explicit not-applicable timing,
+  expected/observed outcome fields, field-level assertions, validator
+  input/output boundary, cleanup, limitation, and escalation state.
+  `validation_rejection` and `not_timed` rows use their separate
+  class-specific schemas and remain outside runtime result and summary
+  eligibility; `legacy_regression` remains a separate non-M5.6 runtime
+  classification. Runtime `timed_success` rows remain planned acceptance
+  shapes with no observed measurements.
 - The D01-D20 mapping distinguishes record validators, the disposable workflow
   procedure, model/process records, bounded native observations, and
   unverified behavior. `evaluate_agent_workflow.py` is recorded as the

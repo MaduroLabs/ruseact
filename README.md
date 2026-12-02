@@ -1070,11 +1070,16 @@ provenance and does not redefine that reviewed implementation revision.
 ## M5.6 performance and distribution validation planning
 
 The [M5.6 planning and methodology record](docs/m5.6-planning-methodology.md)
-defines separate success and expected-failure evidence schemas, exact timing
-boundaries, descriptive ten-trial p95 reporting, unavailable-metric escalation,
-row-level provenance, and planned D01–D20 governance acceptance requirements.
-It is a planning record only; it adds no benchmark, runtime, API, ABI,
-scheduler, CI, or M5.7 release-readiness behavior.
+defines distinct runtime-result schemas for `timed_success` and runtime
+`expected_failure`, plus separate validator/procedure schemas for
+`validation_rejection`, `not_timed`, and `legacy_regression` rows. Runtime rows
+use the complete runtime schema; the validator/procedure classes use their
+class-specific fields and remain outside runtime result and summary eligibility.
+The record also defines exact timing boundaries, descriptive ten-trial p95
+reporting, unavailable-metric escalation, row-level provenance, and planned
+D01–D20 governance acceptance requirements. It is a planning record only; it
+adds no benchmark, runtime, API, ABI, scheduler, CI, or M5.7 release-readiness
+behavior.
 
 ## Manual-approval main-only workflow
 

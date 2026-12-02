@@ -285,7 +285,7 @@
     "metric_availability": {
       "duration_ns": "not_collected",
       "p95_ns": "not_collected",
-      "pending_queue_depth": "not_collected"
+      "pending_queue_depth": "unavailable"
     },
     "setup": {
       "description": "Declare the fixture, environment, warmups, and ten-trial workload before measurement.",

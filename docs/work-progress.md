@@ -2,12 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-baseline-reconcile`
+- Branch: `feature/m5.6-validator-contract`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `bd6d6c099c0afdc954950bd7f95901a503cbeccc`
-- Last verified on: 2026-12-02 for the merged M5.5 corrective checkpoint;
-  the M5.6 M56-00 record is planning-only and has no containing documentation
-  SHA in tracked records
+- Baseline: `origin/main` at `a48b8d667281fe2099d6ae38713319aa0ef2b80c`
+- Last verified on: 2026-12-03 for the merged M56-02 candidate contract freeze;
+  the M5.6 M56-03 record remains planning-only and has no containing
+  documentation SHA in tracked records
 
 ## Main-only GitHub Flow configuration
 
@@ -971,10 +971,15 @@ and only then update `MaduroLabs/ruseact-example`.
 - [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
   corrected-revision findings without modifying M5.5 production code.
 - [x] M56-02 freezes the approved W01-W17 contract and all twelve authoritative
-  observation tuples on synchronized main commit
-  `fd883eab643fe095229097f3e3997e477b4c299d`. It records no benchmark,
+  observation tuples in synchronized main commit
+  `a48b8d667281fe2099d6ae38713319aa0ef2b80c` (PR #80). It records no benchmark,
   production, API, ABI, scheduler, or package execution; M5.6 remains
-  measurement-only and M56-03 is the next review-gated sub-milestone.
+  measurement-only.
+- [x] M56-03 specifies the planned `M56-V-EVIDENCE/v1` input and output
+  contract, artifact-to-existing-gate mapping, positive and negative fixture
+  catalog references, and stable `accepted`, `validation_rejection`,
+  `blocked`, and `validator_error` semantics. The validator and fixture files
+  remain unimplemented and no evidence or benchmark was run.
 
 ## M5.6 M56-00 planning/checkpoint remediation
 
@@ -1050,9 +1055,10 @@ and only then update `MaduroLabs/ruseact-example`.
 
 ## M5.6 M56-02 candidate contract freeze
 
-- The accepted M56-00 planning record is frozen on the PR #79 squash baseline
-  `fd883eab643fe095229097f3e3997e477b4c299d`; its earlier M56-00 baseline
-  remains historical provenance and is not rewritten.
+- The M56-02 contract was prepared from the PR #79 squash baseline
+  `fd883eab643fe095229097f3e3997e477b4c299d` and is now frozen in the PR #80
+  squash merge at `a48b8d667281fe2099d6ae38713319aa0ef2b80c`; the earlier
+  M56-00 baseline remains historical provenance and is not rewritten.
 - The manifest's `m56F02ContractFreeze` freezes W01-W17, the twelve
   `M56-S04` / `M56-AUTH-PENDING-DEPTH` tuple IDs, concrete row classes,
   metric-boundary references, VAL-08 assertions, and row-level provenance
@@ -1063,9 +1069,37 @@ and only then update `MaduroLabs/ruseact-example`.
   W17 is `not_timed` or `validation_rejection`. Numeric pending queue depth
   remains unavailable under the approved contract.
 - M56-02 is documentation-only. Existing validators remain regression or
-  procedure gates, `M56-V-EVIDENCE` remains unimplemented, and external
-  ChatGPT review plus human approval are required before M56-03 or any
-  measurement execution.
+  procedure gates, and no measurement execution is included.
+
+## M5.6 M56-03 candidate validator contract
+
+- The M56-03 docs-only checkpoint is based on synchronized `main` at
+  `a48b8d667281fe2099d6ae38713319aa0ef2b80c`, the PR #80 squash merge that
+  contains the frozen M56-02 contract. The containing documentation SHA is
+  intentionally omitted; external PR and hosted-CI provenance identify this
+  candidate after review.
+- The future `M56-V-EVIDENCE/v1` command consumes the schema-versioned
+  manifest, candidate evidence directory, applicable existing-gate outputs,
+  and a candidate identity/provenance record. It validates the frozen W01-W17
+  IDs, all twelve S04 tuples, row classes, exact-ten trial policy, VAL-08
+  assertions, legacy separation, distribution `not_timed` boundary, and
+  no-self-SHA provenance before deciding summary eligibility.
+- Stable planned outcomes are exit `0` `accepted`, exit `2`
+  `validation_rejection`, exit `3` `blocked`, and exit `4` `validator_error`.
+  Rejections carry an `M56-E-*` code and invalid input details; blocked rows
+  carry an `M56-B-*` escalation ID and smallest safe remediation. Neither
+  outcome can enter a runtime result or summary, and existing-gate passes
+  never establish M5.6 acceptance.
+- The manifest's positive and negative test arrays are the fixture catalog for
+  M56-04. Positive inputs specify accepted outcomes and their declared class;
+  negative inputs specify deterministic rejection codes for malformed trials,
+  gate-only claims, legacy relabeling, runtime-summary contamination, missing
+  provenance, missing VAL-08 assertions, pooled tuples, and invented pending
+  depth. No fixture file or executable validator was created here.
+- Scope exclusions remain active: no runtime, benchmark, API, ABI, scheduler,
+  threshold, workflow, package, dependency, measurement, or M56-04 work.
+  External ChatGPT review and explicit human approval are required before
+  implementation or evidence collection.
 
 ## M5.6 post-M56-00 dependency-aware roadmap and F09 correction
 
@@ -1100,7 +1134,7 @@ and only then update `MaduroLabs/ruseact-example`.
 | Sub-milestone | Owner and dependencies | Objective / deliverables | Scope and acceptance | Planned commands | Human checkpoint |
 | --- | --- | --- | --- | --- | --- |
 | M56-02 candidate contract freeze | Main Codex; M56-00 + F07–F09 approval; historical AG-02/AG-20/AG-18 references are dormant | Freeze scenario matrix, row classes, metric boundaries, VAL-08 assertions, and recovery checkpoint. | Docs/evidence planning only; preserve exact 10-trial versus legacy 12-row/three-sample rules and no-self-SHA provenance. | `jq empty docs/m5.6-evidence-manifest.json`; existing benchmark validators as regression gates. | Approve the frozen candidate contract. |
-| M56-03 candidate validator mechanism | Main Codex; M56-02; historical AG-12/AG-20/AG-16 references are dormant | Define `M56-V-EVIDENCE`, positive/negative fixtures, rejection semantics, and artifact mapping. | No current implementation or existing-validator rewrite; only the future M5.6 acceptance mechanism may establish acceptance. | Planned `node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>` plus existing gates separately. | Approve validator contract and fixtures before implementation or evidence collection. |
+| M56-03 candidate validator mechanism | Main Codex; M56-02; historical AG-12/AG-20/AG-16 references are dormant | Specify `M56-V-EVIDENCE/v1`, positive/negative fixture catalog, artifact mapping, and stable outcome/rejection/escalation semantics. | Contract specified in this docs-only checkpoint; executable validator and fixtures remain absent. Only the future mechanism may establish M5.6 acceptance. | Planned `node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>` plus existing gates separately; no command run. | External review and human approval before implementation or evidence collection. |
 | M56-04 validator fixtures | Main Codex; M56-03; historical AG-20/AG-16 references are dormant | Prepare exact-ten, malformed-trial, legacy-separation, VAL-08, and provenance fixtures. | Deterministic rejection/acceptance design; no production or benchmark execution in this checkpoint. | Future validator command against positive and negative fixture bundles. | External ChatGPT reviews assertions; human approves rejection taxonomy. |
 | M56-05 runtime evidence capture | Main Codex; M56-04; historical AG-09/AG-08/AG-12 references are dormant | Produce raw rows, ten-trial summaries, expected-failure records, VAL-08 evidence, and environment provenance. | Future candidate measurement only; no threshold, scheduler, API, ABI, or legacy-report reinterpretation. | Candidate-declared runtime harness; future validator; existing benchmark validators as regression gates. | Human approves candidate-bound runtime evidence after external ChatGPT review. |
 | M56-06 distribution evidence capture | Main Codex; M56-03; parallel-safe with M56-05; historical AG-11/AG-08/AG-20 references are dormant | Produce distribution manifest, package hashes, installed-consumer report, and gate output. | Validate the approved package surface only; classify as `not_timed`, not runtime or scheduler evidence. | `corepack pnpm typecheck`, `build:distribution`, `pack:packages`, `validate:distribution`, `test:packages`. | Human reviews artifact hashes and consumer provenance separately. |

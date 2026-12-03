@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "milestone": "M5.6",
   "title": "Performance and distribution validation planning checkpoint",
-  "checkpoint": "M56-02",
-  "status": "contract-frozen-not-run",
+  "checkpoint": "M56-03",
+  "status": "validator-contract-specified-not-run",
   "implementation": "not-started",
   "baseline": {
     "repository": "MaduroLabs/ruseact",
     "branch": "main",
-    "sha": "fd883eab643fe095229097f3e3997e477b4c299d",
-    "source": "PR #79 squash merge; synchronized local main baseline",
+    "sha": "a48b8d667281fe2099d6ae38713319aa0ef2b80c",
+    "source": "PR #80 squash merge; synchronized local main baseline containing the M56-02 freeze",
     "priorPlanningBaseline": {
       "checkpoint": "M56-00",
       "sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
@@ -2241,9 +2241,9 @@
     "currentClaim": "This checkpoint is a documentation and evidence plan only; it does not claim M5.6 performance, distribution, release, or governance completion."
   },
   "documentationCandidateContext": {
-    "status": "reviewed-planning-candidate",
-    "reviewedHead": "117245bbe6e715cd6176753c8a1175fb6fe2a447",
-    "pullRequest": 79,
+    "status": "reviewed-m56-03-planning-candidate",
+    "reviewedHead": "a4350827796fef9be4bc77194f69b316301b7331",
+    "pullRequest": 80,
     "humanApprovedDependencies": ["M56-F07", "M56-F08", "M56-F09"],
     "disjointDocumentationHandoff": "Main Codex direct ownership; historical AG-18 handoff is provenance only",
     "activeExecutionOwner": "Main Codex",
@@ -2252,7 +2252,7 @@
     "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through external PR and hosted-CI provenance"
   },
   "futureM56ValidationMechanism": {
-    "status": "planned-not-implemented",
+    "status": "contract-specified-not-implemented",
     "finding": "M56-F09",
     "ownerSubMilestone": "M56-03",
     "owner": "Main Codex",
@@ -2273,7 +2273,39 @@
       "implementationOwner": "Main Codex",
       "reviewOwner": "External ChatGPT",
       "acceptanceBoundary": "Accept only a candidate bundle whose row classes, declared warmups, exact ten measured trials, interleaving order, p95 input set, throughput derivation, tuple isolation, VAL-08 assertions, pending-depth handling, rejection separation, artifact hashes, source provenance, and regression-gate outputs satisfy this manifest. It must reject validator-pass-only claims and must never treat legacy keyed-list evidence as an M5.6 runtime result.",
-      "runtimeSummaryRule": "Only valid timed_success and runtime expected_failure rows enter an M5.6 runtime summary; validation_rejection, not_timed, and legacy_regression remain outside it."
+      "runtimeSummaryRule": "Only valid timed_success and runtime expected_failure rows enter an M5.6 runtime summary; validation_rejection, not_timed, and legacy_regression remain outside it.",
+      "contractVersion": "M56-V-EVIDENCE/v1",
+      "inputContract": {
+        "manifest": "schemaVersion=1; load the frozen W01-W17 matrix, all twelve M56-S04 tuple IDs, row classes, metric boundaries, and this mapping",
+        "evidenceDirectory": "Candidate runtime rows, summaries, validation/procedure reports, distribution artifacts, and the provenance index named by this manifest",
+        "regressionGateOutputs": "Applicable existing-gate output with exact command, exit status, artifact path, and artifact hash",
+        "candidateIdentity": "Source revision, environment/toolchain, command details, and external PR or hosted-CI identity when available",
+        "containingDocumentationSha": "omitted by the no-self-SHA rule"
+      },
+      "processingOrder": [
+        "identify manifest schema and candidate revision",
+        "verify artifact paths and hashes",
+        "validate row class, tuple identity, warmups, exact trials, p95 inputs, pairing, throughput, VAL-08, pending-depth, and provenance",
+        "consume existing-gate outputs only within their declared regression/procedure boundaries",
+        "decide runtime-summary eligibility and emit one stable outcome"
+      ],
+      "outcomeContract": {
+        "accepted": {"exit": 0, "runtimeSummaryEligible": true, "meaning": "All candidate-bound checks pass; only timed_success and runtime expected_failure rows may enter the runtime summary."},
+        "validation_rejection": {"exit": 2, "runtimeSummaryEligible": false, "meaning": "Input is deterministically malformed, contradictory, conflated, or outside its declared class; record the invalid fields and input provenance."},
+        "blocked": {"exit": 3, "runtimeSummaryEligible": false, "meaning": "Required evidence is missing, unavailable, or ambiguous; record an escalation ID and smallest safe remediation."},
+        "validator_error": {"exit": 4, "runtimeSummaryEligible": false, "meaning": "The validator or its contract failed unexpectedly; preserve logs and input identity without classifying the evidence."}
+      },
+      "stableRejectionCodes": ["M56-E-SCHEMA", "M56-E-IDENTITY", "M56-E-CLASS", "M56-E-TRIALS", "M56-E-PAIRING", "M56-E-THROUGHPUT", "M56-E-TUPLE", "M56-E-VAL08", "M56-E-LEGACY", "M56-E-PROVENANCE", "M56-E-PENDING", "M56-E-GATE", "M56-E-SUMMARY"],
+      "stableEscalationCodes": ["M56-B-ARTIFACT", "M56-B-ENVIRONMENT", "M56-B-CLOCK", "M56-B-OBSERVATION", "M56-B-PROVENANCE", "M56-B-TRIALS"],
+      "rejectionSemantics": "A deterministic rejection is recorded as validation_rejection with its first failed stable code, invalid fields, input artifact/hash, observed gate output, and runtime_result_eligible=false. It is never counted as a runtime failure, trial, p95 input, or M5.6 acceptance.",
+      "escalationSemantics": "A blocked result records the missing or unavailable evidence, attempted safe alternative, escalation ID, and human decision required. It does not receive an imputed value, runtime summary, p95, or acceptance decision. An unexpected validator failure is validator_error and preserves logs for diagnosis.",
+      "fixtureCatalog": {
+        "positiveSource": "positiveTests",
+        "negativeSource": "negativeTests",
+        "expectedPositiveOutcome": "accepted, with legacy_regression or not_timed retained in their declared non-runtime class",
+        "expectedNegativeOutcome": "validation_rejection with a stable M56-E-* code",
+        "materialization": "planned in M56-04; no fixture files are created by M56-03"
+      }
     },
     "minimumTwoRegressionGateFloor": {
       "minimumApplicableGateCount": 2,
@@ -2492,6 +2524,13 @@
         "role": "Candidate-bound governance evidence and declared evidence boundaries; existing infrastructure/procedure commands do not prove M5.6 acceptance by themselves."
       }
     ],
+    "artifactGateDecisionPolicy": {
+      "runtime": {"artifacts": ["m56-runtime-results.json", "m56-runtime-summary.json"], "existingGates": ["V-BENCH", "V-DOM-BENCH"], "gateRole": "regression_or_procedure_input_only"},
+      "legacy": {"artifacts": ["legacy-keyed-results.json"], "existingGates": ["V-KEYED-BENCH"], "gateRole": "legacy_regression_only"},
+      "distribution": {"artifacts": ["distribution-manifest.json", "package-artifacts", "consumer-report.json"], "existingGates": ["V-DIST"], "gateRole": "W17 not_timed or validation_rejection; never runtime evidence"},
+      "governance": {"artifacts": ["m56-governance-report.json"], "existingGates": ["V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL", "V-SKILLS", "V-WORKFLOW"], "gateRole": "declared procedure evidence only"},
+      "acceptanceAuthority": "M56-V-EVIDENCE only; an existing-gate pass, including the minimum two-gate floor, cannot establish M5.6 acceptance"
+    },
     "humanReviewCheckpoint": "Human approval is required for the future validator contract, its positive/negative fixtures, and the artifact mapping before any implementation or evidence run. This planning checkpoint records no validator implementation or execution."
   },
   "postM56Roadmap": {
@@ -2523,16 +2562,17 @@
       {
         "id": "M56-03",
         "name": "candidate-validator-mechanism",
+        "status": "contract-specified-not-implemented",
         "owner": "Main Codex",
         "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
         "objective": "Specify and later implement the candidate-bound M56-V-EVIDENCE mechanism that composes existing regression outputs without treating them as M5.6 acceptance.",
         "dependencies": ["M56-02"],
-        "deliverables": ["future validator contract", "positive-test catalog", "negative-test catalog", "artifact-to-validator mapping", "failure and escalation semantics"],
+        "deliverables": ["future validator contract", "positive-test catalog", "negative-test catalog", "artifact-to-validator mapping", "stable outcome, rejection, and escalation semantics"],
         "scope": {
           "included": ["manifest and artifact validation design", "runtime versus validation_rejection separation", "10-trial and p95 integrity checks", "VAL-08 evidence checks"],
           "excluded": ["current-checkpoint code", "threshold changes", "existing-validator rewrites", "API, ABI, scheduler, CI, or package changes"]
         },
-        "acceptance": ["M56-V-EVIDENCE is the only planned M5.6 acceptance validator.", "Existing validators are explicitly regression/procedure gates only.", "All positive and negative tests have expected outcomes and artifact inputs.", "The mapping identifies which existing gate output is consumed without promoting its scope."],
+        "acceptance": ["M56-V-EVIDENCE is the only planned M5.6 acceptance validator.", "Existing validators are explicitly regression/procedure gates only.", "All positive and negative tests have expected outcomes and artifact inputs.", "The mapping identifies which existing gate output is consumed without promoting its scope.", "Accepted, validation_rejection, blocked, and validator_error outcomes have stable planned semantics and do not promote rejected or unavailable evidence into runtime summaries."],
         "commands": [
           {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"},
           {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},

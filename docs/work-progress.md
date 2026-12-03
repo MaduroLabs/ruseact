@@ -1086,10 +1086,13 @@ and only then update `MaduroLabs/ruseact-example`.
   no-self-SHA provenance before deciding summary eligibility.
 - Stable planned outcomes are exit `0` `accepted`, exit `2`
   `validation_rejection`, exit `3` `blocked`, and exit `4` `validator_error`.
-  Rejections carry an `M56-E-*` code and invalid input details; blocked rows
-  carry an `M56-B-*` escalation ID and smallest safe remediation. Neither
-  outcome can enter a runtime result or summary, and existing-gate passes
-  never establish M5.6 acceptance.
+  A supplied readable artifact with missing or invalid required fields,
+  including hashes or provenance, is a deterministic rejection with an
+  `M56-E-*` code; blocked rows are reserved for separately required evidence
+  that was not produced or cannot be retrieved and carry an `M56-B-*`
+  escalation ID and smallest safe remediation. Neither outcome can enter a
+  runtime result or summary, and existing-gate passes never establish M5.6
+  acceptance.
 - The manifest's positive and negative test arrays are the fixture catalog for
   M56-04. Positive inputs specify accepted outcomes and their declared class;
   negative inputs specify deterministic rejection codes for malformed trials,
@@ -1103,13 +1106,14 @@ and only then update `MaduroLabs/ruseact-example`.
 
 ## M5.6 post-M56-00 dependency-aware roadmap and F09 correction
 
-- Documentation candidate context supplied by the parent task: reviewed head
-  `117245bbe6e715cd6176753c8a1175fb6fe2a447`, PR `#79`. Human-approved
+- Historical M56-00 documentation candidate context supplied by the parent
+  task: reviewed head `117245bbe6e715cd6176753c8a1175fb6fe2a447`, PR `#79`.
+  Human-approved
   dependencies are `M56-F07`, `M56-F08`, and `M56-F09`. Main Codex owns the
   current documentation handoff directly; the historical AG-18 reference is
   retained only as provenance. This is review provenance, not a replacement
-  for the merged M5.5 baseline and not a containing documentation SHA. The
-  no-self-SHA rule remains in force.
+  for the merged M5.5 baseline, not the active M56-03 candidate, and not a
+  containing documentation SHA. The no-self-SHA rule remains in force.
 - F09 correction: `V-BENCH`, `V-DOM-BENCH`, `V-KEYED-BENCH`, `V-DIST`,
   `V-INFRA`, `V-INFRA-TEST`, `V-WORKFLOW-EVAL`, `V-SKILLS`, and `V-WORKFLOW`
   are existing validators used as regression/procedure gates only. Their successful output is

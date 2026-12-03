@@ -2241,14 +2241,21 @@
     "currentClaim": "This checkpoint is a documentation and evidence plan only; it does not claim M5.6 performance, distribution, release, or governance completion."
   },
   "documentationCandidateContext": {
-    "status": "reviewed-m56-03-planning-candidate",
+    "status": "m56-03-candidate-awaiting-review",
     "reviewedHead": "a4350827796fef9be4bc77194f69b316301b7331",
+    "reviewedHeadRole": "M56-02 dependency head; not this M56-03 candidate",
     "pullRequest": 80,
+    "candidateReviewStatus": "not-yet-reviewed; this M56-03 candidate is identified by its external PR and hosted-CI provenance after review",
+    "reviewedDependency": {
+      "head": "a4350827796fef9be4bc77194f69b316301b7331",
+      "pullRequest": 80,
+      "role": "reviewed M56-02 dependency that supplies the frozen contract"
+    },
     "humanApprovedDependencies": ["M56-F07", "M56-F08", "M56-F09"],
     "disjointDocumentationHandoff": "Main Codex direct ownership; historical AG-18 handoff is provenance only",
     "activeExecutionOwner": "Main Codex",
     "dormantRoleReferences": ["AG-18"],
-    "scope": "This context identifies the reviewed documentation candidate supplied by the parent task; it does not replace the merged M5.5 baseline or claim M5.6 execution.",
+    "scope": "This context identifies the reviewed M56-02 dependency and the active M56-03 documentation candidate awaiting external review; it does not replace the merged M5.5 baseline or claim M5.6 execution.",
     "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through external PR and hosted-CI provenance"
   },
   "futureM56ValidationMechanism": {
@@ -2291,14 +2298,15 @@
       ],
       "outcomeContract": {
         "accepted": {"exit": 0, "runtimeSummaryEligible": true, "meaning": "All candidate-bound checks pass; only timed_success and runtime expected_failure rows may enter the runtime summary."},
-        "validation_rejection": {"exit": 2, "runtimeSummaryEligible": false, "meaning": "Input is deterministically malformed, contradictory, conflated, or outside its declared class; record the invalid fields and input provenance."},
-        "blocked": {"exit": 3, "runtimeSummaryEligible": false, "meaning": "Required evidence is missing, unavailable, or ambiguous; record an escalation ID and smallest safe remediation."},
+        "validation_rejection": {"exit": 2, "runtimeSummaryEligible": false, "meaning": "A supplied, readable candidate artifact is deterministically malformed, contradictory, conflated, or outside its declared class, including absent or invalid required fields such as hashes or provenance; record the invalid fields and input provenance."},
+        "blocked": {"exit": 3, "runtimeSummaryEligible": false, "meaning": "A separately required artifact or observation was not produced, cannot be retrieved, or requires unavailable environment access; record an escalation ID and smallest safe remediation."},
         "validator_error": {"exit": 4, "runtimeSummaryEligible": false, "meaning": "The validator or its contract failed unexpectedly; preserve logs and input identity without classifying the evidence."}
       },
       "stableRejectionCodes": ["M56-E-SCHEMA", "M56-E-IDENTITY", "M56-E-CLASS", "M56-E-TRIALS", "M56-E-PAIRING", "M56-E-THROUGHPUT", "M56-E-TUPLE", "M56-E-VAL08", "M56-E-LEGACY", "M56-E-PROVENANCE", "M56-E-PENDING", "M56-E-GATE", "M56-E-SUMMARY"],
       "stableEscalationCodes": ["M56-B-ARTIFACT", "M56-B-ENVIRONMENT", "M56-B-CLOCK", "M56-B-OBSERVATION", "M56-B-PROVENANCE", "M56-B-TRIALS"],
-      "rejectionSemantics": "A deterministic rejection is recorded as validation_rejection with its first failed stable code, invalid fields, input artifact/hash, observed gate output, and runtime_result_eligible=false. It is never counted as a runtime failure, trial, p95 input, or M5.6 acceptance.",
-      "escalationSemantics": "A blocked result records the missing or unavailable evidence, attempted safe alternative, escalation ID, and human decision required. It does not receive an imputed value, runtime summary, p95, or acceptance decision. An unexpected validator failure is validator_error and preserves logs for diagnosis.",
+      "rejectionSemantics": "A supplied and readable candidate artifact with absent, invalid, contradictory, or self-referential required fields is recorded as validation_rejection with its first failed stable code, invalid fields, input artifact/hash, observed gate output, and runtime_result_eligible=false. It is never counted as a runtime failure, trial, p95 input, or M5.6 acceptance.",
+      "escalationSemantics": "A blocked result is reserved for separately required evidence that was not produced, cannot be retrieved, or depends on unavailable environment access. It records the missing/unretrievable evidence, attempted safe alternative, escalation ID, and human decision required; it receives no imputed value, runtime summary, p95, or acceptance decision. An unexpected validator failure is validator_error and preserves logs for diagnosis.",
+      "availabilityPrecedence": "If the declared input artifact is present and readable, validate its fields and reject absent or invalid hashes, source/candidate identity, self-SHA, trials, or assertions as validation_rejection. Use blocked only when the separately required artifact, observation, command output, or environment cannot be produced or retrieved. Never convert a supplied malformed artifact into blocked, and never downgrade a missing artifact to rejection without an input to inspect.",
       "fixtureCatalog": {
         "positiveSource": "positiveTests",
         "negativeSource": "negativeTests",

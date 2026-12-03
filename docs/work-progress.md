@@ -970,10 +970,11 @@ and only then update `MaduroLabs/ruseact-example`.
   is deferred.
 - [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
   corrected-revision findings without modifying M5.5 production code.
-- [ ] M5.6 remains suspended. The M56-00 planning checkpoint records validator
-  mappings, row-level timing classifications, explicit metric availability, and
-  D01-D20 acceptance conditions only; it does not implement runtime benchmarks,
-  scheduling changes, or production behavior.
+- [x] M56-02 freezes the approved W01-W17 contract and all twelve authoritative
+  observation tuples on synchronized main commit
+  `fd883eab643fe095229097f3e3997e477b4c299d`. It records no benchmark,
+  production, API, ABI, scheduler, or package execution; M5.6 remains
+  measurement-only and M56-03 is the next review-gated sub-milestone.
 
 ## M5.6 M56-00 planning/checkpoint remediation
 
@@ -1046,6 +1047,25 @@ and only then update `MaduroLabs/ruseact-example`.
 - Provenance boundary: this planning record intentionally does not record its
   own future containing commit SHA; external PR and hosted-CI records must
   identify that candidate after it exists.
+
+## M5.6 M56-02 candidate contract freeze
+
+- The accepted M56-00 planning record is frozen on the PR #79 squash baseline
+  `fd883eab643fe095229097f3e3997e477b4c299d`; its earlier M56-00 baseline
+  remains historical provenance and is not rewritten.
+- The manifest's `m56F02ContractFreeze` freezes W01-W17, the twelve
+  `M56-S04` / `M56-AUTH-PENDING-DEPTH` tuple IDs, concrete row classes,
+  metric-boundary references, VAL-08 assertions, and row-level provenance
+  requirements. The existing matrix remains the single source of detail; this
+  checkpoint does not duplicate or execute it.
+- W01-W11 are `timed_success`; W12-W14 are runtime `expected_failure`;
+  W15/W16 select one declared per-instance success or expected-failure class;
+  W17 is `not_timed` or `validation_rejection`. Numeric pending queue depth
+  remains unavailable under the approved contract.
+- M56-02 is documentation-only. Existing validators remain regression or
+  procedure gates, `M56-V-EVIDENCE` remains unimplemented, and external
+  ChatGPT review plus human approval are required before M56-03 or any
+  measurement execution.
 
 ## M5.6 post-M56-00 dependency-aware roadmap and F09 correction
 

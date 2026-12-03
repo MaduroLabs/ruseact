@@ -2,16 +2,29 @@
   "schemaVersion": 1,
   "milestone": "M5.6",
   "title": "Performance and distribution validation planning checkpoint",
-  "checkpoint": "M56-00",
-  "status": "planning-only-suspended",
+  "checkpoint": "M56-02",
+  "status": "contract-frozen-not-run",
   "implementation": "not-started",
   "baseline": {
     "repository": "MaduroLabs/ruseact",
     "branch": "main",
-    "sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
-    "source": "PR #78 squash merge; synchronized local main baseline"
+    "sha": "fd883eab643fe095229097f3e3997e477b4c299d",
+    "source": "PR #79 squash merge; synchronized local main baseline",
+    "priorPlanningBaseline": {
+      "checkpoint": "M56-00",
+      "sha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "preservedAs": "historical M56-00 planning baseline"
+    }
   },
   "provenance": {
+    "m5600PlanningCheckpoint": {
+      "pullRequest": 79,
+      "candidateHead": "883a26ee9038f2cf20588812c44ef607410e55fd",
+      "mergeCommit": "fd883eab643fe095229097f3e3997e477b4c299d",
+      "hostedCiRun": "47018149881",
+      "hostedCiConclusion": "success",
+      "purpose": "Accepted M56-00 planning baseline for M56-02 contract freeze"
+    },
     "m55Merge": {
       "pullRequest": 78,
       "baseSha": "2068a4ae13d64fc7040d42b997e4906212ce7499",
@@ -69,8 +82,74 @@
     "roadmapOwnership": "Main Codex owns M5.6 roadmap execution directly unless the human explicitly authorizes a sub-agent",
     "noProductionChange": true
   },
+  "m56F02ContractFreeze": {
+    "status": "frozen-not-run",
+    "baselineSha": "fd883eab643fe095229097f3e3997e477b4c299d",
+    "matrixRef": "m56F07WorkloadMatrix",
+    "frozenRows": {
+      "workloadIds": [
+        "M56-F07-W01", "M56-F07-W02", "M56-F07-W03", "M56-F07-W04",
+        "M56-F07-W05", "M56-F07-W06", "M56-F07-W07", "M56-F07-W08",
+        "M56-F07-W09", "M56-F07-W10", "M56-F07-W11", "M56-F07-W12",
+        "M56-F07-W13", "M56-F07-W14", "M56-F07-W15", "M56-F07-W16",
+        "M56-F07-W17"
+      ],
+      "authoritativeObservationTupleIds": [
+        "M56-S04-S16-IDLE-BD0", "M56-S04-S16-PENDING-BD0",
+        "M56-S04-S16-PENDING-BD1", "M56-S04-S16-PENDING-BD2",
+        "M56-S04-S64-IDLE-BD0", "M56-S04-S64-PENDING-BD0",
+        "M56-S04-S64-PENDING-BD1", "M56-S04-S64-PENDING-BD2",
+        "M56-S04-S256-IDLE-BD0", "M56-S04-S256-PENDING-BD0",
+        "M56-S04-S256-PENDING-BD1", "M56-S04-S256-PENDING-BD2"
+      ],
+      "rowClasses": {
+        "timed_success": ["W01", "W02", "W03", "W04", "W05", "W06", "W07", "W08", "W09", "W10", "W11"],
+        "expected_failure": ["W12", "W13", "W14"],
+        "perInstanceTimedSuccessOrExpectedFailure": ["W15", "W16"],
+        "notTimedOrValidationRejection": ["W17"]
+      }
+    },
+    "measurementBoundaries": {
+      "timedSuccessMetrics": [
+        "M56-NOTIFY-FLUSH",
+        "M56-BINDING-EXEC",
+        "M56-WRITE-DOM-E2E",
+        "M56-AUTH-PENDING-DEPTH",
+        "M56-NOOP-SCHED"
+      ],
+      "expectedFailureMetrics": ["M56-FAILSTOP-COST", "M56-PAUSED-RECOVERY"],
+      "boundarySource": "m56F07WorkloadMatrix.sharedPolicy.metricBoundaries and each frozen row boundary/boundaries field",
+      "noTimingDistributionRow": "M56-F07-W17"
+    },
+    "val08": {
+      "rows": ["M56-F07-W08", "M56-F07-W09"],
+      "requiredAssertions": [
+        "Root A → Root B → Root A order is observed for W08; W09 is the single-root control.",
+        "Generated work crosses the host-task boundary for W08.",
+        "Callback identity and execution progress are recorded independently of timing.",
+        "The declared final quiescence boundary is reached without binding or continuation replay.",
+        "W08 and W09 retain identical fixture/control/reset metadata and remain separate summaries."
+      ]
+    },
+    "provenanceRequirements": {
+      "requiredFields": [
+        "source/candidate revision",
+        "environment and toolchain metadata",
+        "fixture, size, control, mode, and metric tuple",
+        "artifact path and checksum where an artifact exists",
+        "validator or procedure output boundary",
+        "exact raw-row links",
+        "limitation and unavailable-metric reasons"
+      ],
+      "containingDocumentationSha": "intentionally omitted; identify the candidate through external PR and hosted-CI provenance",
+      "legacySeparation": "Legacy keyed-list evidence remains outside M5.6 runtime rows and is never padded or pooled into the exact-ten-trial set."
+    },
+    "measurementOnly": true,
+    "executed": false,
+    "humanReviewCheckpoint": "External ChatGPT reviews the frozen contract and exact candidate; human approval is required before M56-03 or any measurement execution."
+  },
   "m56F07WorkloadMatrix": {
-    "status": "planned-not-run",
+    "status": "frozen-not-run",
     "matrixId": "M56-F07-W01-W17",
     "source": "M56-F07 methodology matrix approved with the F07-F09 documentation packet",
     "rowCount": 17,

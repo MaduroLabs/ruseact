@@ -208,7 +208,7 @@ explicit human approval and corresponding evidence. Run
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
 | M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
-| M5.6 — Performance and distribution validation | Planning record complete; implementation and measurement not started |
+| M5.6 — Performance and distribution validation | M56-02 contract frozen; implementation and measurement not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1101,7 +1101,11 @@ derivation, and full tuple isolation. W15/W16 runtime outcomes and W17
 distribution outcomes select one frozen result class per concrete row; the
 legacy keyed-list report remains separate with its unchanged 12-row matrix and
 three samples per row. No measurement or performance claim is recorded by this
-planning checkpoint.
+planning checkpoint. M56-02 now freezes W01–W17, all twelve authoritative
+observation tuples, row classes, concrete timing-boundary references, the
+VAL-08 A → B → A assertions, and row-level provenance requirements on the
+synchronized PR #79 merge baseline. This remains measurement-only: no
+benchmark, production, API, ABI, scheduler, or package work has started.
 
 The repository-scoped multi-agent infrastructure is currently disabled by
 human decision: Main Codex directly owns this planning correction, sub-agents

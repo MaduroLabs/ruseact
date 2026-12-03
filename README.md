@@ -161,10 +161,13 @@ agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
 blocked by the audited harness and subagents inherit parent permissions. The
 generic fallback can execute explicit role-context child tasks, but it does
 not provide native role ACLs or child worktree isolation. The current
-human-approved activation mode is `process-enforced`: typed packets, canonical
-policy validation, independent review, and protected Git workflow are active
-without claiming native verification. A later `native-verified` mode requires
-new evidence and approval. Run
+activation mode is `disabled`: Main Codex owns execution directly, while the
+approved role descriptors, grouped skills, typed packets, and canonical policy
+records remain dormant. Sub-agents are opt-in only with explicit human
+authorization. External ChatGPT review replaces the inactive mandatory
+internal review gate; protected Git workflow and human merge approval remain
+required. A later `process-enforced` or `native-verified` activation requires
+explicit human approval and corresponding evidence. Run
 `python3 scripts/validate_agent_infrastructure.py`,
 `python3 scripts/test_agent_infrastructure.py`, and
 `python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.
@@ -1158,13 +1161,15 @@ or merge around a failed check.
 
 ## Multi-agent engineering infrastructure
 
-The repository now carries the approved D01–D20 engineering governance
-registry, AG-01 through AG-20 role descriptors, task and review contracts,
-four-layer knowledge procedure, and deterministic validation under
-[`docs/agent-infrastructure`](docs/agent-infrastructure/README.md). Main
-Codex invokes the dedicated AG-01 orchestrator, which routes bounded work to
-specialized roles. AG-17 owns delegated GitHub operations and human merge
-approval remains mandatory.
+The repository carries the approved D01–D20 engineering governance registry,
+AG-01 through AG-20 role descriptors, task and review contracts, four-layer
+knowledge procedure, and deterministic validation under
+[`docs/agent-infrastructure`](docs/agent-infrastructure/README.md). The
+current activation mode is `disabled`: Main Codex owns planning, execution,
+validation, self-review, and GitHub operations directly. The agent records and
+skills remain dormant, and sub-agents are opt-in only with explicit human
+authorization. External ChatGPT review replaces the inactive mandatory
+internal review gate; protected CI and human merge approval remain required.
 
 The installed Codex 0.160.0 provides native sub-agent execution through the
 `multi_agent_v1` tool surface, stable worktrees, and repository skills. It does

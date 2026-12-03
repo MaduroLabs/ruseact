@@ -60,6 +60,15 @@
       "the separate ruseact-example repository"
     ]
   },
+  "m56ActivationPolicy": {
+    "mode": "disabled",
+    "executionOwner": "Main Codex",
+    "subAgents": "opt-in only with explicit human authorization",
+    "reviewGate": "External ChatGPT review replaces the inactive mandatory internal multi-agent review; human approval and protected CI remain required",
+    "dormantInfrastructure": ["D01-D20", "AG-01 through AG-20", "grouped skills", "task/review contracts", "knowledge records"],
+    "roadmapOwnership": "Main Codex owns M5.6 roadmap execution directly unless the human explicitly authorizes a sub-agent",
+    "noProductionChange": true
+  },
   "m56F07WorkloadMatrix": {
     "status": "planned-not-run",
     "matrixId": "M56-F07-W01-W17",
@@ -73,6 +82,24 @@
       "trialIndices": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
       "p95": "nearest-rank ceil(0.95 * 10) over the same ten valid measured rows for one metric/scenario/workload/mode/environment tuple; descriptive sample statistic only",
       "interleaving": "Paired rows use the same declared fixture, size, source revision, environment, calibration policy, and correctness assertions; exact order is recorded. W01/W02, W03/W04, W05/W06, W08/W09, W10/W11, and W12/W13 rotate the starting member. W08/W09 require comparison_group, fixture_tuple, and reset metadata, but do not require triad metadata. W14-W16 require those same fields plus triad metadata; their explicit W14-first exception uses W14 → W15 → W16 on odd measured trials and W14 → W16 → W15 on even measured trials. All paired rows remain separate summaries and are never pooled.",
+      "metricBoundaries": {
+        "M56-NOTIFY-FLUSH": {
+          "automaticStart": "Entry to the validated runtime notification callback for the triggering changed-write or outermost-batch-completed hint",
+          "manualStart": "Immediately before the explicit flush request after the same successful changed write or committed outermost batch",
+          "end": "Entry to the first binding snapshot after the same authoritative preflight",
+          "meaning": "Trigger-to-flush admission latency only; not binding execution duration or write-to-DOM end-to-end latency"
+        },
+        "M56-BINDING-EXEC": {
+          "start": "Entry to the existing binding snapshot execution boundary",
+          "end": "Return from that same binding execution boundary, before post-flush coordination or observer delivery",
+          "meaning": "Binding execution duration only, using the same boundary for automatic and manual paired rows"
+        },
+        "M56-WRITE-DOM-E2E": {
+          "start": "Immediately before the supported successful changed-write invocation; manual harness invokes explicit flush immediately after the write",
+          "end": "Completion of the final DOM mutation for the declared binding, before unrelated cleanup",
+          "meaning": "Write-to-DOM end-to-end latency including mode-specific admission and binding execution; record authoritative idle separately"
+        }
+      },
       "throughput": "Derive only from the declared completed operation count divided by the duration from that same trial and tuple; retain the count and formula and make no absolute threshold or framework-comparison claim.",
       "tupleIsolation": "Key every raw row and summary by metric, scenario, workload, layer, execution mode, fixture/control values, source/candidate revision, and environment; reject pooling across unlike tuples.",
       "provenance": "Every row and summary carries source/candidate revision, environment, artifact path/hash, validator output, and exact raw-row links; the containing documentation candidate SHA remains intentionally omitted.",
@@ -244,10 +271,11 @@
         "controlValues": {},
         "pairedRowIds": ["M56-F07-W02"],
         "pairingRule": "Same fixture and size as W02; retain separate automatic and manual summaries.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "Validated runtime notification-callback entry",
-          "end": "First automatic binding snapshot after authoritative preflight",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Validated runtime notification-callback entry to first binding snapshot after authoritative preflight",
+          "M56-BINDING-EXEC": "Binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "Immediately before successful changed-write invocation to completion of the final declared DOM mutation",
           "resultClass": "timed_success"
         },
         "assertions": ["No error or failure diagnostic.", "Idle at the declared quiescence boundary.", "Authoritative hasPendingWork=false and batchDepth=0 when observable; otherwise the quiescence claim is unavailable.", "No duplicate binding execution or replay.", "Declared work completes exactly once."],
@@ -265,10 +293,11 @@
         "controlValues": {},
         "pairedRowIds": ["M56-F07-W01"],
         "pairingRule": "Same fixture and size as W01; explicit manual control remains a separate result tuple.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "Explicit manual flush entry after the same authoritative preflight boundary",
-          "end": "First binding snapshot",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Immediately before explicit flush after the same successful changed write to first binding snapshot",
+          "M56-BINDING-EXEC": "Binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "Immediately before successful changed-write invocation to completion of the final declared DOM mutation",
           "resultClass": "timed_success"
         },
         "assertions": ["No error or failure diagnostic.", "Idle at the declared quiescence boundary.", "Authoritative pending and batch-depth fields are recorded when observable.", "No duplicate binding execution or replay.", "Declared work completes exactly once."],
@@ -286,14 +315,16 @@
         "controlValues": {"operationCount": "declared completed work"},
         "pairedRowIds": ["M56-F07-W04"],
         "pairingRule": "Same declared work and size as W04; throughput summaries remain separate by mode.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "W01 automatic notification-callback entry",
-          "end": "W01 first automatic binding snapshot after authoritative preflight",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "W01 notification callback entry to first binding snapshot after authoritative preflight; retained as latency evidence only",
+          "M56-BINDING-EXEC": "W01 binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "W01 immediately before successful changed-write invocation to completion of the final declared DOM mutation",
+          "throughputDenominators": ["M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
           "resultClass": "timed_success"
         },
         "assertions": ["All W01 correctness assertions hold.", "Completed operation count is recorded from the same trial and tuple.", "Throughput formula and duration input are retained."],
-        "acceptance": ["Derive throughput as declared completed operations divided by the W01 duration.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Two warmups and exactly ten valid measured trials precede any p95 or throughput summary."],
+        "acceptance": ["Derive throughput separately as actual completed operations divided by the corresponding same-trial M56-BINDING-EXEC or M56-WRITE-DOM-E2E duration.", "Never use M56-NOTIFY-FLUSH as a throughput denominator.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Two warmups and exactly ten valid measured trials precede any p95 or throughput summary."],
         "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
       },
       {
@@ -307,14 +338,16 @@
         "controlValues": {"operationCount": "declared completed work"},
         "pairedRowIds": ["M56-F07-W03"],
         "pairingRule": "Same declared work and size as W03; throughput summaries remain separate by mode.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "W02 explicit manual flush entry",
-          "end": "W02 first binding snapshot after authoritative preflight",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "W02 explicit-flush control entry to first binding snapshot after authoritative preflight; retained as latency evidence only",
+          "M56-BINDING-EXEC": "W02 binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "W02 immediately before successful changed-write invocation to completion of the final declared DOM mutation",
+          "throughputDenominators": ["M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
           "resultClass": "timed_success"
         },
         "assertions": ["All W02 correctness assertions hold.", "Completed operation count is recorded from the same trial and tuple.", "Throughput formula and duration input are retained."],
-        "acceptance": ["Derive throughput as declared completed operations divided by the W02 duration.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Do not pool W04 samples with W03 samples."],
+        "acceptance": ["Derive throughput separately as actual completed operations divided by the corresponding same-trial M56-BINDING-EXEC or M56-WRITE-DOM-E2E duration.", "Never use M56-NOTIFY-FLUSH as a throughput denominator.", "Reject inferred work, cross-row durations, absolute thresholds, or framework-comparison claims.", "Do not pool W04 samples with W03 samples."],
         "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
       },
       {
@@ -328,10 +361,11 @@
         "executionMode": "automatic",
         "pairedRowIds": ["M56-F07-W06"],
         "pairingRule": "Same fixture, size, and batch width as W06; automatic and manual rows remain separate.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "Outermost-batch-completed notification-hint entry",
-          "end": "First automatic binding snapshot after authoritative preflight",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Outermost-batch-completed notification-hint entry to first automatic binding snapshot after preflight",
+          "M56-BINDING-EXEC": "Binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "Immediately before the committed batched write to completion of the final declared DOM mutation",
           "resultClass": "timed_success"
         },
         "assertions": ["One outermost completion produces the declared batch work.", "Batch width and completed operation count are recorded.", "No duplicate execution or replay.", "Pending and batch depth are recorded when observable."],
@@ -349,10 +383,11 @@
         "executionMode": "manual",
         "pairedRowIds": ["M56-F07-W05"],
         "pairingRule": "Same fixture, size, and batch width as W05; explicit control remains separate.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "Matching explicit flush entry",
-          "end": "First binding snapshot",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Immediately before matching explicit flush after the committed batched write to first binding snapshot",
+          "M56-BINDING-EXEC": "Binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "Immediately before the committed batched write to completion of the final declared DOM mutation",
           "resultClass": "timed_success"
         },
         "assertions": ["One explicit completion produces the declared batch work.", "Batch width and completed operation count are recorded.", "No duplicate execution or replay.", "Pending and batch depth are recorded when observable."],
@@ -370,10 +405,11 @@
         "executionMode": "automatic",
         "pairedRowIds": [],
         "pairingRule": "Within-row control: observer count 0 is paired with counts 1 and 2; no manual pooling and each size/count tuple is isolated.",
-        "metricId": "M56-NOTIFY-FLUSH",
-        "boundary": {
-          "start": "Notification entry",
-          "end": "First binding snapshot for the same observer-count tuple",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Notification entry to first binding snapshot for the same observer-count tuple",
+          "M56-BINDING-EXEC": "Binding snapshot execution boundary entry to return before post-flush coordination or observer delivery",
+          "M56-WRITE-DOM-E2E": "Immediately before the changed write to completion of the final declared DOM mutation",
           "resultClass": "timed_success"
         },
         "assertions": ["Observer count and callback work are recorded.", "No duplicate observer callback or binding execution.", "The same pending, batch-depth, status, and replay assertions apply at each count."],
@@ -404,10 +440,11 @@
           "evenMeasuredTrial": ["reset", "W09", "reset", "W08"],
           "record": ["both reset boundaries", "exact member order"]
         },
-        "metricId": "M56-VAL08-CROSS-ROOT",
-        "boundary": {
-          "start": "Initial notification entry",
-          "end": "Idle after the final A-to-B-to-A host-task continuation",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Initial notification entry to first binding snapshot after authoritative preflight",
+          "M56-BINDING-EXEC": "Each binding snapshot execution boundary entry to return",
+          "M56-WRITE-DOM-E2E": "Initial changed write to final DOM mutation after the A-to-B-to-A host-task continuation",
           "resultClass": "timed_success"
         },
         "assertions": ["Observed order is exactly Root A to Root B to Root A.", "The generated work crosses the host-task boundary.", "Callback identity and progress are independently recorded.", "Final state reaches the declared idle/quiescence boundary.", "No binding or continuation is replayed or duplicated."],
@@ -438,10 +475,11 @@
           "evenMeasuredTrial": ["reset", "W09", "reset", "W08"],
           "record": ["both reset boundaries", "exact member order"]
         },
-        "metricId": "M56-VAL08-SINGLE-ROOT",
-        "boundary": {
-          "start": "Initial notification entry",
-          "end": "Idle after the final single-root continuation",
+        "metricIds": ["M56-NOTIFY-FLUSH", "M56-BINDING-EXEC", "M56-WRITE-DOM-E2E"],
+        "boundaries": {
+          "M56-NOTIFY-FLUSH": "Initial notification entry to first binding snapshot after authoritative preflight",
+          "M56-BINDING-EXEC": "Each binding snapshot execution boundary entry to return",
+          "M56-WRITE-DOM-E2E": "Initial changed write to final DOM mutation after the final single-root continuation",
           "resultClass": "timed_success"
         },
         "assertions": ["Single-root continuation order and callback identity are recorded.", "Final state reaches the declared idle/quiescence boundary.", "Progress is complete without duplicate binding or continuation replay."],
@@ -497,7 +535,7 @@
         "layer": "automatic-binding-execution-to-faulted",
         "fixture": "partial-binding failure fixture",
         "sizes": [16, 64, 256],
-        "controlValues": {"failingBindingPosition": "declared"},
+        "controlValues": {"failingBindingPosition": "declared", "rootMode": "automatic", "trigger": "automatic execution"},
         "executionMode": "automatic",
         "pairedRowIds": ["M56-F07-W13"],
         "pairingRule": "Same failure fixture and declared failing position as W13; failure rows are not pooled with success rows.",
@@ -518,7 +556,7 @@
         "layer": "manual-binding-execution-to-faulted",
         "fixture": "partial-binding failure fixture",
         "sizes": [16, 64, 256],
-        "controlValues": {"failingBindingPosition": "same declared position as W12"},
+        "controlValues": {"failingBindingPosition": "same declared position as W12", "rootMode": "manual", "trigger": "explicit flush"},
         "executionMode": "manual",
         "pairedRowIds": ["M56-F07-W12"],
         "pairingRule": "Same failure fixture and declared failing position as W12; compare assertions, not unlike timing semantics.",
@@ -529,7 +567,7 @@
           "resultClass": "expected_failure"
         },
         "assertions": ["Exact injected structured error and diagnostic are retained.", "Committed binding progress is recorded only within the established boundary.", "Status settles to FAULTED.", "No snapshot replay, retry, rollback, later flush, or resume."],
-        "acceptance": ["Two warmups and exactly ten valid measured trials per size/failure-position tuple when the boundary is measurable.", "Compare W12 and W13 assertions only; do not pool their failure samples.", "M56-V-EVIDENCE rejects a generic validator failure in place of a runtime expected_failure."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials per size/failure-position tuple when the boundary is measurable.", "Compare W12 and W13 assertions only; do not pool their failure samples.", "Explicit failing flush on an automatic root is a distinct control path and is not pooled with this manual-root row.", "M56-V-EVIDENCE rejects a generic validator failure in place of a runtime expected_failure."],
         "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
       },
       {
@@ -805,7 +843,7 @@
       "M56-05": "Capture candidate-bound runtime rows for W01-W16 and separately classified W17 distribution evidence.",
       "M56-06": "Capture W17 package and installed-consumer artifacts without treating them as runtime evidence.",
       "M56-07": "Reconcile matrix rows, validator/procedure outputs, unavailable metrics, and open findings.",
-      "M56-08": "Independently review assertions, artifact hashes, tuple isolation, and candidate identity.",
+      "M56-08": "External ChatGPT reviews assertions, artifact hashes, tuple isolation, and candidate identity.",
       "M56-09": "Hand off the evidence index and human closure decision without recording a self-referential containing SHA."
     }
   },
@@ -989,6 +1027,7 @@
     }
   ],
   "governanceEvidencePolicy": {
+    "activationPolicy": "disabled: Main Codex owns M5.6 execution directly; AG-01 through AG-20 and grouped skills are dormant, sub-agents are opt-in only with explicit human authorization, and external ChatGPT review replaces the inactive mandatory internal review gate",
     "statusMeaning": "governanceAcceptance.status classifies the strongest current evidence; it is not an M5.6 acceptance result and does not mean the M56-00 command bundle ran.",
     "acceptanceStateMeaning": "Every D01-D20 row remains planned-revalidation because this M56-00 record is a suspended planning checkpoint.",
     "executableBoundary": "Record validators prove only the records and fields they load, procedure fixtures prove only the exercised procedure, native observations prove only the observed path, and model/process records prove only their stated boundary. Model, procedure, native-partial, and unverified evidence must not be promoted to full executable governance validation.",
@@ -2118,7 +2157,7 @@
       "Run the existing benchmark and distribution validators against candidate artifacts as regression gates only; their passes do not establish M5.6 acceptance.",
       "Record every measured row, rejected row, validator outcome, and metric-availability reason.",
       "Keep benchmark thresholds, operation definitions, runtime semantics, API, ABI, scheduler, and CI unchanged unless a separately approved task authorizes a change.",
-      "Obtain independent review and required hosted CI before any M5.6 completion claim."
+      "Obtain external ChatGPT review of the exact candidate and required hosted CI before any M5.6 completion claim; internal multi-agent review is inactive while activation mode is disabled."
     ],
     "currentClaim": "This checkpoint is a documentation and evidence plan only; it does not claim M5.6 performance, distribution, release, or governance completion."
   },
@@ -2127,7 +2166,9 @@
     "reviewedHead": "117245bbe6e715cd6176753c8a1175fb6fe2a447",
     "pullRequest": 79,
     "humanApprovedDependencies": ["M56-F07", "M56-F08", "M56-F09"],
-    "disjointDocumentationHandoff": "AG-18",
+    "disjointDocumentationHandoff": "Main Codex direct ownership; historical AG-18 handoff is provenance only",
+    "activeExecutionOwner": "Main Codex",
+    "dormantRoleReferences": ["AG-18"],
     "scope": "This context identifies the reviewed documentation candidate supplied by the parent task; it does not replace the merged M5.5 baseline or claim M5.6 execution.",
     "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through external PR and hosted-CI provenance"
   },
@@ -2135,8 +2176,9 @@
     "status": "planned-not-implemented",
     "finding": "M56-F09",
     "ownerSubMilestone": "M56-03",
-    "owner": "AG-12",
-    "evidenceOwner": "AG-20",
+    "owner": "Main Codex",
+    "evidenceOwner": "Main Codex",
+    "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
     "purpose": "Define a future candidate-bound M5.6 evidence validator and its disposable positive/negative fixtures. Existing repository validators remain regression gates and are inputs to this mechanism, not M5.6 acceptance validators.",
     "existingValidatorBoundary": {
       "rule": "V-BENCH, V-DOM-BENCH, V-KEYED-BENCH, V-DIST, V-INFRA, V-INFRA-TEST, V-WORKFLOW-EVAL, V-SKILLS, and V-WORKFLOW retain their existing contracts and are regression or procedure gates only.",
@@ -2149,8 +2191,8 @@
       "id": "M56-V-EVIDENCE",
       "command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>",
       "status": "planned-not-present",
-      "implementationOwner": "AG-12",
-      "reviewOwner": "AG-16",
+      "implementationOwner": "Main Codex",
+      "reviewOwner": "External ChatGPT",
       "acceptanceBoundary": "Accept only a candidate bundle whose row classes, declared warmups, exact ten measured trials, interleaving order, p95 input set, throughput derivation, tuple isolation, VAL-08 assertions, pending-depth handling, rejection separation, artifact hashes, source provenance, and regression-gate outputs satisfy this manifest. It must reject validator-pass-only claims and must never treat legacy keyed-list evidence as an M5.6 runtime result.",
       "runtimeSummaryRule": "Only valid timed_success and runtime expected_failure rows enter an M5.6 runtime summary; validation_rejection, not_timed, and legacy_regression remain outside it."
     },
@@ -2375,15 +2417,16 @@
   },
   "postM56Roadmap": {
     "status": "planned-not-started",
-    "basis": ["M56-00 planning checkpoint", "human approval of M56-F07 through M56-F09", "AG-18 disjoint documentation handoff"],
+    "basis": ["M56-00 planning checkpoint", "human approval of M56-F07 through M56-F09", "Main Codex direct documentation ownership; historical AG-18 handoff retained as provenance"],
     "provenanceRule": "Use the merged M5.5 baseline and candidate-bound external PR/hosted-CI provenance. Do not write the containing documentation candidate SHA into tracked records.",
     "sequence": [
       {
         "id": "M56-02",
         "name": "candidate-contract-freeze",
-        "owner": "AG-02 with AG-20 evidence ownership",
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-02", "AG-20", "AG-18"],
         "objective": "Freeze the candidate-bound scenario matrix, row classes, metric boundaries, VAL-08 assertions, and provenance checklist before evidence collection.",
-        "dependencies": ["M56-00", "M56-F07-F09 human approval", "AG-18 disjoint documentation handoff"],
+        "dependencies": ["M56-00", "M56-F07-F09 human approval"],
         "deliverables": ["candidate scenario/workload matrix", "row-schema and metric-boundary checklist", "VAL-08 assertion contract", "recoverable dependency checkpoint"],
         "scope": {
           "included": ["documentation and evidence-contract planning", "exact-ten-trial rule", "legacy keyed-list separation", "source and artifact provenance"],
@@ -2401,8 +2444,8 @@
       {
         "id": "M56-03",
         "name": "candidate-validator-mechanism",
-        "owner": "AG-12",
-        "supportingOwners": ["AG-20", "AG-16"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
         "objective": "Specify and later implement the candidate-bound M56-V-EVIDENCE mechanism that composes existing regression outputs without treating them as M5.6 acceptance.",
         "dependencies": ["M56-02"],
         "deliverables": ["future validator contract", "positive-test catalog", "negative-test catalog", "artifact-to-validator mapping", "failure and escalation semantics"],
@@ -2416,13 +2459,13 @@
           {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},
           {"command": "node scripts/validate_distribution.mjs", "status": "planned-regression-gate-only"}
         ],
-        "humanReviewCheckpoint": "Human and independent test review approve the future validator contract and fixture catalog before any validator implementation or candidate run."
+        "humanReviewCheckpoint": "External ChatGPT reviews the future validator contract and fixture catalog; human approval is required before any validator implementation or candidate run."
       },
       {
         "id": "M56-04",
         "name": "validator-fixture-and-rejection-contract",
-        "owner": "AG-12",
-        "supportingOwners": ["AG-20", "AG-16"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
         "objective": "Prepare disposable positive and negative evidence fixtures that prove the future validator rejects malformed, conflated, or under-proven records.",
         "dependencies": ["M56-03"],
         "deliverables": ["valid exact-ten-trial fixture", "invalid trial-count fixtures", "legacy 12x3 separation fixture", "VAL-08 missing-assertion fixture", "provenance and self-SHA rejection fixture"],
@@ -2435,13 +2478,13 @@
           {"command": "node scripts/validate_m56_evidence.mjs <positive-fixture-manifest.json> <positive-fixtures>", "status": "planned-not-present"},
           {"command": "node scripts/validate_m56_evidence.mjs <negative-fixture-manifest.json> <negative-fixtures>", "status": "planned-not-present; expected rejection cases"}
         ],
-        "humanReviewCheckpoint": "AG-16 independently reviews fixture assertions; a human approves the expected rejection taxonomy before runtime evidence collection."
+        "humanReviewCheckpoint": "External ChatGPT reviews fixture assertions; a human approves the expected rejection taxonomy before runtime evidence collection."
       },
       {
         "id": "M56-05",
         "name": "runtime-evidence-capture",
-        "owner": "AG-09",
-        "supportingOwners": ["AG-08", "AG-12"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-09", "AG-08", "AG-12"],
         "objective": "Collect candidate-bound runtime rows and summaries against the frozen contract, including the VAL-08 production-validation evidence.",
         "dependencies": ["M56-04"],
         "deliverables": ["raw runtime rows", "exact-ten-trial summaries", "expected-failure records where applicable", "VAL-08 evidence artifact", "environment and cleanup provenance"],
@@ -2456,13 +2499,13 @@
           {"command": "node scripts/validate_benchmark_results.mjs <candidate-runtime.json>", "status": "planned-regression-gate-only"},
           {"command": "node scripts/validate_dom_benchmark_results.mjs <candidate-dom.json>", "status": "planned-regression-gate-only"}
         ],
-        "humanReviewCheckpoint": "Human approves the candidate-bound runtime artifact and descriptive summaries only after independent evidence review; this checkpoint does not authorize a performance or compatibility claim."
+        "humanReviewCheckpoint": "Human approves the candidate-bound runtime artifact and descriptive summaries only after external ChatGPT evidence review; this checkpoint does not authorize a performance or compatibility claim."
       },
       {
         "id": "M56-06",
         "name": "distribution-evidence-capture",
-        "owner": "AG-11",
-        "supportingOwners": ["AG-08", "AG-20"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-11", "AG-08", "AG-20"],
         "objective": "Capture package-distribution and installed-consumer evidence for the already-approved surface without changing package or publication policy.",
         "dependencies": ["M56-03"],
         "parallelSafeWith": ["M56-05"],
@@ -2484,8 +2527,8 @@
       {
         "id": "M56-07",
         "name": "governance-evidence-reconciliation",
-        "owner": "AG-20",
-        "supportingOwners": ["AG-12", "AG-17"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-20", "AG-12", "AG-17"],
         "objective": "Reconcile candidate-bound runtime, distribution, procedure, and D01–D20 evidence without promoting regression-gate output beyond its declared boundary.",
         "dependencies": ["M56-04", "M56-05", "M56-06"],
         "deliverables": ["candidate governance report", "validator/procedure output bundle", "evidence-level reconciliation", "open-findings and recovery checkpoint"],
@@ -2502,32 +2545,32 @@
           {"command": "python3 scripts/test_workflow_policy.py", "status": "planned-regression-gate-only"},
           {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"}
         ],
-        "humanReviewCheckpoint": "Human reviews the evidence-level reconciliation and decides whether the candidate may proceed to independent review; no status is promoted automatically."
+        "humanReviewCheckpoint": "Human reviews the evidence-level reconciliation and decides whether the candidate may proceed to external ChatGPT review; no status is promoted automatically."
       },
       {
         "id": "M56-08",
-        "name": "independent-evidence-review",
-        "owner": "AG-14",
-        "supportingOwners": ["AG-15", "AG-16"],
-        "objective": "Perform independent architecture, correctness, and evidence-integrity review of the complete candidate bundle.",
+        "name": "external-evidence-review",
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-14", "AG-15", "AG-16"],
+        "objective": "Perform external ChatGPT architecture, correctness, and evidence-integrity review of the complete candidate bundle.",
         "dependencies": ["M56-07"],
-        "deliverables": ["independent review reports", "blocking-finding disposition", "candidate-bound review verdicts", "human escalation packet"],
+        "deliverables": ["external ChatGPT review report", "blocking-finding disposition", "candidate-bound review verdicts", "human escalation packet"],
         "scope": {
           "included": ["contract and invariant review", "edge-case and regression review", "assertion and artifact review", "provenance and scope review"],
           "excluded": ["reviewer self-approval", "implementation edits by reviewers", "merge or auto-merge", "new benchmarks"]
         },
-        "acceptance": ["Independent reviewers inspect the same candidate identity.", "Blocking findings are resolved and re-reviewed or remain explicitly blocking.", "No reviewer infers M5.6 acceptance from an existing regression gate alone.", "The review packet preserves the no-self-SHA provenance rule."],
+        "acceptance": ["External ChatGPT inspects the exact candidate identity.", "Blocking findings are resolved and externally re-reviewed or remain explicitly blocking.", "No reviewer infers M5.6 acceptance from an existing regression gate alone.", "The review packet preserves the no-self-SHA provenance rule."],
         "commands": [
           {"command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>", "status": "planned-not-present"},
           {"command": "jq empty docs/m5.6-evidence-manifest.json", "status": "planned"}
         ],
-        "humanReviewCheckpoint": "Human approval is mandatory after independent PASS results and before any candidate-closure decision."
+        "humanReviewCheckpoint": "Human approval is mandatory after an external ChatGPT PASS and before any candidate-closure decision."
       },
       {
         "id": "M56-09",
         "name": "evidence-handoff-and-closure-decision",
-        "owner": "AG-20",
-        "supportingOwners": ["AG-17", "AG-18"],
+        "owner": "Main Codex",
+        "dormantRoleReferences": ["AG-20", "AG-17", "AG-18"],
         "objective": "Produce a recoverable final evidence handoff and record a human decision without converting a planning record into an unsupported completion claim.",
         "dependencies": ["M56-08"],
         "deliverables": ["final candidate evidence index", "external provenance references", "limitations and recovery handoff", "human decision record"],

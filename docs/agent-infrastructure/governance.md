@@ -74,10 +74,16 @@ integrity at the immutable reviewed revision.
 
 ## Activation decision
 
-Human approval selected **Process-enforced Native Sub-agents V1** as the
-temporary activation mode for this repository. This activates the documented
-task packets, canonical policy checks, independent review, protected Git
-workflow, and human merge gate. It does not assert native custom-agent
-dispatch, role-specific ACLs, parallel execution, or child worktree isolation.
-Those remain explicit evaluation gaps and require a separate approval before
-`native-verified` activation.
+The human-approved current activation mode is **disabled**. Main Codex owns
+planning, implementation, validation, self-review, and GitHub operations
+directly. Sub-agents are opt-in only and require explicit human authorization;
+mandatory AG-01 orchestration and mandatory internal independent-review gates
+are disabled. External ChatGPT review, protected checks, and human merge remain
+required.
+
+D01–D20, the role registry, grouped skills, structured contracts, knowledge
+layers, and historical evidence remain preserved as dormant infrastructure.
+If a future human decision activates `process-enforced` or `native-verified`,
+its delegation and review requirements resume under the existing records. The
+current Codex harness still provides no native role ACLs or sandbox isolation,
+and no process record may be represented as native enforcement.

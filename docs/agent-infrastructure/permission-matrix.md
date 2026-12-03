@@ -20,7 +20,10 @@ operating-system permission. A future Codex capability audit must update this
 matrix if named-agent dispatch or native enforcement becomes available. A TOML
 instruction is never treated as a separate sandbox or ACL.
 
-In the approved `process-enforced` mode, the generic role-context path is
-active under typed packets, canonical validation, review gates, and protected
-Git workflow. It does not provide native ACLs, replace human approval, or
-qualify as `native-verified` activation.
+The current activation mode is `disabled`, so the role-context path is not
+mandatory and Main Codex owns the task directly. The matrix records preserved
+capabilities and historical evidence; it does not authorize sub-agent use.
+With explicit human opt-in, the generic role-context path may be used under
+typed packets, canonical validation, and protected Git workflow, but it does
+not provide native ACLs or qualify as `native-verified` activation. External
+ChatGPT review and human approval remain required.

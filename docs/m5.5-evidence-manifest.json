@@ -1,10 +1,40 @@
 {
   "milestone": "M5.5",
   "title": "Public API and observability",
+  "currentStatus": "merged-on-main; corrective evidence is recorded against the merged baseline below",
   "branch": "feature/m5.5-public-api-observability",
   "baseline": "d24427ffad5d707b9f717c4944576ecf6c739a79",
   "sourceCommit": "a9d75582e898eef6a2acb5c8df076a6e899f80bd",
   "validationHead": "a9d75582e898eef6a2acb5c8df076a6e899f80bd",
+  "mergeProvenance": {
+    "repository": "MaduroLabs/ruseact",
+    "pullRequest": 78,
+    "target": "main",
+    "baseSha": "2068a4ae13d64fc7040d42b997e4906212ce7499",
+    "publishedCandidateSha": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e",
+    "mergeCommit": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+    "mergedAt": "2026-12-02T08:13:32Z",
+    "mergeStrategy": "squash",
+    "historicalFieldsAbove": "The branch, baseline, sourceCommit, and validationHead fields remain the original M5.5 implementation-record provenance; they are not rewritten to the later merge commit.",
+    "immutableReviewedRevisions": {
+      "original": "36c22685ad369d190a7fd96a950cebe3f80a843e",
+      "r1": "8c1427c16e6e43a9be24c92feaa6dba88a338ea7",
+      "corrected": "df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe",
+      "reviewedImplementation": "f5aecc06b19668a59989a86143d33c6783690998",
+      "publishedCandidate": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e"
+    },
+    "postMergeHostedCI": {
+      "workflow": "Ruseact CI",
+      "run": "46839348042",
+      "headSha": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "status": "completed",
+      "conclusion": "success",
+      "successfulJobs": 6,
+      "skippedJobs": 5,
+      "jobDisposition": "The six ordinary Rust, TypeScript, browser, and skill-validation jobs succeeded; five conditional jobs were skipped on the post-merge push and are not counted as executed passes."
+    },
+    "provenanceBoundary": "No containing documentation commit SHA is recorded here; the current documentation candidate must be identified by its external PR and hosted-CI metadata."
+  },
   "architecture": {
     "registry": "docs/M5_ARCHITECTURE_DECISIONS.md",
     "decisions": "G1.1-G7.10; 120 approved IDs",
@@ -12,7 +42,7 @@
     "adrs": ["M5-001", "M5-002", "M5-003", "M5-004"],
     "refinements": ["REF-01", "REF-02", "REF-03"],
     "notificationRefinements": "N1-N12",
-    "status": "approved architecture; M5.5 public implementation under review"
+    "status": "approved architecture; M5.5 public implementation merged; historical review records preserved"
   },
   "sourceChanges": [
     "packages/ruseact-dom/src/bindings.ts",
@@ -57,6 +87,45 @@
       "claim": "A real conditional-branch disposal scenario reports drainedCount 4, executedCount 1, and skippedCount 1 before a later failure, preserves faulted no-replay behavior, uses one clock source per duration measurement, and retains validated callbacks after caller option mutation."
     }
   ],
+  "rowEvidence": [
+    {
+      "id": "M55-MERGE-01",
+      "kind": "merge-provenance",
+      "status": "verified",
+      "evidence": "PR #78 was squash-merged into main at bd6d6c099c0afdc954950bd7f95901a503cbeccc from published candidate 86bb36ef3bace70ed79fe3d85ee1faf96f11952e.",
+      "validator": "GitHub PR metadata and git show --format=fuller bd6d6c099c0afdc954950bd7f95901a503cbeccc",
+      "metricAvailability": {
+        "duration_ns": "not_applicable",
+        "checks": "not_applicable",
+        "mergeIdentity": "available"
+      }
+    },
+    {
+      "id": "M55-CI-01",
+      "kind": "hosted-ci",
+      "status": "verified",
+      "evidence": "Post-merge Ruseact CI run 46839348042 completed successfully for the merged baseline; six jobs succeeded and five conditional jobs were skipped.",
+      "validator": "GitHub Actions run and job records for 46839348042",
+      "metricAvailability": {
+        "duration_ns": "not_collected",
+        "jobCount": "available",
+        "successfulJobCount": "available",
+        "skippedJobCount": "available"
+      }
+    },
+    {
+      "id": "M55-S1-S2-01",
+      "kind": "corrective-evidence",
+      "status": "historical-reviewed",
+      "evidence": "AG-15/AG-16 review records and the published candidate retain the immutable reviewed implementation revision f5aecc06b19668a59989a86143d33c6783690998 and candidate revision 86bb36ef3bace70ed79fe3d85ee1faf96f11952e.",
+      "validator": "docs/agent-infrastructure/evidence/independent-review.json plus PR #78 review metadata",
+      "metricAvailability": {
+        "duration_ns": "not_applicable",
+        "browserChecks": "available in supplied candidate evidence",
+        "productionPerformance": "not_available"
+      }
+    }
+  ],
   "validation": {
     "typecheck": "passed locally",
     "publicApiTypes": "passed locally",
@@ -81,6 +150,9 @@
   },
   "correctionCandidate": {
     "status": "pending-candidate",
+    "statusAtRecording": "pending-candidate; later published and merged through PR #78",
+    "publishedCandidateRevision": "86bb36ef3bace70ed79fe3d85ee1faf96f11952e",
+    "mergedBaseline": "bd6d6c099c0afdc954950bd7f95901a503cbeccc",
     "scope": "M5.5 F01/F02/F03 corrective evidence only",
     "reviewedImplementationRevision": "f5aecc06b19668a59989a86143d33c6783690998",
     "findings": [

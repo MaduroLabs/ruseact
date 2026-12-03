@@ -161,10 +161,13 @@ agent format is `.codex/agents/*.toml`, but named project-agent dispatch was
 blocked by the audited harness and subagents inherit parent permissions. The
 generic fallback can execute explicit role-context child tasks, but it does
 not provide native role ACLs or child worktree isolation. The current
-human-approved activation mode is `process-enforced`: typed packets, canonical
-policy validation, independent review, and protected Git workflow are active
-without claiming native verification. A later `native-verified` mode requires
-new evidence and approval. Run
+activation mode is `disabled`: Main Codex owns execution directly, while the
+approved role descriptors, grouped skills, typed packets, and canonical policy
+records remain dormant. Sub-agents are opt-in only with explicit human
+authorization. External ChatGPT review replaces the inactive mandatory
+internal review gate; protected Git workflow and human merge approval remain
+required. A later `process-enforced` or `native-verified` activation requires
+explicit human approval and corresponding evidence. Run
 `python3 scripts/validate_agent_infrastructure.py`,
 `python3 scripts/test_agent_infrastructure.py`, and
 `python3 scripts/evaluate_agent_workflow.py` for the infrastructure checks.
@@ -204,7 +207,8 @@ new evidence and approval. Run
 | M5.2 — Runtime notification foundation | Implemented; bounded coalesced notifications and explicit overflow recovery; scheduler not started |
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
-| M5.5 — Public API and observability | Implemented on the review branch; public automatic-root surface and installed-package evidence recorded |
+| M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
+| M5.6 — Performance and distribution validation | Planning record complete; implementation and measurement not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1066,6 +1070,46 @@ to immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Any later
 documentation commit, pull request, or CI metadata is separate final-record
 provenance and does not redefine that reviewed implementation revision.
 
+## M5.6 performance and distribution validation planning
+
+The [M5.6 planning and methodology record](docs/m5.6-planning-methodology.md)
+defines distinct runtime-result schemas for `timed_success` and runtime
+`expected_failure`, plus separate validator/procedure schemas for
+`validation_rejection`, `not_timed`, and `legacy_regression` rows. Runtime rows
+use the complete runtime schema; the validator/procedure classes use their
+class-specific fields and remain outside runtime result and summary eligibility.
+The record also defines exact timing boundaries, descriptive ten-trial p95
+reporting, unavailable-metric escalation, row-level provenance, and planned
+D01–D20 governance evidence requirements. Existing validators and governance
+commands are regression/procedure gates only and cannot establish M5.6
+acceptance. The planned `M56-V-EVIDENCE` mechanism is the sole future M5.6
+acceptance validator and is not implemented or run here. It is a planning
+record only; it adds no benchmark, runtime, API, ABI, scheduler, CI, or M5.7
+release-readiness behavior.
+
+The approved F07–F09 methodology fixes the candidate workload matrix before
+measurement: existing scalable sizes `16/64/256`, automatic/manual paired
+controls, batching, observer counts `0/1/2`, the
+explicit per-size/state/batch-depth tuple IDs for the
+`M56-S04`/`M56-AUTH-PENDING-DEPTH` observation row, no-op scheduling, failure
+and PAUSED/FAULTED recovery, the VAL-08 A → B → A host-task path, and
+installed-package distribution checks. Timed new M5.6 rows use two warmups and
+exactly 10 valid trials with the existing bounded calibration and reset-based
+interleaving. The future validator must verify those warmups, reset/order
+records, F09 positive/negative acceptance mapping, same-tuple throughput
+derivation, and full tuple isolation. W15/W16 runtime outcomes and W17
+distribution outcomes select one frozen result class per concrete row; the
+legacy keyed-list report remains separate with its unchanged 12-row matrix and
+three samples per row. No measurement or performance claim is recorded by this
+planning checkpoint.
+
+The repository-scoped multi-agent infrastructure is currently disabled by
+human decision: Main Codex directly owns this planning correction, sub-agents
+are opt-in only, and mandatory internal orchestration/review gates are
+inactive. D01–D20, the role records, skills, contracts, and historical evidence
+remain preserved for explicit future activation. External review, protected
+checks, and human merge remain required.
+
 ## Manual-approval main-only workflow
 
 Ruseact uses a main-only, strictly manual and protected workflow for every
@@ -1117,13 +1161,15 @@ or merge around a failed check.
 
 ## Multi-agent engineering infrastructure
 
-The repository now carries the approved D01–D20 engineering governance
-registry, AG-01 through AG-20 role descriptors, task and review contracts,
-four-layer knowledge procedure, and deterministic validation under
-[`docs/agent-infrastructure`](docs/agent-infrastructure/README.md). Main
-Codex invokes the dedicated AG-01 orchestrator, which routes bounded work to
-specialized roles. AG-17 owns delegated GitHub operations and human merge
-approval remains mandatory.
+The repository carries the approved D01–D20 engineering governance registry,
+AG-01 through AG-20 role descriptors, task and review contracts, four-layer
+knowledge procedure, and deterministic validation under
+[`docs/agent-infrastructure`](docs/agent-infrastructure/README.md). The
+current activation mode is `disabled`: Main Codex owns planning, execution,
+validation, self-review, and GitHub operations directly. The agent records and
+skills remain dormant, and sub-agents are opt-in only with explicit human
+authorization. External ChatGPT review replaces the inactive mandatory
+internal review gate; protected CI and human merge approval remain required.
 
 The installed Codex 0.160.0 provides native sub-agent execution through the
 `multi_agent_v1` tool surface, stable worktrees, and repository skills. It does

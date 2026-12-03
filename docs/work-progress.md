@@ -2,12 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.5-corrective-s1-s2`
+- Branch: `feature/m5.6-baseline-reconcile`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `2068a4ae13d64fc7040d42b997e4906212ce7499`
-- Last verified on: Linux x86_64, 2026-12-01 for the
-  `M5.5-CORRECTION-S1-S2` checkpoint; the candidate checkout was observed
-  clean before this documentation-only correction
+- Baseline: `origin/main` at `bd6d6c099c0afdc954950bd7f95901a503cbeccc`
+- Last verified on: 2026-12-02 for the merged M5.5 corrective checkpoint;
+  the M5.6 M56-00 record is planning-only and has no containing documentation
+  SHA in tracked records
 
 ## Main-only GitHub Flow configuration
 
@@ -836,7 +836,7 @@ and only then update `MaduroLabs/ruseact-example`.
   performance and distribution validation and M5.7 release readiness remain
   out of scope.
 
-## M5.5-CORRECTION-S1-S2 task checkpoint
+## Historical M5.5-CORRECTION-S1-S2 pre-merge task checkpoint
 
 - Checkpoint state: the reviewed corrective implementation is anchored to
   immutable revision `f5aecc06b19668a59989a86143d33c6783690998`. Prior AG-15
@@ -970,5 +970,223 @@ and only then update `MaduroLabs/ruseact-example`.
   is deferred.
 - [x] Open follow-up `M5.5-CORRECTION-S1-S2` preserves AG-15's disputed
   corrected-revision findings without modifying M5.5 production code.
-- [ ] M5.6 remains suspended. This task does not implement runtime benchmarks,
+- [ ] M5.6 remains suspended. The M56-00 planning checkpoint records validator
+  mappings, row-level timing classifications, explicit metric availability, and
+  D01-D20 acceptance conditions only; it does not implement runtime benchmarks,
   scheduling changes, or production behavior.
+
+## M5.6 M56-00 planning/checkpoint remediation
+
+- Checkpoint state: planning-only and suspended. The baseline is synchronized
+  `main` at merged commit `bd6d6c099c0afdc954950bd7f95901a503cbeccc` from PR
+  #78; no M5.6 production, test, benchmark, API, ABI, scheduler, CI, Git, or
+  M5.7 work is included.
+- M5.5 merge provenance: PR #78 used base
+  `2068a4ae13d64fc7040d42b997e4906212ce7499`, published candidate
+  `86bb36ef3bace70ed79fe3d85ee1faf96f11952e`, and was squash-merged at
+  `2026-12-02T08:13:32Z`. Post-merge hosted `Ruseact CI` run `46839348042`
+  completed successfully with six successful jobs and five conditional jobs
+  skipped; skipped jobs are not counted as executed passes.
+- Immutable M5.5 provenance remains unchanged: historical review revisions are
+  `36c22685ad369d190a7fd96a950cebe3f80a843e`,
+  `8c1427c16e6e43a9be24c92feaa6dba88a338ea7`, and
+  `df719d07039a1f7bc3e1ff6d7ae37c968b63d0fe`; the reviewed implementation is
+  `f5aecc06b19668a59989a86143d33c6783690998`, and the published candidate is
+  `86bb36ef3bace70ed79fe3d85ee1faf96f11952e`.
+- The new manifest [`docs/m5.6-evidence-manifest.json`](m5.6-evidence-manifest.json)
+  defines distinct `timed_success`, runtime `expected_failure`, validator
+  `validation_rejection`, and `not_timed` row classes, supplies the runtime
+  templates and validator commands from existing repository scripts, and uses
+  explicit available, unavailable, not-applicable, and not-collected metric
+  states. It records no M5.6 measurement or distribution result.
+- D01-D20 remain planned revalidation requirements, not a claim that this
+  documentation checkpoint completed governance execution. The manifest now
+  records the strongest current evidence per row: repository records, the
+  observed native hierarchy, model evidence, or procedure evidence. D04, D08,
+  D10, D12, D14, and D15 are explicitly not executable-validated; they retain
+  model/procedure or unverified classifications, and D20 remains unverified
+  beyond the partial native observation already recorded by the infrastructure
+  evaluation.
+- Each M5.6 runtime evidence row (`timed_success` or runtime
+  `expected_failure`) now carries the complete runtime schema: the applicable
+  schema class, metric and scenario identifiers, source/candidate provenance,
+  environment and fixture fields, timing or explicit not-applicable timing,
+  expected/observed outcome fields, field-level assertions, validator
+  input/output boundary, cleanup, limitation, and escalation state.
+  `validation_rejection` and `not_timed` rows use their separate
+  class-specific schemas and remain outside runtime result and summary
+  eligibility; `legacy_regression` remains a separate non-M5.6 runtime
+  classification. Runtime `timed_success` rows remain planned acceptance
+  shapes with no observed measurements.
+- The D01-D20 mapping distinguishes record validators, the disposable workflow
+  procedure, model/process records, bounded native observations, and
+  unverified behavior. `evaluate_agent_workflow.py` is recorded as the
+  disposable procedure evaluator with historical `procedure-verified` evidence;
+  `validate_skills.py` is recorded as a skill-structure validator with no
+  candidate-bound result. `validate_agent_infrastructure.py` is explicitly
+  limited to the fixed infrastructure records and does not load the M5.6
+  manifest.
+- The planned governance command bundle is `python3
+  scripts/validate_agent_infrastructure.py`, `python3
+  scripts/test_agent_infrastructure.py`, `python3
+  scripts/evaluate_agent_workflow.py`, `python3 scripts/validate_skills.py`,
+  and `python3 scripts/test_workflow_policy.py`. M56-00 does not claim that
+  this bundle ran; the workflow-policy command is listed as an applicable
+  validator and any result requires candidate-bound review or CI evidence.
+- The keyed-list evidence row is classified as `legacy_regression`, is outside
+  M5.6 runtime result files and summaries, and preserves the existing
+  `V-KEYED-BENCH` gate: a complete 12-row matrix with exactly three positive
+  `samples_ns` values per row. A future M5.6 keyed-list artifact remains a
+  separate candidate-bound record with exactly 10 measured trials; this
+  checkpoint does not merge or reinterpret the legacy report.
+- Recovery: start any future M5.6 implementation from this merged baseline,
+  preserve the historical M5.5 records, run the cited validators against
+  candidate artifacts, and record each row's result and metric availability.
+  Do not infer a timing or release result from the M5.5 hosted CI run.
+- Provenance boundary: this planning record intentionally does not record its
+  own future containing commit SHA; external PR and hosted-CI records must
+  identify that candidate after it exists.
+
+## M5.6 post-M56-00 dependency-aware roadmap and F09 correction
+
+- Documentation candidate context supplied by the parent task: reviewed head
+  `117245bbe6e715cd6176753c8a1175fb6fe2a447`, PR `#79`. Human-approved
+  dependencies are `M56-F07`, `M56-F08`, and `M56-F09`. Main Codex owns the
+  current documentation handoff directly; the historical AG-18 reference is
+  retained only as provenance. This is review provenance, not a replacement
+  for the merged M5.5 baseline and not a containing documentation SHA. The
+  no-self-SHA rule remains in force.
+- F09 correction: `V-BENCH`, `V-DOM-BENCH`, `V-KEYED-BENCH`, `V-DIST`,
+  `V-INFRA`, `V-INFRA-TEST`, `V-WORKFLOW-EVAL`, `V-SKILLS`, and `V-WORKFLOW`
+  are existing validators used as regression/procedure gates only. Their successful output is
+  attached as evidence within its declared boundary; it does not establish
+  M5.6 acceptance. The future candidate-bound mechanism is
+  `M56-V-EVIDENCE`, owned by Main Codex for the current disabled activation
+  mode. AG-12/AG-20 remain dormant role references only.
+- The future mechanism must positively accept exact-ten-trial runtime rows,
+  the bounded VAL-08 Root A → Root B → Root A production-validation evidence,
+  separately classified legacy keyed-list evidence, and distribution artifacts
+  with provenance. It must negatively reject malformed trial sets,
+  validator-pass-only claims, padding or pooling the legacy 12-row/three-
+  sample matrix, validation rejections in runtime summaries, missing or
+  self-referential provenance, and VAL-08 rows without their required
+  host-task, callback, progress, and no-duplicate assertions. The detailed
+  artifact-to-validator mapping is in
+  [`docs/m5.6-evidence-manifest.json`](m5.6-evidence-manifest.json).
+- All roadmap entries below are planned and not run. Each entry’s complete
+  objective, dependencies, deliverables, scope, acceptance, commands, and
+  human checkpoint is persisted in the manifest’s `postM56Roadmap.sequence`.
+
+| Sub-milestone | Owner and dependencies | Objective / deliverables | Scope and acceptance | Planned commands | Human checkpoint |
+| --- | --- | --- | --- | --- | --- |
+| M56-02 candidate contract freeze | Main Codex; M56-00 + F07–F09 approval; historical AG-02/AG-20/AG-18 references are dormant | Freeze scenario matrix, row classes, metric boundaries, VAL-08 assertions, and recovery checkpoint. | Docs/evidence planning only; preserve exact 10-trial versus legacy 12-row/three-sample rules and no-self-SHA provenance. | `jq empty docs/m5.6-evidence-manifest.json`; existing benchmark validators as regression gates. | Approve the frozen candidate contract. |
+| M56-03 candidate validator mechanism | Main Codex; M56-02; historical AG-12/AG-20/AG-16 references are dormant | Define `M56-V-EVIDENCE`, positive/negative fixtures, rejection semantics, and artifact mapping. | No current implementation or existing-validator rewrite; only the future M5.6 acceptance mechanism may establish acceptance. | Planned `node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>` plus existing gates separately. | Approve validator contract and fixtures before implementation or evidence collection. |
+| M56-04 validator fixtures | Main Codex; M56-03; historical AG-20/AG-16 references are dormant | Prepare exact-ten, malformed-trial, legacy-separation, VAL-08, and provenance fixtures. | Deterministic rejection/acceptance design; no production or benchmark execution in this checkpoint. | Future validator command against positive and negative fixture bundles. | External ChatGPT reviews assertions; human approves rejection taxonomy. |
+| M56-05 runtime evidence capture | Main Codex; M56-04; historical AG-09/AG-08/AG-12 references are dormant | Produce raw rows, ten-trial summaries, expected-failure records, VAL-08 evidence, and environment provenance. | Future candidate measurement only; no threshold, scheduler, API, ABI, or legacy-report reinterpretation. | Candidate-declared runtime harness; future validator; existing benchmark validators as regression gates. | Human approves candidate-bound runtime evidence after external ChatGPT review. |
+| M56-06 distribution evidence capture | Main Codex; M56-03; parallel-safe with M56-05; historical AG-11/AG-08/AG-20 references are dormant | Produce distribution manifest, package hashes, installed-consumer report, and gate output. | Validate the approved package surface only; classify as `not_timed`, not runtime or scheduler evidence. | `corepack pnpm typecheck`, `build:distribution`, `pack:packages`, `validate:distribution`, `test:packages`. | Human reviews artifact hashes and consumer provenance separately. |
+| M56-07 governance reconciliation | Main Codex; M56-04/05/06; historical AG-20/AG-12/AG-17 references are dormant | Reconcile D01–D20, regression/procedure output, evidence levels, and recovery actions. | Existing commands remain declared-boundary gates; native gaps stay unverified and no policy/CI changes occur. | The five existing governance commands plus the future validator. | Human decides whether the candidate may proceed to external ChatGPT review. |
+| M56-08 evidence review | Main Codex; M56-07; historical AG-14/AG-15/AG-16 references are dormant | Review architecture, correctness, edge cases, assertions, artifacts, and provenance through the external review path. | Read-only external review; no self-approval, merge, auto-merge, or new benchmark. | Future validator and manifest parse checks. | Human approval follows an external ChatGPT PASS. |
+| M56-09 evidence handoff and closure decision | Main Codex; M56-08; historical AG-20/AG-17/AG-18 references are dormant | Produce final evidence index, external provenance references, limitations, recovery handoff, and human decision record. | Documentation reconciliation only; no protected-branch mutation or publication. | Manifest parse and future validator command. | Human records approval, rejection, or blocked status in external provenance; tracked docs retain no self-SHA. |
+
+- Recovery: resume from M56-00 and the merged M5.5 baseline, then follow the
+  sequence and dependency fields in the manifest. A missing future validator,
+  missing artifact hash, validator-only claim, unresolved VAL-08 assertion, or
+  ambiguous candidate identity stops progression and returns the task to
+  human review. This documentation update ran no benchmark, implementation,
+  CI, package, API, ABI, or scheduler work.
+
+## M56-F07 exact W01-W17 matrix and M56-V-EVIDENCE requirements
+
+- The manifest now persists the exact 17-row JSON matrix at
+  [`docs/m5.6-evidence-manifest.json`](m5.6-evidence-manifest.json) under
+  `m56F07WorkloadMatrix`. Every row has a stable `M56-F07-W01` through
+  `M56-F07-W17` ID, short W01–W17 ID, domain, layer, fixture, size/control
+  values, execution mode, pair identity, timing boundary, result class,
+  correctness assertions, acceptance rules, and roadmap mapping.
+- The matrix is planning-only and has no measured result. Its shared contract
+  is two warmups followed by exactly ten valid trials per measured tuple,
+  nearest-rank descriptive p95 over those same ten rows, explicit interleaving
+  with rotated starts for W01/W02, W03/W04, W05/W06, W08/W09, W10/W11, and
+  W12/W13, plus the W14-first exception `W14 → W15 → W16` / `W14 → W16 → W15`,
+  same-trial throughput derivation, full tuple isolation, complete
+  artifact/source provenance, and explicit unavailable metrics. Existing
+  validators remain regression/procedure gates only; the planned
+  `M56-V-EVIDENCE` mechanism is the only future M5.6 acceptance validator.
+- `M56-S04` / `M56-AUTH-PENDING-DEPTH` is a standalone non-destructive
+  observation row in the matrix. It has 12 explicit size/state/depth tuple IDs,
+  each with expected before/after `hasPendingWork` and `batchDepth` values;
+  numeric `pending_queue_depth` remains explicitly `unavailable`. It prohibits
+  inferred counts, work consumption, ABI/API additions, or scheduler changes.
+  A malformed observation is explicitly diagnosed and cannot support a
+  quiescence or queue-depth claim.
+
+| ID | Domain / layer | Mode | Sizes or controls | Pairing | Boundary / class | Roadmap |
+| --- | --- | --- | --- | --- | --- | --- |
+| W01 | changed-write latency / automatic notification-to-binding | automatic | 16, 64, 256 | W02 | Separate `M56-NOTIFY-FLUSH`, `M56-BINDING-EXEC`, and `M56-WRITE-DOM-E2E` durations / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W02 | changed-write latency / manual control-to-binding | manual | 16, 64, 256 | W01 | Same three metric concepts with an explicit flush after the same write; keep automatic/manual samples separate / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W03 | changed-write throughput / automatic notification-to-binding | automatic | 16, 64, 256 | W04 | Completed operations divided by same-trial binding or write-to-DOM duration; notification-to-flush is never a denominator / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W04 | changed-write throughput / manual control-to-binding | manual | 16, 64, 256 | W03 | Same throughput formula and boundaries as W03, with explicit-flush control kept separate / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W05 | batched writes / automatic outermost-batch notification | automatic | 16, 64, 256; batch width 1, 16, 64 | W06 | Separate outermost notification-to-flush, binding-execution, and write-to-DOM durations / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W06 | batched writes / manual batch control | manual | 16, 64, 256; batch width 1, 16, 64 | W05 | Equivalent manual boundaries and separate summaries; do not treat trigger latency as execution duration / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W07 | observer overhead / notification observer path | automatic | 16, 64, 256; observer count 0, 1, 2 | within-row 0↔1/2 | Record the same three metrics per observer-count tuple; no manual pooling / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W08 | VAL-08 cross-root yielding / host-task continuation | automatic | 16, 64, 256 generated writes per root | W09 | Keep notification-to-flush, binding-execution, and write-to-DOM metrics separate; host-task transitions are separate evidence / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W09 | VAL-08 control / single-root continuation | automatic | 16, 64, 256 generated writes | W08 | Same three metric boundaries as W08 without claiming host-task yielding / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W10 | no-op scheduling / automatic decision | automatic | no-work size 0 | W11 | no-op hint/decision → no-flush completion / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W11 | no-op scheduling / manual decision | manual | no-work size 0 | W10 | one explicit flush drains an empty snapshot; `drained_count=0`, `executed_count=0`, `skipped_count=0` / `timed_success` | M56-02/03/04/05/07/08/09 |
+| W12 | partial-binding fail-stop / automatic execution-to-FAULTED | automatic | 16, 64, 256; failing position; `rootMode=automatic`, `trigger=automatic execution` | W13 | failure start → FAULTED/error delivery / `expected_failure` | M56-02/03/04/05/07/08/09 |
+| W13 | partial-binding failure / manual structured error | manual | 16, 64, 256; same failing position; `rootMode=manual`, `trigger=explicit flush` | W12 | failing flush → structured error and committed progress; no automatic coordinator or FAULTED status / `expected_failure` | M56-02/03/04/05/07/08/09 |
+| W14 | paused establishment / work-state safety | automatic | pending-work 16, 64, 256; trigger | W15/W16 | trigger → settled PAUSED/diagnostic / `expected_failure` when timed | M56-02/03/04/05/07/08/09 |
+| W15 | paused recovery admission / resume-to-scheduling | automatic | pending-work 16, 64, 256 | W14/W16 | `resume()` → accepted scheduling request; explicit `...-ACCEPT` or `...-REJECT` instance ID | M56-02/03/04/05/07/08/09 |
+| W16 | paused recovery end-to-end / resume-to-idle | automatic | pending-work 16, 64, 256 | W14/W15 | `resume()` → idle after recovery chain; explicit `...-ACCEPT` or `...-REJECT` instance ID | M56-02/03/04/05/07/08/09 |
+| W17 | distribution / package artifact-to-installed consumer | not-applicable | distribution artifact set | same source revision | distribution validation boundary; explicit `DIST-NOT-TIMED` or `DIST-REJECTION` instance ID | M56-02/03/04/06/07/08/09 |
+
+- Future `M56-V-EVIDENCE` positive requirements now cover warmups and exact
+  ten trials, explicit interleaving orders including the W14-first exception,
+  same-trial throughput derivation, full tuple isolation, artifact/source
+  provenance, and pending-depth handling.
+  Negative requirements reject omitted or discarded warmups, malformed trial
+  sets, missing/pooled interleaving, cross-row throughput, pooled tuples,
+  missing or self-referential provenance, invented queue depth, destructive
+  observation, and unsupported quiescence claims. These are fixture
+  requirements only; no validator implementation or fixture execution was
+  added in this checkpoint.
+- The unchanged keyed-list regression contract remains outside this matrix:
+  `V-KEYED-BENCH` still requires the complete 12-row matrix with exactly three
+  positive `samples_ns` values per row. It is `legacy_regression`, never an
+  M5.6 runtime row, and never an input to the exact-ten-trial p95.
+- Explicit `comparison_group`, `fixture_tuple`, and reset interleaving metadata
+  applies to both the identical W08/W09 pair and W14-W16. W14-W16 additionally
+  carry the shared `triad` checkpoint and rotated recovery order; W08/W09 do
+  not require triad metadata. Other paired rows keep separate pair identities
+  and summaries without importing this triad metadata.
+- W15/W16 use one explicit result-class instance ID per concrete size/outcome
+  branch (`timed_success` or runtime `expected_failure`), and W17 uses one
+  explicit distribution instance ID per outcome (`not_timed` or
+  `validation_rejection`). A candidate selects exactly one class per concrete
+  instance and never mixes classes in one tuple.
+- F09's minimum-two applicable existing-gate floor is regression/procedure
+  input completeness only. It is not M5.6 evidence or acceptance: the manifest
+  maps the positive floor inputs to `M56-F09-P01`, `P02`, `P05`, and `P06`, and
+  maps `M56-F09-N02` to the negative case that rejects any gate-pass-only bundle
+  without `M56-V-EVIDENCE`.
+
+## M56-F07-F09 remediation validation checkpoint
+
+- Changed paths are limited to [`docs/m5.6-evidence-manifest.json`](m5.6-evidence-manifest.json)
+  and [`docs/work-progress.md`](work-progress.md) for this delegated handoff.
+  The existing README/methodology changes and untracked `scripts/__pycache__/`
+  state were preserved and not rewritten by this task.
+- Passed `jq empty` for the M5.6 manifest and canonical infrastructure JSON;
+  `python3 -m json.tool` passed; the manifest contract passed with 17 ordered
+  matrix rows, 12 explicit S04 tuples, 14 singular W15/W16/W17 result-class
+  instances, and the explicit F09 floor negative mapping; and `git diff
+  --check` passed for both changed documents.
+- Passed `python3 scripts/classify_changed_files.py` for the two delegated
+  paths with `risk=LOW`, `python3 scripts/validate_agent_infrastructure.py`,
+  `python3 scripts/test_agent_infrastructure.py` (24 tests), and
+  `python3 scripts/test_workflow_policy.py` (10 tests), plus
+  `python3 scripts/validate_skills.py` (25 skills).
+- No benchmark, package, production, validator, CI, API, ABI, scheduler,
+  M56-01, M5.7, branch, commit, push, PR, or generated-artifact work was run.
+  The future `M56-V-EVIDENCE` command remains planned-not-present, so no
+  runtime, throughput, p95, distribution, or acceptance result is claimed.

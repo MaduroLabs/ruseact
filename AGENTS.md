@@ -173,10 +173,13 @@ The repository-scoped multi-agent policy is recorded in
 `docs/agent-infrastructure/`. It preserves D01–D20, AG-01 through AG-20, the
 approved capability mappings, structured task contracts, L1–L4 knowledge
 layers, and executable validation. Main Codex is the human-facing entry point
-and invokes AG-01 for engineering orchestration. Only AG-01 delegates to
-specialized agents. AG-01 is a pure orchestrator and cannot write, commit,
-push, or create PRs. AG-17 owns delegated GitHub operations and cannot merge
-or enable auto-merge. Review agents are independent and read-only.
+and directly owns the current engineering task. Sub-agents are opt-in only and
+require explicit human authorization; they are not invoked or required by the
+default workflow. If a future task explicitly activates the preserved
+multi-agent mode, Main Codex routes orchestration through AG-01, AG-17 owns
+delegated GitHub operations, and reviewers remain read-only by process. No
+sub-agent or workflow may merge or enable auto-merge. External ChatGPT review
+and human merge remain required for every implementation PR.
 
 The official Codex configuration documents `.codex/agents/*.toml`, but the
 audited 0.160.0 execution harness could not select a named project agent and
@@ -194,14 +197,16 @@ review rules and expires after this PR is reviewed.
 
 Activation has three explicit modes in
 `docs/agent-infrastructure/activation-readiness.json`: `disabled`,
-`process-enforced`, and `native-verified`. The approved current mode is
-`process-enforced`: Markdown role descriptors, typed task packets, canonical
-policy validation, independent review, and protected Git workflow are active,
-but none of these are represented as native role ACLs or sandbox isolation.
-`native-verified` requires a separate evidence review and human approval.
-AG-17 remains the process owner for delegated Git operations and human merge
-protection remains mandatory at all times; the current harness does not
-natively enforce that ownership.
+`process-enforced`, and `native-verified`. The human-approved current mode is
+`disabled`: mandatory internal orchestration and mandatory internal
+independent-review gates are off, Main Codex owns planning, implementation,
+validation, self-review, and GitHub operations, and sub-agents require explicit
+human opt-in. D01–D20, the agent registry, skills, contracts, and knowledge
+records remain preserved for an explicitly authorized future activation.
+External ChatGPT review, protected checks, and human merge remain mandatory.
+`process-enforced` and `native-verified` are not claimed by the current mode;
+the current Codex harness still does not provide native role ACLs or sandbox
+isolation.
 
 ## Branch resume across Ubuntu and macOS
 Use `$ruseact-branch-resume` when fetching/checking out work from another machine or restoring a branch-specific environment. Read the checked-out branch's `.ruseact/branch-env.json` (if present) and `docs/work-progress.md`; never assume every branch runs the same setup. Inspect working-tree status before switching and do not force-reset or auto-stash. `docs/work-progress.md` is branch-local and must be committed/pushed to appear on the other machine.

@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "activation_mode": "process-enforced",
+  "activation_mode": "disabled",
   "infrastructure_exists": true,
   "implementation_complete": true,
   "native_capability_verified": false,
   "evaluation_complete": false,
-  "activation_ready": true,
+  "activation_ready": false,
   "mandatory_unverified": [
     "project-scoped custom-agent selection",
     "native capability verification",
@@ -13,37 +13,40 @@
   ],
   "evaluation_incomplete_cases": ["E05", "E06", "E07", "E08", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19"],
   "human_waivers": [
-    {"capability":"project_custom_agent_selection_in_audited_harness", "decision":"Approve Process-enforced Native Sub-agents V1 without claiming native custom-agent dispatch", "approver":"human", "scope":"This repository-scoped infrastructure PR only"},
-    {"capability":"role_specific_permission_acl", "decision":"Approve process-enforced role permissions without claiming native ACLs", "approver":"human", "scope":"Task packets, validators, protected workflow, and review gates remain mandatory"},
-    {"capability":"native_no_child_agent_acl", "decision":"Approve process-enforced centralized delegation without claiming a native no-child ACL", "approver":"human", "scope":"AG-01 remains the only approved delegator by documented process"},
-    {"capability":"native_reviewer_read_only_acl", "decision":"Approve process-enforced read-only review without claiming native reviewer ACLs", "approver":"human", "scope":"Reviewers remain read-only by task contract and repository workflow"},
-    {"capability":"AG-17-only-native-Git-ACL", "decision":"Approve process-enforced AG-17 Git ownership without claiming native Git ACLs", "approver":"human", "scope":"Human merge protection and protected branches remain mandatory"}
+    {"capability":"mandatory_multi_agent_orchestration", "decision":"Disable mandatory orchestration; Main Codex owns tasks directly and sub-agents require explicit human opt-in", "approver":"human", "scope":"Current repository workflow and this PR; D01-D20 remain preserved reference policy"},
+    {"capability":"mandatory_internal_independent_review", "decision":"Disable mandatory internal reviewer gates; require external ChatGPT review and human merge", "approver":"human", "scope":"Current repository workflow; protected checks and human approval remain mandatory"},
+    {"capability":"project_custom_agent_selection_in_audited_harness", "decision":"Do not claim native custom-agent dispatch while activation is disabled", "approver":"human", "scope":"No sub-agent invocation without explicit human authorization"},
+    {"capability":"role_specific_permission_acl", "decision":"Do not claim native role ACLs or sandbox isolation", "approver":"human", "scope":"Preserved process records are inactive until an explicit activation decision"},
+    {"capability":"native_no_child_agent_acl", "decision":"Do not claim native no-child-agent enforcement", "approver":"human", "scope":"No sub-agent invocation by default; explicit opt-in remains process-controlled"},
+    {"capability":"native_reviewer_read_only_acl", "decision":"Do not claim native reviewer read-only enforcement", "approver":"human", "scope":"External review and human merge remain required"},
+    {"capability":"AG-17-only-native-Git-ACL", "decision":"Do not claim native AG-17 Git ownership", "approver":"human", "scope":"Main Codex owns GitHub operations while activation is disabled; human merge protection remains mandatory"}
   ],
   "human_approval": {
     "status":"approved",
-    "mode":"process-enforced",
+    "mode":"disabled",
     "approver":"human",
-    "decision":"Process-enforced Native Sub-agents V1",
-    "scope":"Temporary repository-scoped activation preserving D01-D20 while native custom-agent and role-ACL capabilities remain unverified"
+    "decision":"Disable mandatory multi-agent orchestration; use Main Codex direct ownership with explicit sub-agent opt-in",
+    "scope":"Current repository workflow; preserve D01-D20, skills, contracts, evidence, external review, protected checks, and human merge"
   },
   "approved_scope": [
-    "Use explicit Markdown role descriptors and grouped skills as task context",
-    "Route engineering delegation through AG-01 by process and validator",
-    "Use task-scoped packets, canonical permission validation, review gates, and protected Git workflow",
-    "Use generic native sub-agent execution only with explicit role context and recorded evidence"
+    "Main Codex directly owns planning, implementation, validation, self-review, and GitHub operations",
+    "Invoke sub-agents only after explicit human authorization and record the selected role and scope",
+    "Preserve D01-D20, grouped skills, typed contracts, knowledge records, and historical evidence as reactivation material",
+    "Require external ChatGPT review, protected checks, and human merge for implementation PRs"
   ],
   "mandatory_safeguards": [
     "Do not claim native role ACLs, sandbox isolation, or named custom-agent dispatch",
-    "AG-01 remains the only approved delegator",
-    "AG-17 remains the delegated Git policy owner and no agent may merge or enable auto-merge",
-    "Review agents remain read-only by contract and independent review is mandatory",
+    "No sub-agent may be invoked by default while activation is disabled",
+    "An explicit human opt-in must precede any future sub-agent delegation",
+    "No agent or workflow may merge or enable auto-merge",
+    "External ChatGPT review, protected checks, and human merge remain mandatory",
     "Activation does not bypass branch protection, human approval, or CI gates",
     "Every task records scope, permissions, evidence level, limitations, and escalation conditions"
   ],
   "limitations": [
     "Named project custom-agent dispatch is blocked in the audited Codex 0.160.0 harness",
     "Native role-specific permission ACLs are unavailable",
-    "Native AG-17-only Git delegation is unavailable",
+    "Native AG-17-only Git delegation is unavailable and inactive",
     "Parallel execution and native child worktree isolation remain incomplete",
     "Procedure fixtures and prompt-enforced boundaries are not runtime permission enforcement"
   ],
@@ -53,8 +56,8 @@
     "parallel execution and native child worktree isolation",
     "complete native evaluation evidence for E05-E19"
   ],
-  "human_decision_required": "No further activation decision is required for Process-enforced Native Sub-agents V1; future native-verified activation requires a new evidence review and explicit human approval.",
-  "fallback": "Process-enforced Native Sub-agents V1: use validated role descriptors, grouped skills, typed task packets, canonical policy validation, independent review, protected Git workflow, and explicit human approval. Never represent this mode as native capability verification.",
+  "human_decision_required": "Mandatory orchestration is disabled. A future process-enforced or native-verified activation requires explicit human authorization and a fresh evidence review; no sub-agent is invoked by default.",
+  "fallback": "Disabled mode: Main Codex owns the task directly. Sub-agents are opt-in only after explicit human authorization. Preserve the role descriptors, grouped skills, typed contracts, validation records, external review, protected workflow, and human merge requirements without claiming internal agent enforcement.",
   "evidence": [
     "docs/agent-infrastructure/capability-audit.md",
     "docs/agent-infrastructure/evaluation-manifest.json",

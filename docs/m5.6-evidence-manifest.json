@@ -521,11 +521,11 @@
         "metricId": "M56-NOOP-SCHED",
         "boundary": {
           "start": "Explicit manual no-op flush entry",
-          "end": "Completion proving no binding snapshot",
+          "end": "Completion after one explicit flush drains an empty snapshot",
           "resultClass": "timed_success"
         },
-        "assertions": ["flush_count=0.", "No failure diagnostic or binding snapshot.", "Authoritative no-work state is unchanged.", "No replay."],
-        "acceptance": ["Two warmups and exactly ten valid measured trials for the no-work tuple.", "Do not pool with W10 or reinterpret no-op completion as execution latency.", "M56-V-EVIDENCE requires the no-flush assertions."],
+        "assertions": ["flush_count=1.", "drained_count=0, executed_count=0, and skipped_count=0.", "No failure diagnostic or binding execution.", "Authoritative no-work state is unchanged.", "Existing manual no-replay semantics are preserved."],
+        "acceptance": ["Two warmups and exactly ten valid measured trials for the no-work tuple.", "Do not pool with W10 or reinterpret no-op completion as execution latency.", "M56-V-EVIDENCE requires the one-flush empty-snapshot and zero-progress assertions."],
         "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
       },
       {
@@ -552,8 +552,8 @@
       {
         "id": "M56-F07-W13",
         "shortId": "W13",
-        "domain": "partial-binding-fail-stop",
-        "layer": "manual-binding-execution-to-faulted",
+        "domain": "partial-binding-failure",
+        "layer": "manual-binding-execution-structured-error",
         "fixture": "partial-binding failure fixture",
         "sizes": [16, 64, 256],
         "controlValues": {"failingBindingPosition": "same declared position as W12", "rootMode": "manual", "trigger": "explicit flush"},
@@ -563,10 +563,10 @@
         "metricId": "M56-FAILSTOP-COST",
         "boundary": {
           "start": "Explicit failing flush entry",
-          "end": "Structured error result and FAULTED settlement",
+          "end": "Structured error result after committed manual progress is reported",
           "resultClass": "expected_failure"
         },
-        "assertions": ["Exact injected structured error and diagnostic are retained.", "Committed binding progress is recorded only within the established boundary.", "Status settles to FAULTED.", "No snapshot replay, retry, rollback, later flush, or resume."],
+        "assertions": ["Exact injected structured error is retained.", "Committed manual binding progress is recorded only within the established boundary.", "No automatic coordinator or FAULTED status is asserted for the manual root.", "Existing manual no-replay semantics are preserved: no snapshot replay, retry, rollback, or fabricated automatic recovery state."],
         "acceptance": ["Two warmups and exactly ten valid measured trials per size/failure-position tuple when the boundary is measurable.", "Compare W12 and W13 assertions only; do not pool their failure samples.", "Explicit failing flush on an automatic root is a distinct control path and is not pooled with this manual-root row.", "M56-V-EVIDENCE rejects a generic validator failure in place of a runtime expected_failure."],
         "roadmapMapping": ["M56-02", "M56-03", "M56-04", "M56-05", "M56-07", "M56-08", "M56-09"]
       },

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-P02",
+  "kind": "positive",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "input": {"artifact": "m56-val08-evidence.json", "rowClass": "timed_success", "workloadIds": ["M56-F07-W08", "M56-F07-W09"], "val08": {"order": ["Root A", "Root B", "Root A"], "hostTaskYield": true, "callbackIdentity": "synthetic-callback-id", "progress": "synthetic-progress-record", "noDuplicateExecution": true}},
+  "expected": {"outcome": "accepted", "exit": 0, "code": null, "resultClass": "timed_success", "runtimeSummaryEligible": true}
+}

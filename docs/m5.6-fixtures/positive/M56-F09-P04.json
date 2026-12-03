@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-P04",
+  "kind": "positive",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "input": {"artifacts": ["distribution-manifest.json", "package-artifacts", "consumer-report.json"], "rowId": "M56-F07-W17", "rowClass": "not_timed", "checksums": "synthetic-symbolic-hashes", "installedConsumerProvenance": true},
+  "expected": {"outcome": "accepted", "exit": 0, "code": null, "resultClass": "not_timed", "runtimeSummaryEligible": false}
+}

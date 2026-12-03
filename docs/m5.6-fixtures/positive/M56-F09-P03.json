@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-P03",
+  "kind": "positive",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "input": {"artifact": "legacy-keyed-results.json", "rowClass": "legacy_regression", "legacyRowCount": 12, "positiveSamplesPerRow": 3, "m56RuntimeSummary": false},
+  "expected": {"outcome": "accepted", "exit": 0, "code": null, "resultClass": "legacy_regression", "runtimeSummaryEligible": false}
+}

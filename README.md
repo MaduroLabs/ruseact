@@ -208,7 +208,7 @@ explicit human approval and corresponding evidence. Run
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
 | M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
-| M5.6 — Performance and distribution validation | M56-02 frozen; M56-03 validator contract specified; implementation, fixtures, and measurement not started |
+| M5.6 — Performance and distribution validation | M56-03 merged; M56-04 synthetic fixture catalog materialized; validator and measurement not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1111,8 +1111,17 @@ M56-03 now specifies the future `M56-V-EVIDENCE` input and output contract,
 the artifact-to-regression-gate mapping, the positive and negative fixture
 catalog, and stable `accepted`, `validation_rejection`, `blocked`, and
 `validator_error` handling. Existing validators remain regression/procedure
-inputs only. The validator and fixtures are planned and unimplemented; this
-checkpoint records no benchmark, distribution, runtime, or governance result.
+inputs only. The validator remains planned and unimplemented; M56-04 now
+materializes synthetic fixtures without claiming benchmark, distribution,
+runtime, or governance results.
+
+M56-04 materializes the nine positive and eleven negative F09 fixture inputs
+under [`docs/m5.6-fixtures`](docs/m5.6-fixtures), plus an expected-outcome
+index and auxiliary provenance/availability examples. The fixtures are
+synthetic, isolate each negative mutation, preserve the frozen workload and
+trial contracts, and record expected exit `2` rejection or exit `3` blocking
+semantics. The validator remains absent, so these are contract inputs rather
+than observed validation results.
 
 The repository-scoped multi-agent infrastructure is currently disabled by
 human decision: Main Codex directly owns this planning correction, sub-agents

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N11",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P09",
+  "input": {"artifact": "m56-auth-pending-depth-invented-count.json", "mutation": {"path": "pending_queue_depth", "set": 4, "isolateThisMutation": true}},
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-PENDING", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

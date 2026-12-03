@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-P06",
+  "kind": "positive",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "input": {"artifact": "m56-runtime-summary.json", "rowClass": "timed_success", "workloadIds": ["M56-F07-W03", "M56-F07-W04"], "completedOperationCount": 64, "throughputFormula": "completedOperationCount / sameTrialDuration", "denominatorMetric": "M56-BINDING-EXEC", "thresholdClaim": false},
+  "expected": {"outcome": "accepted", "exit": 0, "code": null, "resultClass": "timed_success", "runtimeSummaryEligible": true}
+}

@@ -2,11 +2,11 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-validator-contract`
+- Branch: `feature/m5.6-fixtures`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `a48b8d667281fe2099d6ae38713319aa0ef2b80c`
-- Last verified on: 2026-12-03 for the merged M56-02 candidate contract freeze;
-  the M5.6 M56-03 record remains planning-only and has no containing
+- Baseline: `origin/main` at `7a020f739c9eef62fa9da55df8af2a8fe0c5663b`
+- Last verified on: 2026-12-04 for the merged M56-03 validator contract;
+  the M5.6 M56-04 record remains synthetic-fixture-only and has no containing
   documentation SHA in tracked records
 
 ## Main-only GitHub Flow configuration
@@ -980,6 +980,11 @@ and only then update `MaduroLabs/ruseact-example`.
   catalog references, and stable `accepted`, `validation_rejection`,
   `blocked`, and `validator_error` semantics. The validator and fixture files
   remain unimplemented and no evidence or benchmark was run.
+- [x] M56-04 materializes nine positive and eleven negative synthetic F09
+  fixtures under `docs/m5.6-fixtures`, with one isolated mutation per negative
+  case, an expected-outcome index, explicit synthetic provenance, and a
+  separate exit-3 unavailable-evidence example. The future validator remains
+  absent; no validator result, runtime evidence, or benchmark was run.
 
 ## M5.6 M56-00 planning/checkpoint remediation
 
@@ -1099,10 +1104,33 @@ and only then update `MaduroLabs/ruseact-example`.
   gate-only claims, legacy relabeling, runtime-summary contamination, missing
   provenance, missing VAL-08 assertions, pooled tuples, and invented pending
   depth. No fixture file or executable validator was created here.
-- Scope exclusions remain active: no runtime, benchmark, API, ABI, scheduler,
-  threshold, workflow, package, dependency, measurement, or M56-04 work.
+- M56-03 scope exclusions remain active: no runtime, benchmark, API, ABI,
+  scheduler, threshold, workflow, package, dependency, measurement, or M56-04
+  work was included in that checkpoint.
   External ChatGPT review and explicit human approval are required before
   implementation or evidence collection.
+
+## M5.6 M56-04 synthetic fixture materialization
+
+- The fixture-only checkpoint is based on synchronized `main` at
+  `7a020f739c9eef62fa9da55df8af2a8fe0c5663b`, the merged M56-03 contract.
+  The containing documentation SHA remains omitted under the no-self-SHA rule.
+- `docs/m5.6-fixtures/expected-outcomes.json` indexes all nine positive and
+  eleven negative F09 IDs exactly once. Positive fixtures preserve the frozen
+  exact-ten, VAL-08, legacy, distribution, tuple, provenance, and S04 shapes;
+  each negative fixture records one isolated mutation and expects exit `2`
+  with its declared `M56-E-*` code.
+- `auxiliary/provenance-missing-hash.json` isolates a missing hash on a
+  supplied artifact and expects exit `2` with `M56-E-PROVENANCE`.
+  `auxiliary/blocked-unavailable-artifact.json` separately models a required
+  artifact that was not produced or retrievable and expects exit `3` with
+  `M56-B-ARTIFACT`. Neither auxiliary case is an F09 malformed-artifact case.
+- Every fixture marks synthetic provenance, uses symbolic-only hashes, records
+  `validatorStatus: not-run`, and omits a containing documentation SHA. The
+  validator is absent, so no expected outcome is an observed result and no
+  runtime, benchmark, distribution, or M56-05 work was run.
+- Validation is limited to fixture JSON structure, coverage, frozen-contract
+  comparison, documentation checks, and repository governance checks.
 
 ## M5.6 post-M56-00 dependency-aware roadmap and F09 correction
 
@@ -1138,8 +1166,8 @@ and only then update `MaduroLabs/ruseact-example`.
 | Sub-milestone | Owner and dependencies | Objective / deliverables | Scope and acceptance | Planned commands | Human checkpoint |
 | --- | --- | --- | --- | --- | --- |
 | M56-02 candidate contract freeze | Main Codex; M56-00 + F07–F09 approval; historical AG-02/AG-20/AG-18 references are dormant | Freeze scenario matrix, row classes, metric boundaries, VAL-08 assertions, and recovery checkpoint. | Docs/evidence planning only; preserve exact 10-trial versus legacy 12-row/three-sample rules and no-self-SHA provenance. | `jq empty docs/m5.6-evidence-manifest.json`; existing benchmark validators as regression gates. | Approve the frozen candidate contract. |
-| M56-03 candidate validator mechanism | Main Codex; M56-02; historical AG-12/AG-20/AG-16 references are dormant | Specify `M56-V-EVIDENCE/v1`, positive/negative fixture catalog, artifact mapping, and stable outcome/rejection/escalation semantics. | Contract specified in this docs-only checkpoint; executable validator and fixtures remain absent. Only the future mechanism may establish M5.6 acceptance. | Planned `node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>` plus existing gates separately; no command run. | External review and human approval before implementation or evidence collection. |
-| M56-04 validator fixtures | Main Codex; M56-03; historical AG-20/AG-16 references are dormant | Prepare exact-ten, malformed-trial, legacy-separation, VAL-08, and provenance fixtures. | Deterministic rejection/acceptance design; no production or benchmark execution in this checkpoint. | Future validator command against positive and negative fixture bundles. | External ChatGPT reviews assertions; human approves rejection taxonomy. |
+| M56-03 candidate validator mechanism | Main Codex; M56-02; historical AG-12/AG-20/AG-16 references are dormant | Specify `M56-V-EVIDENCE/v1`, positive/negative fixture catalog, artifact mapping, and stable outcome/rejection/escalation semantics. | Contract was specified without executable validator or fixtures; M56-04 now materializes the catalog. Only the future mechanism may establish M5.6 acceptance. | Planned `node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>` plus existing gates separately; no command run. | External review and human approval before validator implementation or evidence collection. |
+| M56-04 validator fixtures | Main Codex; M56-03; historical AG-20/AG-16 references are dormant | Materialize nine positive and eleven negative synthetic F09 fixtures, isolated mutations, expected outcomes, and the unavailable-evidence example. | Fixture inputs only; validator remains absent, outcomes are expectations, and no production or benchmark execution is included. | `jq empty docs/m5.6-fixtures/expected-outcomes.json`; Node 24 structural coverage check; future validator command remains planned. | External ChatGPT reviews fixtures; human approves the rejection taxonomy before validator or evidence work. |
 | M56-05 runtime evidence capture | Main Codex; M56-04; historical AG-09/AG-08/AG-12 references are dormant | Produce raw rows, ten-trial summaries, expected-failure records, VAL-08 evidence, and environment provenance. | Future candidate measurement only; no threshold, scheduler, API, ABI, or legacy-report reinterpretation. | Candidate-declared runtime harness; future validator; existing benchmark validators as regression gates. | Human approves candidate-bound runtime evidence after external ChatGPT review. |
 | M56-06 distribution evidence capture | Main Codex; M56-03; parallel-safe with M56-05; historical AG-11/AG-08/AG-20 references are dormant | Produce distribution manifest, package hashes, installed-consumer report, and gate output. | Validate the approved package surface only; classify as `not_timed`, not runtime or scheduler evidence. | `corepack pnpm typecheck`, `build:distribution`, `pack:packages`, `validate:distribution`, `test:packages`. | Human reviews artifact hashes and consumer provenance separately. |
 | M56-07 governance reconciliation | Main Codex; M56-04/05/06; historical AG-20/AG-12/AG-17 references are dormant | Reconcile D01–D20, regression/procedure output, evidence levels, and recovery actions. | Existing commands remain declared-boundary gates; native gaps stay unverified and no policy/CI changes occur. | The five existing governance commands plus the future validator. | Human decides whether the candidate may proceed to external ChatGPT review. |

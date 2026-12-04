@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N03",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P03",
+  "input": {"artifact": "legacy-keyed-relabelled-as-m56.json", "mutation": {"path": "rowClass", "from": "legacy_regression", "to": "timed_success", "isolateThisMutation": true}},
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-LEGACY", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-BLOCKED-UNAVAILABLE",
+  "kind": "auxiliary-availability-example",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "not-applicable; artifact unavailable", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "input": {"artifact": "required-hosted-val08-evidence.json", "retrieval": "unavailable; no artifact was produced or retrievable", "suppliedArtifact": false},
+  "expected": {"outcome": "blocked", "exit": 3, "code": "M56-B-ARTIFACT", "resultClass": "blocked", "runtimeSummaryEligible": false, "escalationId": "M56-B-ARTIFACT-SYNTHETIC-01"}
+}

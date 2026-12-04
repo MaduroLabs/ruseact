@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N08",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P05",
+  "input": {
+    "artifact": "m56-paired-interleaving-invalid.json",
+    "derivedBase": {
+      "fromFixture": "M56-F09-P05",
+      "construction": "The complete synthetic starting input retains every P05 pair and adds complete W08/W09 member metadata from the frozen pairing contract.",
+      "syntheticStartingInput": {
+        "artifact": "m56-pairing-order.json",
+        "rowClass": "timed_success",
+        "pairs": ["W01/W02", "W03/W04", "W05/W06", "W08/W09", "W10/W11", "W12/W13"],
+        "rotatedOrder": true,
+        "w14RecoveryOrders": ["W14→W15→W16", "W14→W16→W15"],
+        "tupleIsolation": true,
+        "pairMetadata": {
+          "W08/W09": {
+            "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+            "members": {
+              "W08": {
+                "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+                "fixture_tuple": {"size": "same declared size", "generatedWork": "same declared work/count as W09", "sourceRevision": "same source revision", "environment": "same environment and calibration policy"},
+                "reset": {"beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.", "oddMeasuredTrial": ["reset", "W08", "reset", "W09"], "evenMeasuredTrial": ["reset", "W09", "reset", "W08"], "record": ["both reset boundaries", "exact member order"]}
+              },
+              "W09": {
+                "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+                "fixture_tuple": {"size": "same declared size", "generatedWork": "same declared work/count as W08", "sourceRevision": "same source revision", "environment": "same environment and calibration policy"},
+                "reset": {"beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.", "oddMeasuredTrial": ["reset", "W08", "reset", "W09"], "evenMeasuredTrial": ["reset", "W09", "reset", "W08"], "record": ["both reset boundaries", "exact member order"]}
+              }
+            },
+            "exactOrder": "oddMeasuredTrial: reset → W08 → reset → W09; evenMeasuredTrial: reset → W09 → reset → W08"
+          }
+        }
+      },
+      "syntheticMutatedInput": {
+        "artifact": "m56-pairing-order.json",
+        "rowClass": "timed_success",
+        "pairs": ["W01/W02", "W03/W04", "W05/W06", "W08/W09", "W10/W11", "W12/W13"],
+        "rotatedOrder": true,
+        "w14RecoveryOrders": ["W14→W15→W16", "W14→W16→W15"],
+        "tupleIsolation": true,
+        "pairMetadata": {
+          "W08/W09": {
+            "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+            "members": {
+              "W08": {
+                "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+                "fixture_tuple": {"size": "same declared size", "generatedWork": "same declared work/count as W09", "sourceRevision": "same source revision", "environment": "same environment and calibration policy"},
+                "reset": {"beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.", "oddMeasuredTrial": ["reset", "W08", "reset", "W09"], "evenMeasuredTrial": ["reset", "W09", "reset", "W08"], "record": ["both reset boundaries", "exact member order"]}
+              },
+              "W09": {
+                "comparison_group": "M56-VAL08-S<size>-G<count>-R<source>",
+                "fixture_tuple": {"size": "same declared size", "generatedWork": "same declared work/count as W08", "sourceRevision": "same source revision", "environment": "same environment and calibration policy"},
+                "reset": {"beforeEachMember": "Reset to the same baseline roots, bindings, observer set, and declared writes; do not carry work, callbacks, continuation budgets, or DOM state.", "oddMeasuredTrial": ["reset", "W08", "reset", "W09"], "evenMeasuredTrial": ["reset", "W09", "reset", "W08"], "record": ["both reset boundaries", "exact member order"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "mutation": {
+      "path": "derivedBase.syntheticStartingInput.pairMetadata[W08/W09].exactOrder",
+      "remove": true,
+      "isolateThisMutation": true,
+      "assertion": {"before": "derivedBase.syntheticStartingInput", "after": "derivedBase.syntheticMutatedInput", "changedLeafPaths": ["pairMetadata[W08/W09].exactOrder"], "changedLeafCount": 1, "allOtherLeavesUnchanged": true}
+    }
+  },
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-PAIRING", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

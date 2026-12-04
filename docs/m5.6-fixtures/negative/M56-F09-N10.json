@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N10",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P07",
+  "input": {"artifact": "m56-tuple-isolation-pooled-invalid.json", "mutation": {"path": "tupleKey.executionMode", "pool": ["automatic", "manual"], "isolateThisMutation": true}},
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-TUPLE", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N05",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P08",
+  "input": {"artifact": "m56-evidence-self-referential-sha.json", "mutation": {"path": "containingDocumentationSha", "set": "docs/m5.6-fixtures/negative/M56-F09-N05.json", "isolateThisMutation": true}},
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-PROVENANCE", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

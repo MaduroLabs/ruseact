@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N04",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P01",
+  "input": {"artifact": "validation-rejection-in-runtime-summary.json", "mutation": {"path": "runtimeSummary.rows[0].resultClass", "set": "validation_rejection", "isolateThisMutation": true}},
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-CLASS", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "M56-F09-N02",
+  "kind": "negative",
+  "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
+  "baseFixture": "M56-F09-P01",
+  "input": {
+    "artifact": "regression-pass-without-m56-validation.json",
+    "existingGates": ["V-BENCH", "V-DOM-BENCH"],
+    "derivedBase": {
+      "fromFixture": "M56-F09-P01",
+      "construction": "The complete synthetic starting input retains both existing gate passes and adds one expected-only M56 result control.",
+      "syntheticStartingInput": {
+        "artifact": "regression-pass-without-m56-validation.json",
+        "existingGates": ["V-BENCH", "V-DOM-BENCH"],
+        "m56ValidationResult": "accepted",
+        "m56ValidationResultControl": {"contract": "M56-V-EVIDENCE/v1", "classification": "synthetic-expected-only", "observed": false, "validatorStatus": "not-run"}
+      },
+      "syntheticMutatedInput": {
+        "artifact": "regression-pass-without-m56-validation.json",
+        "existingGates": ["V-BENCH", "V-DOM-BENCH"],
+        "m56ValidationResultControl": {"contract": "M56-V-EVIDENCE/v1", "classification": "synthetic-expected-only", "observed": false, "validatorStatus": "not-run"}
+      }
+    },
+    "mutation": {
+      "path": "derivedBase.syntheticStartingInput.m56ValidationResult",
+      "remove": true,
+      "isolateThisMutation": true,
+      "assertion": {"before": "derivedBase.syntheticStartingInput", "after": "derivedBase.syntheticMutatedInput", "changedLeafPaths": ["m56ValidationResult"], "changedLeafCount": 1, "allOtherLeavesUnchanged": true}
+    }
+  },
+  "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-GATE", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
+}

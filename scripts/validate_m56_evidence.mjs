@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const EXIT = Object.freeze({ accepted: 0, validation_rejection: 2, blocked: 3, validator_error: 4 });
 const SYNTHETIC_SCHEMA = 'M56-SYNTHETIC-SYMBOLIC/v1';
+const CANDIDATE_SCHEMA = 'M56-CANDIDATE-BUNDLE/v1';
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -101,7 +102,8 @@ function relativeFixturePath(filePath) {
   return markerIndex >= 0 ? normalized.slice(markerIndex + marker.length) : normalized;
 }
 
-function loadContract(manifestPath, evidenceDir) {
+function loadContract(manifestPath, evidenceDir, options = {}) {
+  const loadFixtures = options.loadFixtures !== false;
   const manifest = readJson(manifestPath);
   assert(manifest.schemaVersion === 1, 'manifest schemaVersion must be 1');
   const mechanism = manifest.futureM56ValidationMechanism;
@@ -125,29 +127,32 @@ function loadContract(manifestPath, evidenceDir) {
   const observationTupleIds = observationTuples.map((tuple) => tuple.id);
   assert(equalArrays(freeze.frozenRows.authoritativeObservationTupleIds, observationTupleIds), 'authoritative tuple ordering mismatch');
 
-  const catalogPath = path.resolve(evidenceDir, 'expected-outcomes.json');
-  const catalog = readJson(catalogPath);
-  assert(catalog.schemaVersion === 1 && catalog.contract === validator.contractVersion, 'fixture catalog contract mismatch');
-  assert(Array.isArray(catalog.cases) && catalog.cases.length > 0, 'fixture catalog has no cases');
-  const catalogIds = new Set();
-  const kindCounts = { positive: 0, negative: 0, auxiliary: 0 };
-  const caseDescriptors = [];
-  for (const descriptor of catalog.cases) {
-    assert(descriptor && typeof descriptor.id === 'string' && typeof descriptor.file === 'string', 'fixture catalog entry is malformed');
-    assert(!catalogIds.has(descriptor.id), `duplicate fixture catalog id ${descriptor.id}`);
-    catalogIds.add(descriptor.id);
-    const filePath = path.resolve(evidenceDir, descriptor.file);
-    assert(filePath.startsWith(`${path.resolve(evidenceDir)}${path.sep}`), 'fixture path escapes evidence directory');
-    const fixture = readJson(filePath);
-    assert(fixture.fixtureId === descriptor.id, `fixture id mismatch for ${descriptor.file}`);
-    const kind = fixture.kind === 'positive' ? 'positive' : fixture.kind === 'negative' ? 'negative' : 'auxiliary';
-    kindCounts[kind] += 1;
-    caseDescriptors.push({ ...descriptor, filePath, fixture });
+  let catalog = null;
+  let caseDescriptors = [];
+  if (loadFixtures) {
+    const catalogPath = path.resolve(evidenceDir, 'expected-outcomes.json');
+    catalog = readJson(catalogPath);
+    assert(catalog.schemaVersion === 1 && catalog.contract === validator.contractVersion, 'fixture catalog contract mismatch');
+    assert(Array.isArray(catalog.cases) && catalog.cases.length > 0, 'fixture catalog has no cases');
+    const catalogIds = new Set();
+    const kindCounts = { positive: 0, negative: 0, auxiliary: 0 };
+    for (const descriptor of catalog.cases) {
+      assert(descriptor && typeof descriptor.id === 'string' && typeof descriptor.file === 'string', 'fixture catalog entry is malformed');
+      assert(!catalogIds.has(descriptor.id), `duplicate fixture catalog id ${descriptor.id}`);
+      catalogIds.add(descriptor.id);
+      const filePath = path.resolve(evidenceDir, descriptor.file);
+      assert(filePath.startsWith(`${path.resolve(evidenceDir)}${path.sep}`), 'fixture path escapes evidence directory');
+      const fixture = readJson(filePath);
+      assert(fixture.fixtureId === descriptor.id, `fixture id mismatch for ${descriptor.file}`);
+      const kind = fixture.kind === 'positive' ? 'positive' : fixture.kind === 'negative' ? 'negative' : 'auxiliary';
+      kindCounts[kind] += 1;
+      caseDescriptors.push({ ...descriptor, filePath, fixture });
+    }
+    const materialization = mechanism.fixtureMaterialization;
+    assert(materialization?.positiveCount === kindCounts.positive, 'positive fixture count mismatch');
+    assert(materialization?.negativeCount === kindCounts.negative, 'negative fixture count mismatch');
+    assert(materialization?.auxiliaryCount === kindCounts.auxiliary, 'auxiliary fixture count mismatch');
   }
-  const materialization = mechanism.fixtureMaterialization;
-  assert(materialization?.positiveCount === kindCounts.positive, 'positive fixture count mismatch');
-  assert(materialization?.negativeCount === kindCounts.negative, 'negative fixture count mismatch');
-  assert(materialization?.auxiliaryCount === kindCounts.auxiliary, 'auxiliary fixture count mismatch');
 
   const expectedTupleFields = ['metric', 'scenario', 'workload', 'layer', 'executionMode', 'fixture', 'size', 'control', 'sourceRevision', 'environment'];
   const tuplePolicy = matrix.sharedPolicy.tupleIsolation;
@@ -459,6 +464,303 @@ function validateCandidateInput(input, contract, mode = 'candidate') {
   return { resultClass: rowClass ?? 'timed_success' };
 }
 
+function validateCandidateReference(reference, field, contract, allowAnchor = false) {
+  requireEvidence(nonEmptyString(reference), contract, 'PROVENANCE', `${field} must be a non-empty relative reference`, { field });
+  const [filePart, anchor] = reference.split('#', 2);
+  requireEvidence(!filePart.includes('\0') && !path.isAbsolute(filePart) && !filePart.split(/[\\/]+/).includes('..') && (!allowAnchor || nonEmptyString(anchor)), contract, 'PROVENANCE', `${field} must stay within the candidate root`, { field });
+}
+
+function candidateRootRealPath(candidateRoot, contract) {
+  if (!fs.existsSync(candidateRoot)) blockEvidence(contract, 'M56-B-ARTIFACT', 'candidate evidence directory is unavailable', { candidateRoot });
+  let stats;
+  try {
+    stats = fs.statSync(candidateRoot);
+  } catch (error) {
+    blockEvidence(contract, 'M56-B-ARTIFACT', 'candidate evidence directory cannot be inspected', { candidateRoot, error: String(error) });
+  }
+  requireEvidence(stats.isDirectory(), contract, 'SCHEMA', 'candidate root must be a directory', { candidateRoot });
+  return fs.realpathSync(candidateRoot);
+}
+
+function resolveCandidateArtifact(candidateRoot, candidateRootReal, reference, contract, field) {
+  validateCandidateReference(reference, field, contract);
+  const resolved = path.resolve(candidateRoot, reference);
+  requireEvidence(resolved.startsWith(`${path.resolve(candidateRoot)}${path.sep}`), contract, 'PROVENANCE', `${field} escapes the candidate root`, { field });
+  if (!fs.existsSync(resolved)) blockEvidence(contract, 'M56-B-ARTIFACT', `${field} is unavailable`, { field, reference });
+  let stats;
+  try {
+    stats = fs.statSync(resolved);
+  } catch (error) {
+    blockEvidence(contract, 'M56-B-ARTIFACT', `${field} cannot be inspected`, { field, reference, error: String(error) });
+  }
+  requireEvidence(stats.isFile(), contract, 'PROVENANCE', `${field} must identify a regular file`, { field, reference });
+  const realPath = fs.realpathSync(resolved);
+  requireEvidence(realPath.startsWith(`${candidateRootReal}${path.sep}`), contract, 'PROVENANCE', `${field} resolves outside the candidate root`, { field, reference });
+  return { resolved, realPath };
+}
+
+function validateCandidateIdentity(bundle, contract) {
+  requireEvidence(bundle.schemaVersion === 1 && bundle.schema === CANDIDATE_SCHEMA, contract, 'SCHEMA', 'candidate bundle schema is missing or unsupported');
+  requireEvidence(bundle.synthetic !== true && !Object.hasOwn(bundle, 'syntheticSchema'), contract, 'SCHEMA', 'synthetic evidence cannot be relabeled as candidate evidence');
+  const forbiddenFields = new Set(['fixtureId', 'kind', 'expected', 'expectedOutcome', 'expectedExit', 'expectedCode', 'syntheticProvenance', 'syntheticSchema']);
+  const rejectFixtureFields = (value, location) => {
+    if (Array.isArray(value)) {
+      value.forEach((entry, index) => rejectFixtureFields(entry, `${location}[${index}]`));
+      return;
+    }
+    if (!isRecord(value)) return;
+    for (const [field, nested] of Object.entries(value)) {
+      requireEvidence(!forbiddenFields.has(field), contract, 'SCHEMA', `candidate bundle contains fixture-only field ${field}`, { location: `${location}.${field}` });
+      rejectFixtureFields(nested, `${location}.${field}`);
+    }
+  };
+  rejectFixtureFields(bundle, 'bundle');
+  requireEvidence(nonEmptyString(bundle.candidateId), contract, 'IDENTITY', 'candidateId is missing');
+  const identity = bundle.candidateIdentity;
+  requireEvidence(isRecord(identity), contract, 'PROVENANCE', 'candidateIdentity must be an object');
+  requireEvidence(nonEmptyString(identity.sourceRevision) && identity.sourceRevision !== 'not-produced', contract, 'PROVENANCE', 'candidate source revision is missing or symbolic');
+  requireEvidence(nonEmptyString(identity.environment), contract, 'PROVENANCE', 'candidate environment is missing');
+  requireEvidence(nonEmptyString(identity.command), contract, 'PROVENANCE', 'candidate command is missing');
+  requireEvidence(isRecord(identity.toolchain), contract, 'PROVENANCE', 'candidate toolchain is missing');
+  for (const field of ['node', 'pnpm', 'rust', 'wasmBindgen']) requireEvidence(nonEmptyString(identity.toolchain[field]), contract, 'PROVENANCE', `candidate toolchain field ${field} is missing`, { field });
+  if (Object.hasOwn(identity, 'externalCandidateIdentity')) requireEvidence(nonEmptyString(identity.externalCandidateIdentity), contract, 'PROVENANCE', 'externalCandidateIdentity must be a non-empty string');
+  requireEvidence(!Object.hasOwn(bundle, 'containingDocumentationSha') && !Object.hasOwn(identity, 'containingDocumentationSha'), contract, 'PROVENANCE', 'containing documentation SHA must be omitted');
+  return identity;
+}
+
+function validateCandidateArtifacts(bundle, candidateRoot, candidateRootReal, contract) {
+  requireEvidence(Array.isArray(bundle.artifacts) && bundle.artifacts.length > 0, contract, 'PROVENANCE', 'candidate artifacts are missing');
+  const artifacts = new Map();
+  const paths = new Set();
+  for (const artifact of bundle.artifacts) {
+    requireEvidence(isRecord(artifact), contract, 'PROVENANCE', 'candidate artifact entry is malformed');
+    requireEvidence(nonEmptyString(artifact.artifactId) && !artifacts.has(artifact.artifactId), contract, 'PROVENANCE', 'candidate artifactId is missing or duplicated');
+    requireEvidence(nonEmptyString(artifact.path) && !paths.has(artifact.path), contract, 'PROVENANCE', 'candidate artifact path is missing or duplicated');
+    requireEvidence(/^[a-f0-9]{64}$/i.test(artifact.sha256 ?? ''), contract, 'PROVENANCE', 'candidate artifact sha256 must be a SHA-256 digest');
+    requireEvidence(nonEmptyString(artifact.role), contract, 'PROVENANCE', 'candidate artifact role is missing');
+    const resolved = resolveCandidateArtifact(candidateRoot, candidateRootReal, artifact.path, contract, 'artifact.path');
+    const digest = crypto.createHash('sha256').update(fs.readFileSync(resolved.realPath)).digest('hex');
+    requireEvidence(artifact.sha256.toLowerCase() === digest, contract, 'PROVENANCE', 'candidate artifact sha256 does not match file content', { artifactId: artifact.artifactId });
+    artifacts.set(artifact.artifactId, { ...artifact, realPath: resolved.realPath });
+    paths.add(artifact.path);
+  }
+  return artifacts;
+}
+
+function validateCandidateArtifactLink(reference, artifact, anchor, contract, field) {
+  validateCandidateReference(reference, field, contract, true);
+  const [filePart, linkAnchor] = reference.split('#', 2);
+  requireEvidence(filePart === artifact.path && linkAnchor === anchor, contract, 'PROVENANCE', `${field} does not identify the declared artifact and row`, { field });
+}
+
+function validateCandidateControl(control, frozenRow, contract) {
+  requireEvidence(isRecord(control), contract, 'TUPLE', 'candidate control must be an object');
+  const expected = frozenRow.controlValues ?? {};
+  requireEvidence(equalArrays(Object.keys(control).sort(), Object.keys(expected).sort()), contract, 'TUPLE', 'candidate control keys do not match the frozen workload');
+  for (const [field, frozenValue] of Object.entries(expected)) {
+    const value = control[field];
+    if (Array.isArray(frozenValue)) requireEvidence(frozenValue.includes(value), contract, 'TUPLE', `candidate control ${field} is outside the frozen values`, { field });
+    else requireEvidence(value !== undefined && value !== null && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'), contract, 'TUPLE', `candidate control ${field} is missing`, { field });
+  }
+}
+
+function validateCandidatePendingState(row, contract) {
+  if (!Object.hasOwn(row, 'pendingState')) return;
+  requireEvidence(isRecord(row.pendingState), contract, 'PENDING', 'pendingState must be an object');
+  if (row.pendingState.state === 'unavailable') {
+    requireEvidence(nonEmptyString(row.pendingState.reason) && nonEmptyString(row.pendingState.escalationId), contract, 'PENDING', 'unavailable pendingState requires a reason and escalationId');
+    return;
+  }
+  requireEvidence(row.pendingState.state === 'available', contract, 'PENDING', 'pendingState must be available or unavailable');
+  requireEvidence(typeof row.pendingState.hasPendingWork === 'boolean' && Number.isInteger(row.pendingState.batchDepth) && row.pendingState.batchDepth >= 0 && row.pendingState.beforeAfterStatePreserved === true, contract, 'PENDING', 'pendingState observation is incomplete');
+}
+
+function validateCandidateRawRows(bundle, identity, artifacts, contract) {
+  requireEvidence(Array.isArray(bundle.rawRows) && bundle.rawRows.length > 0, contract, 'SCHEMA', 'candidate rawRows are missing');
+  const rowsById = new Map();
+  const groups = new Map();
+  const unavailable = [];
+  const matrixRowsById = new Map(contract.matrix.rows.map((row) => [row.id, row]));
+  for (const row of bundle.rawRows) {
+    requireEvidence(isRecord(row), contract, 'SCHEMA', 'candidate raw row is malformed');
+    requireEvidence(nonEmptyString(row.rawRowId) && !rowsById.has(row.rawRowId), contract, 'IDENTITY', 'candidate rawRowId is missing or duplicated');
+    requireEvidence(nonEmptyString(row.tupleId), contract, 'IDENTITY', 'candidate tupleId is missing');
+    requireEvidence(nonEmptyString(row.rowId), contract, 'IDENTITY', 'candidate rowId is missing');
+    requireEvidence(nonEmptyString(row.workloadId) && matrixRowsById.has(row.workloadId), contract, 'IDENTITY', 'candidate workloadId is not in W01-W16 frozen scope');
+    const frozenRow = matrixRowsById.get(row.workloadId);
+    const frozenClass = rowResultClass(frozenRow);
+    requireEvidence(frozenRow.shortId !== 'W17', contract, 'CLASS', 'W17 distribution evidence is outside this M56-05 ingestion slice');
+    requireEvidence(row.resultClass === frozenClass && (row.resultClass === 'timed_success' || row.resultClass === 'expected_failure'), contract, 'CLASS', 'candidate resultClass does not match the frozen workload');
+    requireEvidence(nonEmptyString(row.metric) && (frozenRow.metricIds ?? [frozenRow.metricId]).includes(row.metric), contract, 'TUPLE', 'candidate metric is outside the frozen workload boundary');
+    for (const field of ['scenario', 'layer', 'executionMode', 'fixture']) requireEvidence(row[field] === (field === 'scenario' ? frozenRow.domain : frozenRow[field]), contract, 'TUPLE', `candidate ${field} does not match the frozen workload`, { field });
+    requireEvidence(Number.isInteger(row.size) && frozenRow.sizes.includes(row.size), contract, 'TUPLE', 'candidate size is outside the frozen workload boundary');
+    validateCandidateControl(row.control, frozenRow, contract);
+    requireEvidence(nonEmptyString(row.sourceRevision) && row.sourceRevision === identity.sourceRevision, contract, 'PROVENANCE', 'candidate raw row sourceRevision is not bound to candidateIdentity');
+    requireEvidence(equalJson(row.environment, identity.environment), contract, 'PROVENANCE', 'candidate raw row environment is not bound to candidateIdentity');
+    requireEvidence(equalArrays(row.tupleKey, contract.expectedTupleFields), contract, 'TUPLE', 'candidate raw row tupleKey is incomplete');
+    requireEvidence(nonEmptyString(row.artifactId) && artifacts.has(row.artifactId), contract, 'PROVENANCE', 'candidate raw row artifactId is missing or unknown');
+    validateCandidateArtifactLink(row.rawRowLink, artifacts.get(row.artifactId), row.rawRowId, contract, 'rawRowLink');
+    requireEvidence(row.phase === 'warmup' || row.phase === 'measured', contract, 'TRIALS', 'candidate raw row phase is invalid');
+    if (row.phase === 'warmup') requireEvidence(Number.isInteger(row.warmupIndex) && row.warmupIndex >= 1 && row.warmupIndex <= 2 && !Object.hasOwn(row, 'trialIndex'), contract, 'TRIALS', 'candidate warmup index is invalid');
+    else requireEvidence(Number.isInteger(row.trialIndex) && row.trialIndex >= 1 && row.trialIndex <= 10 && !Object.hasOwn(row, 'warmupIndex'), contract, 'TRIALS', 'candidate measured trial index is invalid');
+    requireEvidence(isRecord(row.observation) && (row.observation.state === 'available' || row.observation.state === 'unavailable'), contract, 'TRIALS', 'candidate observation state is missing');
+    if (row.observation.state === 'available') requireEvidence(Number.isFinite(row.observation.valueNs) && row.observation.valueNs >= 0, contract, 'TRIALS', 'candidate observation value is invalid');
+    else {
+      requireEvidence(nonEmptyString(row.observation.reason) && nonEmptyString(row.observation.escalationId), contract, 'TRIALS', 'unavailable candidate observation requires a reason and escalationId');
+      unavailable.push(row);
+    }
+    validateCandidatePendingState(row, contract);
+    rowsById.set(row.rawRowId, row);
+    if (!groups.has(row.tupleId)) groups.set(row.tupleId, []);
+    groups.get(row.tupleId).push(row);
+  }
+
+  for (const [tupleId, rows] of groups) {
+    const identityFields = rows[0];
+    for (const row of rows.slice(1)) {
+      for (const field of ['rowId', 'workloadId', 'metric', 'scenario', 'layer', 'executionMode', 'fixture', 'size', 'control', 'sourceRevision', 'environment', 'resultClass']) requireEvidence(equalJson(row[field], identityFields[field]), contract, 'TUPLE', `candidate tuple ${tupleId} contains pooled or mismatched fields`, { tupleId, field });
+    }
+    const warmups = rows.filter((row) => row.phase === 'warmup').sort((left, right) => left.warmupIndex - right.warmupIndex);
+    const measured = rows.filter((row) => row.phase === 'measured').sort((left, right) => left.trialIndex - right.trialIndex);
+    requireEvidence(equalArrays(warmups.map((row) => row.warmupIndex), [1, 2]), contract, 'TRIALS', `candidate tuple ${tupleId} does not contain exactly two warmups`, { tupleId });
+    requireEvidence(equalArrays(measured.map((row) => row.trialIndex), contract.matrix.sharedPolicy.trialIndices), contract, 'TRIALS', `candidate tuple ${tupleId} does not contain the exact ten measured trials`, { tupleId });
+  }
+  return { rowsById, groups, unavailable };
+}
+
+function validateCandidatePairings(bundle, raw, contract) {
+  const pairings = bundle.pairings;
+  requireEvidence(Array.isArray(pairings), contract, 'PAIRING', 'candidate pairings are missing');
+  const pairingsById = new Map();
+  for (const pairing of pairings) {
+    requireEvidence(isRecord(pairing) && nonEmptyString(pairing.pairId) && !pairingsById.has(pairing.pairId), contract, 'PAIRING', 'candidate pairing descriptor is malformed or duplicated');
+    pairingsById.set(pairing.pairId, pairing);
+  }
+  const presentWorkloads = new Set([...raw.groups.values()].map((rows) => rows[0].workloadId));
+  for (const pairId of contract.rotatablePairs) {
+    const [firstShortId, secondShortId] = pairId.split('/');
+    const first = contract.rowsByShortId.get(firstShortId);
+    const second = contract.rowsByShortId.get(secondShortId);
+    if (!presentWorkloads.has(first.id) && !presentWorkloads.has(second.id)) continue;
+    requireEvidence(presentWorkloads.has(first.id) && presentWorkloads.has(second.id), contract, 'PAIRING', `candidate pair ${pairId} is incomplete`);
+    const pairing = pairingsById.get(pairId);
+    requireEvidence(pairing, contract, 'PAIRING', `candidate pair ${pairId} metadata is missing`);
+    requireEvidence(equalSets(pairing.workloadIds, [first.id, second.id]), contract, 'PAIRING', `candidate pair ${pairId} workload IDs are invalid`);
+    if (pairId === 'W08/W09') {
+      requireEvidence(isRecord(pairing.members) && isRecord(pairing.members.W08) && isRecord(pairing.members.W09), contract, 'PAIRING', 'candidate W08/W09 member metadata is incomplete');
+      const expectedOrder = `oddMeasuredTrial: ${first.reset.oddMeasuredTrial.join(' → ')}; evenMeasuredTrial: ${first.reset.evenMeasuredTrial.join(' → ')}`;
+      requireEvidence(normalizeOrder(pairing.exactOrder) === normalizeOrder(expectedOrder), contract, 'PAIRING', 'candidate W08/W09 order does not match the frozen odd/even contract');
+      requireEvidence(pairing.comparison_group === first.comparison_group && pairing.comparison_group === second.comparison_group, contract, 'PAIRING', 'candidate W08/W09 comparison_group is not frozen');
+      for (const [shortId, frozen] of [['W08', first], ['W09', second]]) {
+        const member = pairing.members[shortId];
+        requireEvidence(member.comparison_group === pairing.comparison_group && equalJson(member.fixture_tuple, frozen.fixture_tuple) && equalJson(member.reset, frozen.reset), contract, 'PAIRING', `candidate ${shortId} pair metadata does not match the frozen contract`);
+      }
+      requireEvidence(equalJson(pairing.members.W08.fixture_tuple, pairing.members.W09.fixture_tuple) || (pairing.members.W08.fixture_tuple.size === pairing.members.W09.fixture_tuple.size && pairing.members.W08.fixture_tuple.sourceRevision === pairing.members.W09.fixture_tuple.sourceRevision && pairing.members.W08.fixture_tuple.environment === pairing.members.W09.fixture_tuple.environment), contract, 'PAIRING', 'candidate W08/W09 shared fixture tuple is mismatched');
+      requireEvidence(equalJson(pairing.members.W08.reset, pairing.members.W09.reset), contract, 'PAIRING', 'candidate W08/W09 reset metadata is mismatched');
+    } else {
+      const expectedOrder = { oddMeasuredTrial: [firstShortId, secondShortId], evenMeasuredTrial: [secondShortId, firstShortId] };
+      requireEvidence(equalJson(pairing.order, expectedOrder), contract, `candidate pair ${pairId} order does not match the frozen rotation`);
+    }
+    for (const workloadId of [first.id, second.id]) {
+      const rows = [...raw.groups.values()].filter((group) => group[0].workloadId === workloadId).flat();
+      requireEvidence(rows.every((row) => row.pairId === pairId && (pairId !== 'W08/W09' || row.comparisonGroup === pairing.comparison_group)), contract, `candidate ${workloadId} rows are not bound to ${pairId}`);
+    }
+  }
+  const triadPresent = ['W14', 'W15', 'W16'].some((shortId) => presentWorkloads.has(contract.rowsByShortId.get(shortId).id));
+  if (triadPresent) {
+    requireEvidence(['W14', 'W15', 'W16'].every((shortId) => presentWorkloads.has(contract.rowsByShortId.get(shortId).id)), contract, 'PAIRING', 'candidate W14-W16 triad is incomplete');
+    const triad = pairingsById.get('W14/W15/W16');
+    requireEvidence(triad && equalSets(triad.workloadIds, ['M56-F07-W14', 'M56-F07-W15', 'M56-F07-W16']) && equalJson(triad.triad, contract.rowsByShortId.get('W14').triad), contract, 'PAIRING', 'candidate W14-W16 triad metadata is missing or mismatched');
+    requireEvidence(isRecord(triad.members), contract, 'PAIRING', 'candidate W14-W16 triad members are missing');
+    for (const shortId of ['W14', 'W15', 'W16']) {
+      const frozen = contract.rowsByShortId.get(shortId);
+      const member = triad.members[shortId];
+      requireEvidence(isRecord(member) && member.comparison_group === frozen.comparison_group && equalJson(member.fixture_tuple, frozen.fixture_tuple) && equalJson(member.reset, frozen.reset) && equalJson(member.triad, frozen.triad), contract, 'PAIRING', `candidate ${shortId} triad metadata does not match the frozen contract`);
+    }
+    for (const workloadId of ['M56-F07-W14', 'M56-F07-W15', 'M56-F07-W16']) {
+      const rows = [...raw.groups.values()].filter((group) => group[0].workloadId === workloadId).flat();
+      requireEvidence(rows.every((row) => row.pairId === 'W14/W15/W16'), contract, `candidate ${workloadId} rows are not bound to the frozen triad`);
+    }
+  }
+  return pairingsById;
+}
+
+function validateCandidateVal08(bundle, raw, pairingsById, contract) {
+  const hasW08 = [...raw.groups.values()].some((rows) => rows[0].workloadId === 'M56-F07-W08');
+  if (!hasW08) return;
+  const val08 = bundle.val08;
+  requireEvidence(isRecord(val08), contract, 'VAL08', 'candidate VAL-08 evidence is missing');
+  requireEvidence(val08.pairId === 'W08/W09' && equalSets(val08.workloadIds, contract.freeze.val08.rows), contract, 'VAL08', 'candidate VAL-08 workload identity is invalid');
+  requireEvidence(pairingsById.has('W08/W09'), contract, 'VAL08', 'candidate VAL-08 pairing is missing');
+  requireEvidence(equalArrays(val08.order, ['Root A', 'Root B', 'Root A']) && val08.hostTaskYield === true, contract, 'VAL08', 'candidate VAL-08 order or host-task assertion is incomplete');
+  requireEvidence(nonEmptyString(val08.callbackIdentity) && nonEmptyString(val08.progress) && val08.noDuplicateExecution === true && val08.finalQuiescence === true, contract, 'VAL08', 'candidate VAL-08 production assertions are incomplete');
+  requireEvidence(isRecord(val08.w09Control) && nonEmptyString(val08.w09Control.callbackIdentity) && nonEmptyString(val08.w09Control.progress) && val08.w09Control.noDuplicateExecution === true && val08.w09Control.finalQuiescence === true && val08.w09Control.hostTaskYieldClaim === false, contract, 'VAL08', 'candidate W09 control assertions are incomplete');
+  const pairTupleIds = [...raw.groups.values()].filter((rows) => ['M56-F07-W08', 'M56-F07-W09'].includes(rows[0].workloadId)).map((rows) => rows[0].tupleId).sort();
+  requireEvidence(Array.isArray(val08.tupleIds) && equalArrays([...val08.tupleIds].sort(), pairTupleIds), contract, 'VAL08', 'candidate VAL-08 tuple coverage is incomplete');
+}
+
+function validateCandidateSummaries(bundle, identity, artifacts, raw, contract) {
+  requireEvidence(Array.isArray(bundle.summaries), contract, 'SUMMARY', 'candidate summaries are missing');
+  const summariesByTuple = new Map();
+  for (const summary of bundle.summaries) {
+    requireEvidence(isRecord(summary) && nonEmptyString(summary.summaryId) && !summariesByTuple.has(summary.tupleId), contract, 'SUMMARY', 'candidate summary is malformed or duplicated');
+    const group = raw.groups.get(summary.tupleId);
+    requireEvidence(group, contract, 'SUMMARY', 'candidate summary references an unknown tuple');
+    const first = group[0];
+    requireEvidence(summary.resultClass === first.resultClass && summary.metric === first.metric && summary.workloadId === first.workloadId && summary.sourceRevision === identity.sourceRevision && equalJson(summary.environment, identity.environment), contract, 'SUMMARY', 'candidate summary identity is not bound to its raw rows');
+    requireEvidence(nonEmptyString(summary.artifactId) && artifacts.has(summary.artifactId), contract, 'PROVENANCE', 'candidate summary artifactId is missing or unknown');
+    validateCandidateArtifactLink(summary.summaryLink, artifacts.get(summary.artifactId), summary.summaryId, contract, 'summaryLink');
+    const measured = group.filter((row) => row.phase === 'measured').sort((left, right) => left.trialIndex - right.trialIndex);
+    const measuredIds = measured.map((row) => row.rawRowId);
+    requireEvidence(equalArrays(summary.rawRowIds, measuredIds) && equalArrays(summary.p95InputRawRowIds, measuredIds), contract, 'SUMMARY', 'candidate summary is not linked to the same ten measured raw rows');
+    requireEvidence(isRecord(summary.p95), contract, 'SUMMARY', 'candidate p95 summary is missing');
+    if (measured.some((row) => row.observation.state === 'unavailable')) requireEvidence(summary.p95.state === 'unavailable' && nonEmptyString(summary.p95.reason) && !Object.hasOwn(summary.p95, 'valueNs'), contract, 'SUMMARY', 'unavailable measured rows cannot receive a numeric p95');
+    else {
+      const values = measured.map((row) => row.observation.valueNs).sort((left, right) => left - right);
+      requireEvidence(Number.isFinite(summary.p95.valueNs) && summary.p95.valueNs === values[Math.ceil(values.length * 0.95) - 1], contract, 'SUMMARY', 'candidate p95 does not match the same ten measured rows');
+    }
+    if (Object.hasOwn(summary, 'thresholdClaim')) requireEvidence(summary.thresholdClaim === false, contract, 'SUMMARY', 'candidate summary contains a threshold claim');
+    const allowed = contract.rowsByShortId.get(first.workloadId.slice(-3))?.boundaries?.throughputDenominators ?? [];
+    if (allowed.length > 0) requireEvidence(isRecord(summary.throughput), contract, 'THROUGHPUT', 'candidate throughput derivation is missing');
+    if (Object.hasOwn(summary, 'throughput')) requireEvidence(isRecord(summary.throughput) && Number.isFinite(summary.throughput.completedOperationCount) && summary.throughput.completedOperationCount > 0 && nonEmptyString(summary.throughput.formula) && /completedOperationCount\s*\/\s*sameTrialDuration/i.test(summary.throughput.formula) && allowed.includes(summary.throughput.denominatorMetric), contract, 'THROUGHPUT', 'candidate throughput derivation is incomplete or outside the frozen boundary');
+    summariesByTuple.set(summary.tupleId, summary);
+  }
+  for (const [tupleId, group] of raw.groups) {
+    if (group.some((row) => row.observation.state === 'unavailable')) requireEvidence(!summariesByTuple.has(tupleId), contract, 'SUMMARY', `candidate unavailable tuple ${tupleId} must be excluded from summaries`);
+    else requireEvidence(summariesByTuple.has(tupleId), contract, `candidate tuple ${tupleId} has no summary`);
+  }
+}
+
+function validateCandidateGates(bundle, identity, artifacts, contract) {
+  requireEvidence(Array.isArray(bundle.regressionGateOutputs) && bundle.regressionGateOutputs.length >= 2, contract, 'GATE', 'candidate runtime scope requires at least two existing gate outputs');
+  const gateIds = new Set();
+  for (const gate of bundle.regressionGateOutputs) {
+    requireEvidence(isRecord(gate) && nonEmptyString(gate.gateId) && !gateIds.has(gate.gateId), contract, 'GATE', 'candidate gate output is malformed or duplicated');
+    requireEvidence(nonEmptyString(gate.command) && gate.observed === true && gate.sourceRevision === identity.sourceRevision, contract, 'GATE', 'candidate gate output provenance is incomplete');
+    requireEvidence(gate.exitStatus === 0, contract, 'GATE', 'candidate existing gate did not pass');
+    requireEvidence(nonEmptyString(gate.artifactId) && artifacts.has(gate.artifactId), contract, 'PROVENANCE', 'candidate gate artifactId is missing or unknown');
+    gateIds.add(gate.gateId);
+  }
+}
+
+function validateCandidateBundle(bundle, candidateRoot, contract) {
+  requireEvidence(isRecord(bundle), contract, 'SCHEMA', 'candidate bundle must be an object');
+  const identity = validateCandidateIdentity(bundle, contract);
+  const rootReal = candidateRootRealPath(candidateRoot, contract);
+  const artifacts = validateCandidateArtifacts(bundle, candidateRoot, rootReal, contract);
+  const raw = validateCandidateRawRows(bundle, identity, artifacts, contract);
+  const pairings = validateCandidatePairings(bundle, raw, contract);
+  validateCandidateVal08(bundle, raw, pairings, contract);
+  validateCandidateSummaries(bundle, identity, artifacts, raw, contract);
+  validateCandidateGates(bundle, identity, artifacts, contract);
+  const unavailable = raw.unavailable;
+  if (unavailable.length > 0) {
+    const clockUnavailable = unavailable.find((row) => row.observation.availabilityClass === 'clock');
+    blockEvidence(contract, clockUnavailable ? 'M56-B-CLOCK' : 'M56-B-OBSERVATION', 'candidate evidence contains an explicitly unavailable required observation', { unavailableRawRowIds: unavailable.map((row) => row.rawRowId) });
+  }
+  return { resultClass: 'candidate_bundle', candidateId: bundle.candidateId, runtimeRowCount: raw.groups.size };
+}
+
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -686,6 +988,73 @@ export function runSyntheticFixture(manifestArgument, evidenceArgument, fixture)
   }
 }
 
+function candidateResult(contract, candidateId, outcome, code, resultClass, details = {}) {
+  const exit = EXIT[outcome];
+  assert(Number.isInteger(exit), `unknown outcome ${outcome}`);
+  if (code !== null) {
+    const validCodes = outcome === 'blocked' ? contract.validator.stableEscalationCodes : contract.validator.stableRejectionCodes;
+    assert(validCodes.includes(code), `unstable result code ${code}`);
+  }
+  return {
+    validator: contract.validator.id,
+    contractVersion: contract.validator.contractVersion,
+    candidateSchema: CANDIDATE_SCHEMA,
+    synthetic: false,
+    candidateId: candidateId ?? 'unknown',
+    outcome,
+    exit,
+    code,
+    resultClass,
+    runtimeSummaryEligible: outcome === 'accepted',
+    ...details,
+  };
+}
+
+export function runCandidateBundle(manifestArgument, candidateRootArgument, bundleArgument) {
+  let contract;
+  let candidateId = 'unknown';
+  try {
+    const manifestPath = path.resolve(manifestArgument);
+    const candidateRoot = path.resolve(candidateRootArgument);
+    contract = loadContract(manifestPath, candidateRoot, { loadFixtures: false });
+    let bundle = bundleArgument;
+    if (bundle === undefined) {
+      const bundlePath = path.join(candidateRoot, 'm56-candidate-bundle.json');
+      if (!fs.existsSync(bundlePath)) blockEvidence(contract, 'M56-B-ARTIFACT', 'candidate bundle file is unavailable', { bundlePath });
+      try {
+        bundle = readJson(bundlePath);
+      } catch (error) {
+        rejectEvidence(contract, 'SCHEMA', 'candidate bundle JSON is malformed', { bundlePath, error: String(error) });
+      }
+    }
+    if (isRecord(bundle) && nonEmptyString(bundle.candidateId)) candidateId = bundle.candidateId;
+    const evaluation = (() => {
+      try {
+        return { outcome: 'accepted', code: null, ...validateCandidateBundle(bundle, candidateRoot, contract) };
+      } catch (error) {
+        if (error instanceof EvidenceRejection) return { outcome: 'validation_rejection', code: error.code, resultClass: 'validation_rejection', reason: error.message, ...error.details };
+        if (error instanceof EvidenceBlocked) return { outcome: 'blocked', code: error.code, resultClass: 'blocked', reason: error.message, ...error.details };
+        throw error;
+      }
+    })();
+    const output = candidateResult(contract, candidateId, evaluation.outcome, evaluation.code, evaluation.resultClass, { ...evaluation, validationMode: 'candidate-bundle' });
+    return { output, exitCode: output.exit };
+  } catch (error) {
+    if (contract && error instanceof EvidenceRejection) {
+      const output = candidateResult(contract, candidateId, 'validation_rejection', error.code, 'validation_rejection', { reason: error.message, ...error.details, validationMode: 'candidate-bundle' });
+      return { output, exitCode: output.exit };
+    }
+    if (contract && error instanceof EvidenceBlocked) {
+      const output = candidateResult(contract, candidateId, 'blocked', error.code, 'blocked', { reason: error.message, ...error.details, validationMode: 'candidate-bundle' });
+      return { output, exitCode: output.exit };
+    }
+    return {
+      output: { validator: 'M56-V-EVIDENCE', contractVersion: contract?.validator.contractVersion, candidateSchema: CANDIDATE_SCHEMA, synthetic: false, candidateId, outcome: 'validator_error', exit: EXIT.validator_error, code: 'M56-E-SCHEMA', runtimeSummaryEligible: false, reason: error instanceof Error ? error.message : String(error), validationMode: 'candidate-bundle' },
+      exitCode: EXIT.validator_error,
+    };
+  }
+}
+
 export function runValidator(manifestArgument, evidenceArgument, selector) {
   try {
     const manifestPath = path.resolve(manifestArgument);
@@ -722,13 +1091,25 @@ export function runValidator(manifestArgument, evidenceArgument, selector) {
 }
 
 function main() {
-  const [manifestArgument, evidenceArgument, selector] = process.argv.slice(2);
-  if (!manifestArgument || !evidenceArgument) {
+  const [mode, manifestArgument, evidenceArgument, selector] = process.argv.slice(2);
+  if (mode === '--candidate') {
+    if (!manifestArgument || !evidenceArgument || selector) {
+      emit({ validator: 'M56-V-EVIDENCE', candidateSchema: CANDIDATE_SCHEMA, synthetic: false, outcome: 'validator_error', exit: EXIT.validator_error, code: 'M56-E-SCHEMA', runtimeSummaryEligible: false, reason: 'usage: node scripts/validate_m56_evidence.mjs --candidate <manifest.json> <candidate-dir>' });
+      process.exitCode = EXIT.validator_error;
+      return;
+    }
+    const { output, exitCode } = runCandidateBundle(manifestArgument, evidenceArgument);
+    emit(output);
+    process.exitCode = exitCode;
+    return;
+  }
+  const [legacyManifestArgument, legacyEvidenceArgument, legacySelector] = process.argv.slice(2);
+  if (!legacyManifestArgument || !legacyEvidenceArgument) {
     emit({ validator: 'M56-V-EVIDENCE', outcome: 'validator_error', exit: EXIT.validator_error, code: 'M56-E-SCHEMA', reason: 'usage: node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir> [fixture-id|fixture-file]' });
     process.exitCode = EXIT.validator_error;
     return;
   }
-  const { output, exitCode } = runValidator(manifestArgument, evidenceArgument, selector);
+  const { output, exitCode } = runValidator(legacyManifestArgument, legacyEvidenceArgument, legacySelector);
   emit(output);
   process.exitCode = exitCode;
 }

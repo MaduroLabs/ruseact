@@ -208,7 +208,7 @@ explicit human approval and corresponding evidence. Run
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
 | M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
-| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 implemented with class-bound synthetic validation, frozen W08/W09 pairing checks, mutation regressions, and local artifact/hash probes; M56-05 runtime evidence capture not started |
+| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 includes class-bound synthetic validation and candidate-bundle ingestion with frozen pairing, provenance, trial, summary, and VAL-08 checks; M56-05 runtime evidence capture not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1082,10 +1082,11 @@ The record also defines exact timing boundaries, descriptive ten-trial p95
 reporting, unavailable-metric escalation, row-level provenance, and planned
 D01–D20 governance evidence requirements. Existing validators and governance
 commands are regression/procedure gates only and cannot establish M5.6
-acceptance. The planned `M56-V-EVIDENCE` mechanism is the sole future M5.6
-acceptance validator and is not implemented or run here. It is a planning
-record only; it adds no benchmark, runtime, API, ABI, scheduler, CI, or M5.7
-release-readiness behavior.
+acceptance. `M56-V-EVIDENCE` now has an explicit candidate-bundle ingestion
+mode that validates supplied rows, summaries, artifacts, provenance, gates,
+pairing, and VAL-08 assertions without using the synthetic fixture catalog.
+The measurement harness and runtime evidence remain unstarted. See the
+[candidate ingestion record](docs/m5.6-candidate-ingestion.md).
 
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired

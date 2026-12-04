@@ -4,6 +4,6 @@
   "kind": "negative",
   "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
   "baseFixture": "M56-F09-P01",
-  "input": {"artifact": "regression-pass-without-m56-validation.json", "existingGates": ["V-BENCH", "V-DOM-BENCH"], "mutation": {"path": "m56ValidationResult", "remove": true, "isolateThisMutation": true}},
+  "input": {"artifact": "regression-pass-without-m56-validation.json", "existingGates": ["V-BENCH", "V-DOM-BENCH"], "derivedBase": {"fromFixture": "M56-F09-P01", "m56ValidationResult": {"expectedOutcome": "accepted", "observed": false, "validatorStatus": "not-run"}}, "mutation": {"path": "derivedBase.m56ValidationResult", "remove": true, "isolateThisMutation": true}},
   "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-GATE", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
 }

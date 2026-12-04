@@ -4,6 +4,6 @@
   "kind": "negative",
   "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
   "baseFixture": "M56-F09-P05",
-  "input": {"artifact": "m56-paired-interleaving-invalid.json", "mutation": {"path": "pairs[W08/W09].exactOrder", "remove": true, "isolateThisMutation": true}},
+  "input": {"artifact": "m56-paired-interleaving-invalid.json", "derivedBase": {"fromFixture": "M56-F09-P05", "pairs": {"W08/W09": {"exactOrder": "W08→W09", "resetMetadata": {"sameFixtureTuple": true}}}}, "mutation": {"path": "derivedBase.pairs[W08/W09].exactOrder", "remove": true, "isolateThisMutation": true}},
   "expected": {"outcome": "validation_rejection", "exit": 2, "code": "M56-E-PAIRING", "resultClass": "validation_rejection", "runtimeSummaryEligible": false}
 }

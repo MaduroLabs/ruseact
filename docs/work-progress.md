@@ -21,7 +21,14 @@
   approved F09 fixtures plus both auxiliary cases against the validator's
   actual outcomes and exit codes, including direct-CLI exit handling and
   regressions for omitted required groups, wrong warmups/workloads, self-SHA,
-  repaired inputs, and benign annotations.
+  repaired inputs, benign annotations, malformed optional objects, failed
+  gates, safe local artifact paths, and content hashes.
+- [x] Hardened class composition so timed evidence always validates its
+  workload/observation identity and exact trial policy before optional
+  assertions; malformed provenance, null groups, unsafe paths, and mismatched
+  local hashes return typed exit-2 rejections. Synthetic symbolic provenance is
+  explicitly scoped to the synthetic validator mode and cannot claim candidate
+  evidence.
 - [x] Updated the root README, fixture README, manifest status, and fixture
   index to record synthetic validation only. No candidate runtime, benchmark,
   distribution, scheduler, API, ABI, CI, or package execution was added.

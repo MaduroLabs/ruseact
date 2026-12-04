@@ -23,5 +23,7 @@ tuples, two warmups followed by exactly ten measured trials, legacy keyed-list
 classification, and no-self-SHA provenance. Run
 `node scripts/test_m56_evidence.mjs` to validate every fixture through the
 validator and independently assert its expected outcome and exit. These are
-synthetic contract results only; no candidate runtime or benchmark evidence is
+synthetic contract results only; the focused test also checks one benign
+in-repository artifact path against its real SHA-256 content and keeps that
+probe explicitly synthetic. No candidate runtime or benchmark evidence is
 produced.

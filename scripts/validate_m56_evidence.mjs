@@ -641,6 +641,7 @@ function validateCandidateCoverage(raw, contract) {
 function validateCandidatePendingState(row, contract) {
   requireEvidence(Object.hasOwn(row, 'pendingState'), contract, 'PENDING', 'candidate raw row is missing its required pendingState observation');
   requireEvidence(isRecord(row.pendingState), contract, 'PENDING', 'pendingState must be an object');
+  for (const field of ['queueDepth', 'pendingQueueDepth', 'pending_queue_depth']) if (Object.hasOwn(row.pendingState, field)) requireEvidence(row.pendingState[field] === 'unavailable', contract, 'PENDING', 'numeric pending queue depth is not permitted');
   if (row.pendingState.state === 'unavailable') {
     requireEvidence(nonEmptyString(row.pendingState.reason) && nonEmptyString(row.pendingState.escalationId), contract, 'PENDING', 'unavailable pendingState requires a reason and escalationId');
     return row.pendingState;
@@ -743,12 +744,53 @@ function pairGroupKey(rows, includeMetric = true) {
   return JSON.stringify([row.size, includeMetric ? row.metric : undefined, row.pairingTuple]);
 }
 
+function comparableControlForGroup(group, pairId, contract) {
+  const row = group[0];
+  const firstMeasured = group.find((candidate) => candidate.phase === 'measured');
+  const declaredWork = firstMeasured?.pairExecution?.declaredWork;
+  if (pairId === 'W03/W04' || pairId === 'W08/W09') {
+    requireEvidence(Number.isInteger(declaredWork) && declaredWork > 0, contract, 'PAIRING', `candidate ${pairId} comparable declared work is missing`);
+    return { declaredWork };
+  }
+  if (pairId === 'W05/W06') return { batchWidth: row.control.batchWidth };
+  if (pairId === 'W10/W11') return { pendingWork: row.control.pendingWork };
+  if (pairId === 'W12/W13') {
+    const value = row.control.failingBindingPosition;
+    if (Number.isInteger(value) && value > 0) return { failingBindingPosition: value };
+    requireEvidence(value === 'declared' || (typeof value === 'string' && /^same declared position as W12$/i.test(value)), contract, 'PAIRING', 'candidate W12/W13 failing binding position is not a declared comparable control');
+    return { failingBindingPosition: 'declared' };
+  }
+  if (pairId === 'W14/W15/W16') {
+    if (row.workloadId === 'M56-F07-W14') {
+      requireEvidence(nonEmptyString(row.control.pauseTrigger), contract, 'PAIRING', 'candidate W14 pause trigger is missing from the triad control');
+      return { pauseTrigger: row.control.pauseTrigger };
+    }
+    return row.pairingTuple?.comparableControl;
+  }
+  return {};
+}
+
 function validatePairExecutionEvidence(memberGroups, memberShortIds, pairId, contract) {
-  const byMember = memberGroups.map((groups) => new Map(groups.map((group) => [pairGroupKey(group, memberShortIds.length !== 3), group])));
+  const byMember = memberGroups.map((groups) => {
+    const map = new Map();
+    for (const group of groups) {
+      const key = pairGroupKey(group, memberShortIds.length !== 3);
+      requireEvidence(!map.has(key), contract, 'PAIRING', `candidate ${pairId} contains duplicate concrete control groups`, { key });
+      map.set(key, group);
+    }
+    return map;
+  });
   const keys = [...byMember[0].keys()].sort();
   for (const member of byMember.slice(1)) requireEvidence(equalSets(keys, [...member.keys()].sort()), contract, 'PAIRING', `candidate ${pairId} concrete paired tuple coverage is not aligned`);
   for (const key of keys) {
     const groups = byMember.map((member) => member.get(key));
+    const comparableControls = groups.map((group) => {
+      const expected = comparableControlForGroup(group, pairId, contract);
+      const actual = group[0].pairingTuple?.comparableControl;
+      requireEvidence(isRecord(actual) && equalJson(actual, expected), contract, 'PAIRING', `candidate ${pairId} comparable control is not bound to its frozen control values`);
+      return actual;
+    });
+    for (const control of comparableControls.slice(1)) requireEvidence(equalJson(control, comparableControls[0]), contract, 'PAIRING', `candidate ${pairId} comparable control differs between members`);
     const measuredGroups = groups.map((group) => group.filter((row) => row.phase === 'measured').sort((left, right) => left.trialIndex - right.trialIndex));
     const trialIndices = measuredGroups[0].map((row) => row.trialIndex);
     for (const measured of measuredGroups) requireEvidence(equalArrays(measured.map((row) => row.trialIndex), trialIndices), contract, 'PAIRING', `candidate ${pairId} measured trial indices are not aligned`);
@@ -769,7 +811,7 @@ function validatePairExecutionEvidence(memberGroups, memberShortIds, pairId, con
         const controlWork = Object.entries(row.control ?? {}).find(([field, value]) => /(?:operationCount|generatedWrites|batchWidth|observerCount)/i.test(field) && Number.isInteger(value) && value > 0)?.[1];
         if (controlWork !== undefined) requireEvidence(controlWork === row.pairExecution.declaredWork, contract, 'PAIRING', `candidate ${pairId} concrete comparable work is not bound to its control`);
         if (memberShortIds.length === 3) {
-          requireEvidence(isRecord(row.pairExecution.checkpointEvidence) && row.pairExecution.checkpointEvidence.establishedBy === 'W14' && nonEmptyString(row.pairExecution.checkpointEvidence.checkpointId) && nonEmptyString(row.pairExecution.checkpointEvidence.cloneId), contract, 'PAIRING', 'candidate W14-W16 checkpoint/reset evidence is incomplete');
+          requireEvidence(isRecord(row.pairExecution.checkpointEvidence) && row.pairExecution.checkpointEvidence.establishedBy === 'W14' && nonEmptyString(row.pairExecution.checkpointEvidence.checkpointId) && nonEmptyString(row.pairExecution.checkpointEvidence.cloneId) && row.pairExecution.checkpointEvidence.trigger === comparableControls[0].pauseTrigger, contract, 'PAIRING', 'candidate W14-W16 checkpoint/reset evidence is incomplete or not bound to the W14 trigger');
           checkpointIds.push(row.pairExecution.checkpointEvidence.checkpointId);
         }
       }
@@ -885,6 +927,15 @@ function validateCandidateVal08(bundle, raw, pairingsById, contract) {
   requireEvidence(isRecord(val08.w09Control) && nonEmptyString(val08.w09Control.callbackIdentity) && nonEmptyString(val08.w09Control.progress) && val08.w09Control.noDuplicateExecution === true && val08.w09Control.finalQuiescence === true && val08.w09Control.hostTaskYieldClaim === false, contract, 'VAL08', 'candidate W09 control assertions are incomplete');
   const pairTupleIds = [...raw.groups.values()].filter((rows) => ['M56-F07-W08', 'M56-F07-W09'].includes(rows[0].workloadId)).map((rows) => rows[0].tupleId).sort();
   requireEvidence(Array.isArray(val08.tupleIds) && equalArrays([...val08.tupleIds].sort(), pairTupleIds), contract, 'VAL08', 'candidate VAL-08 tuple coverage is incomplete');
+  for (const group of raw.groups.values()) if (['M56-F07-W08', 'M56-F07-W09'].includes(group[0].workloadId)) for (const row of group) if (row.pendingState.state === 'available') requireEvidence(row.pendingState.hasPendingWork === false && row.pendingState.batchDepth === 0 && row.pendingState.beforeAfterStatePreserved === true, contract, 'VAL08', 'candidate W08/W09 raw pending observation is not final quiescence');
+}
+
+function validateCandidateVal08Quiescence(raw, authoritative, contract) {
+  if (authoritative.unavailable.length > 0) return;
+  for (const size of [16, 64, 256]) {
+    const observation = authoritative.byId.get(`M56-S04-S${size}-IDLE-BD0`);
+    for (const group of raw.groups.values()) if (['M56-F07-W08', 'M56-F07-W09'].includes(group[0].workloadId) && group[0].size === size) for (const row of group) if (row.pendingState.state === 'available') requireEvidence(row.pendingState.hasPendingWork === observation.hasPendingWork && row.pendingState.batchDepth === observation.batchDepth, contract, 'VAL08', 'candidate W08/W09 raw pending state does not match the authoritative final quiescence observation', { size, tupleId: row.tupleId });
+  }
 }
 
 function validateCandidateSummaries(bundle, identity, artifacts, raw, contract) {
@@ -946,11 +997,16 @@ function validateCandidateGates(bundle, identity, artifacts, contract) {
     requireEvidence(isRecord(gate) && nonEmptyString(gate.gateId) && !gateIds.has(gate.gateId), contract, 'GATE', 'candidate gate output is malformed or duplicated');
     const inventory = contract.manifest.validatorInventory.find((entry) => entry.id === gate.gateId);
     requireEvidence(inventory && nonEmptyString(inventory.command), contract, 'GATE', 'candidate gate is not in the declared validator inventory', { gateId: gate.gateId });
-    const commandPrefix = inventory.command.replace(/<[^>]+>/g, '').trim();
-    requireEvidence(nonEmptyString(gate.command) && gate.command.startsWith(commandPrefix) && !/[;&|`$()]/.test(gate.command), contract, 'GATE', 'candidate gate command is unrelated to the declared validator inventory', { gateId: gate.gateId });
+    const declaredTokens = inventory.command.trim().split(/\s+/);
+    const resultTokenIndex = declaredTokens.findIndex((token) => /^<[^>]+>$/.test(token));
+    const commandTokens = nonEmptyString(gate.command) ? gate.command.trim().split(/\s+/) : [];
+    requireEvidence(resultTokenIndex >= 0 && declaredTokens.filter((token) => /^<[^>]+>$/.test(token)).length === 1 && commandTokens.length === declaredTokens.length && !/[;&|`$()]/.test(gate.command), contract, 'GATE', 'candidate gate command does not match the declared executable and result-file argument', { gateId: gate.gateId });
+    for (let index = 0; index < declaredTokens.length; index += 1) if (index !== resultTokenIndex) requireEvidence(commandTokens[index] === declaredTokens[index], contract, 'GATE', 'candidate gate executable or fixed command argument differs from the declared validator inventory', { gateId: gate.gateId });
+    const resultPath = commandTokens[resultTokenIndex];
+    requireEvidence(nonEmptyString(resultPath) && !/[;&|`$()]/.test(resultPath) && gate.resultPath === resultPath, contract, 'GATE', 'candidate gate result-file argument is missing or not bound to the gate record', { gateId: gate.gateId });
     requireEvidence(nonEmptyString(gate.command) && gate.observed === true && gate.sourceRevision === identity.sourceRevision, contract, 'GATE', 'candidate gate output provenance is incomplete');
     requireEvidence(gate.exitStatus === 0, contract, 'GATE', 'candidate existing gate did not pass');
-    requireEvidence(isRecord(gate.observedOutput) && gate.observedOutput.status === 'pass' && gate.observedOutput.gateId === gate.gateId && gate.observedOutput.command === gate.command && gate.observedOutput.sourceRevision === identity.sourceRevision && gate.observedOutput.exitStatus === gate.exitStatus, contract, 'GATE', 'candidate gate observed output is missing or contradictory');
+    requireEvidence(isRecord(gate.observedOutput) && gate.observedOutput.status === 'pass' && gate.observedOutput.gateId === gate.gateId && gate.observedOutput.command === gate.command && gate.observedOutput.resultPath === gate.resultPath && gate.observedOutput.sourceRevision === identity.sourceRevision && gate.observedOutput.exitStatus === gate.exitStatus, contract, 'GATE', 'candidate gate observed output is missing or contradictory');
     requireEvidence(nonEmptyString(gate.artifactId) && artifacts.has(gate.artifactId), contract, 'PROVENANCE', 'candidate gate artifactId is missing or unknown');
     const artifact = artifacts.get(gate.artifactId);
     requireEvidence(artifact.role === 'regression-gate' && artifact.parsed.artifactType === 'regression-gate' && equalJson(artifact.parsed.gate, gate) && equalJson(artifact.parsed.observedOutput, gate.observedOutput), contract, 'PROVENANCE', 'candidate gate output does not match its parsed artifact bytes', { gateId: gate.gateId, artifactId: gate.artifactId });
@@ -974,7 +1030,7 @@ function validateCandidateAuthoritativeObservations(bundle, identity, artifacts,
     requireEvidence(observation.sourceRevision === identity.sourceRevision && equalJson(observation.environment, identity.environment), contract, 'PROVENANCE', 'candidate authoritative observation provenance is not bound to candidateIdentity');
     requireEvidence(nonEmptyString(observation.artifactId) && observation.artifactId === artifact.artifactId, contract, 'PROVENANCE', 'candidate authoritative observation artifact binding is invalid');
     validateCandidateArtifactLink(observation.observationLink, artifact, observation.tupleId, contract, 'observationLink');
-    requireEvidence(!Object.hasOwn(observation, 'queueDepth') && !Object.hasOwn(observation, 'pendingQueueDepth') && !Object.hasOwn(observation, 'pending_queue_depth'), contract, 'PENDING', 'numeric pending queue depth is not permitted');
+    requireEvidence(observation.pending_queue_depth === 'unavailable' && !Object.hasOwn(observation, 'queueDepth') && !Object.hasOwn(observation, 'pendingQueueDepth'), contract, 'PENDING', 'pending queue depth must be explicitly unavailable');
     const match = /^M56-S04-S(16|64|256)-(IDLE|PENDING)-BD(0|1|2)$/.exec(observation.tupleId);
     requireEvidence(match, contract, 'PENDING', 'candidate authoritative observation tuple identity is malformed');
     if (observation.state === 'available') {
@@ -1013,6 +1069,7 @@ function validateCandidateBundle(bundle, candidateRoot, contract) {
       requireEvidence(observation?.state === 'available' && observation.hasPendingWork === false && observation.batchDepth === 0, contract, 'VAL08', 'VAL-08 final quiescence is not bound to an authoritative idle observation', { size });
     }
   }
+  validateCandidateVal08Quiescence(raw, authoritative, contract);
   const incompleteSummaries = authoritative.unavailable.length > 0 || raw.pendingUnavailable.length > 0;
   if (incompleteSummaries) {
     requireEvidence(Array.isArray(bundle.summaries) && bundle.summaries.length === 0, contract, 'SUMMARY', 'candidate with unavailable required authoritative observations cannot contain numeric summaries');

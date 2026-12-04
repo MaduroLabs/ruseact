@@ -56,7 +56,7 @@ function pairExecutionFor(row, pairId, size, metric, control, phase, index, tupl
     resetEvidence: { beforeFirstMember: true, betweenMembers: true, afterSecondMember: true, baselineId: `baseline-${pairId}-${size}-${resetMetric}-${index}` },
     declaredWork,
     memberWork: declaredWork,
-    ...(pairId === 'W14/W15/W16' ? { checkpointEvidence: { establishedBy: 'W14', checkpointId: `paused-checkpoint-${size}`, cloneId: `paused-clone-${size}-${index}` } } : {}),
+    ...(pairId === 'W14/W15/W16' ? { checkpointEvidence: { establishedBy: 'W14', checkpointId: `paused-checkpoint-${size}`, cloneId: `paused-clone-${size}-${index}`, trigger: frozen('W14').controlValues.pauseTrigger } } : {}),
   };
 }
 
@@ -73,7 +73,19 @@ function makeBundle(candidateRoot) {
           const resultClassInstanceId = row.resultClassInstanceIds ? `${row.id}-S${size}-${row.shortId === 'W15' ? 'ACCEPT' : 'REJECT'}` : undefined;
           const resultClass = row.boundaries?.resultClass ?? row.boundary?.resultClass ?? (resultClassInstanceId?.endsWith('-ACCEPT') ? 'timed_success' : 'expected_failure');
           const tupleKey = ['metric', 'scenario', 'workload', 'layer', 'executionMode', 'fixture', 'size', 'control', 'sourceRevision', 'environment'];
-          const pairingTuple = pairId ? { size, metric: pairId === 'W14/W15/W16' ? 'M56-PAUSED-TRIAD' : metric, sharedFixture: pairId, sourceRevision, environment, calibrationPolicy: 'bounded-adaptive', correctnessAssertions: [pairId] } : undefined;
+          const declaredWork = Object.entries(control).find(([field]) => /(?:operationCount|generatedWrites|batchWidth|observerCount)/i.test(field))?.[1] ?? 1;
+          const comparableControl = pairId === 'W03/W04' || pairId === 'W08/W09'
+            ? { declaredWork }
+            : pairId === 'W05/W06'
+              ? { batchWidth: control.batchWidth }
+              : pairId === 'W10/W11'
+                ? { pendingWork: control.pendingWork }
+                : pairId === 'W12/W13'
+                  ? { failingBindingPosition: 'declared' }
+                  : pairId === 'W14/W15/W16'
+                    ? { pauseTrigger: frozen('W14').controlValues.pauseTrigger }
+                    : {};
+          const pairingTuple = pairId ? { size, metric: pairId === 'W14/W15/W16' ? 'M56-PAUSED-TRIAD' : metric, sharedFixture: pairId, sourceRevision, environment, calibrationPolicy: 'bounded-adaptive', correctnessAssertions: [pairId], comparableControl } : undefined;
           const makeRow = (phase, index) => {
             const rawRowId = `${tupleId}-${phase === 'warmup' ? `W${index}` : `T${index}`}`;
             const valueNs = 1000 + Number(row.shortId.slice(1)) * 100 + size + index + (phase === 'measured' ? 10 : 0);
@@ -83,7 +95,7 @@ function makeBundle(candidateRoot) {
               sourceRevision, environment, resultClass, ...(resultClassInstanceId ? { resultClassInstanceId } : {}), artifactId: 'raw', rawRowLink: `raw-rows.json#${rawRowId}`,
               phase, ...(phase === 'warmup' ? { warmupIndex: index } : { trialIndex: index }), observation: { state: 'available', valueNs },
               calibration: { state: 'calibrated', timerReliable: true, durationNs: valueNs, attempts: 1, policy: 'bounded-adaptive' },
-              pendingState: { state: 'available', hasPendingWork: false, batchDepth: 0, beforeAfterStatePreserved: true },
+              pendingState: { state: 'available', hasPendingWork: false, batchDepth: 0, beforeAfterStatePreserved: true, pending_queue_depth: 'unavailable' },
               ...(pairId ? { pairId, ...(row.comparison_group ? { comparisonGroup: row.comparison_group } : {}), pairingTuple } : {}),
               ...(pairExecutionFor(row, pairId, size, metric, control, phase, index, tupleKey) ? { pairExecution: pairExecutionFor(row, pairId, size, metric, control, phase, index, tupleKey) } : {}),
             };
@@ -104,7 +116,7 @@ function makeBundle(candidateRoot) {
   }
   const pendingObservations = matrix.authoritativeObservation.tuples.map((tuple) => {
     const [, size, state, depth] = /^M56-S04-S(16|64|256)-(IDLE|PENDING)-BD(0|1|2)$/.exec(tuple.id);
-    return { tupleId: tuple.id, state: 'available', hasPendingWork: state === 'PENDING', batchDepth: Number(depth), beforeAfterStatePreserved: true, sourceRevision, environment, artifactId: 'pending', observationLink: `pending-observations.json#${tuple.id}` };
+    return { tupleId: tuple.id, state: 'available', hasPendingWork: state === 'PENDING', batchDepth: Number(depth), beforeAfterStatePreserved: true, pending_queue_depth: 'unavailable', sourceRevision, environment, artifactId: 'pending', observationLink: `pending-observations.json#${tuple.id}` };
   });
   const pairings = [];
   const pairIds = new Set();
@@ -120,8 +132,8 @@ function makeBundle(candidateRoot) {
       : { pairId, workloadIds: [first.id, second.id], order: { oddMeasuredTrial: [firstShortId, secondShortId], evenMeasuredTrial: [secondShortId, firstShortId] } });
   }
   pairings.push({ pairId: 'W14/W15/W16', workloadIds: ['M56-F07-W14', 'M56-F07-W15', 'M56-F07-W16'], triad: frozen('W14').triad, members: Object.fromEntries(['W14', 'W15', 'W16'].map((shortId) => { const row = frozen(shortId); return [shortId, { comparison_group: row.comparison_group, fixture_tuple: row.fixture_tuple, reset: row.reset, triad: row.triad }]; })) });
-  const gateBench = { gateId: 'V-BENCH', command: 'node scripts/validate_benchmark_results.mjs candidate.json', exitStatus: 0, observed: true, sourceRevision, artifactId: 'gate-bench', observedOutput: { status: 'pass', gateId: 'V-BENCH', command: 'node scripts/validate_benchmark_results.mjs candidate.json', sourceRevision, exitStatus: 0 } };
-  const gateDom = { gateId: 'V-DOM-BENCH', command: 'node scripts/validate_dom_benchmark_results.mjs candidate.json', exitStatus: 0, observed: true, sourceRevision, artifactId: 'gate-dom', observedOutput: { status: 'pass', gateId: 'V-DOM-BENCH', command: 'node scripts/validate_dom_benchmark_results.mjs candidate.json', sourceRevision, exitStatus: 0 } };
+  const gateBench = { gateId: 'V-BENCH', command: 'node scripts/validate_benchmark_results.mjs candidate.json', resultPath: 'candidate.json', exitStatus: 0, observed: true, sourceRevision, artifactId: 'gate-bench', observedOutput: { status: 'pass', gateId: 'V-BENCH', command: 'node scripts/validate_benchmark_results.mjs candidate.json', resultPath: 'candidate.json', sourceRevision, exitStatus: 0 } };
+  const gateDom = { gateId: 'V-DOM-BENCH', command: 'node scripts/validate_dom_benchmark_results.mjs candidate.json', resultPath: 'candidate.json', exitStatus: 0, observed: true, sourceRevision, artifactId: 'gate-dom', observedOutput: { status: 'pass', gateId: 'V-DOM-BENCH', command: 'node scripts/validate_dom_benchmark_results.mjs candidate.json', resultPath: 'candidate.json', sourceRevision, exitStatus: 0 } };
   const rawArtifactContents = JSON.stringify({ schemaVersion: 1, artifactType: 'runtime-raw-rows', sourceRevision, rawRows });
   const summaryArtifactContents = JSON.stringify({ schemaVersion: 1, artifactType: 'runtime-summaries', sourceRevision, summaries });
   const pendingArtifactContents = JSON.stringify({ schemaVersion: 1, artifactType: 'authoritative-observations', sourceRevision, observations: pendingObservations });
@@ -267,6 +279,20 @@ try {
   assertOutcome('unrelated regression gate command', candidateRoot, unrelatedGateCommand, 2, 'M56-E-GATE');
   refreshGateArtifacts(candidateRoot, baseline);
 
+  const samePrefixGateCommand = clone(baseline);
+  samePrefixGateCommand.regressionGateOutputs[0].command = 'node scripts/validate_benchmark_results.mjs.fake candidate.json';
+  samePrefixGateCommand.regressionGateOutputs[0].observedOutput.command = samePrefixGateCommand.regressionGateOutputs[0].command;
+  refreshGateArtifacts(candidateRoot, samePrefixGateCommand);
+  assertOutcome('same-prefix alternate gate executable', candidateRoot, samePrefixGateCommand, 2, 'M56-E-GATE');
+  refreshGateArtifacts(candidateRoot, baseline);
+
+  const missingGateResultArgument = clone(baseline);
+  missingGateResultArgument.regressionGateOutputs[0].command = 'node scripts/validate_benchmark_results.mjs';
+  missingGateResultArgument.regressionGateOutputs[0].observedOutput.command = missingGateResultArgument.regressionGateOutputs[0].command;
+  refreshGateArtifacts(candidateRoot, missingGateResultArgument);
+  assertOutcome('missing gate result-file argument', candidateRoot, missingGateResultArgument, 2, 'M56-E-GATE');
+  refreshGateArtifacts(candidateRoot, baseline);
+
   const zeroDuration = clone(baseline);
   zeroDuration.rawRows[0].observation.valueNs = 0;
   zeroDuration.rawRows[0].calibration.durationNs = 0;
@@ -279,6 +305,12 @@ try {
   const missingPending = clone(baseline);
   delete missingPending.rawRows[0].pendingState;
   assertOutcome('missing pending observation is rejected', candidateRoot, missingPending, 2, 'M56-E-PENDING');
+
+  const fabricatedPendingQueueDepth = clone(baseline);
+  fabricatedPendingQueueDepth.rawRows[0].pendingState.pending_queue_depth = 7;
+  refreshArtifact(candidateRoot, fabricatedPendingQueueDepth, 'raw');
+  assertOutcome('fabricated pending queue depth is rejected', candidateRoot, fabricatedPendingQueueDepth, 2, 'M56-E-PENDING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
 
   const unavailablePending = clone(baseline);
   unavailablePending.rawRows[0].pendingState = { state: 'unavailable', reason: 'pending hook unavailable in test shape', escalationId: 'TEST-PENDING-01' };
@@ -381,6 +413,30 @@ try {
   for (const row of missingCheckpointEvidence.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W16' && candidate.phase === 'measured')) delete row.pairExecution.checkpointEvidence;
   refreshArtifact(candidateRoot, missingCheckpointEvidence, 'raw');
   assertOutcome('missing triad checkpoint evidence', candidateRoot, missingCheckpointEvidence, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+
+  const wrongBatchWidthPairOrder = clone(baseline);
+  for (const row of wrongBatchWidthPairOrder.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W05' && candidate.size === 16 && candidate.control.batchWidth === 16 && candidate.phase === 'measured')) row.pairExecution.executionOrder = ['reset', 'W05', 'reset', 'W05'];
+  refreshArtifact(candidateRoot, wrongBatchWidthPairOrder, 'raw');
+  assertOutcome('paired batch-width group is individually checked', candidateRoot, wrongBatchWidthPairOrder, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+
+  const mismatchedFailurePosition = clone(baseline);
+  for (const row of mismatchedFailurePosition.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W13')) row.control.failingBindingPosition = 'different-position';
+  refreshArtifact(candidateRoot, mismatchedFailurePosition, 'raw');
+  assertOutcome('W12/W13 failing position is comparable', candidateRoot, mismatchedFailurePosition, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+
+  const mismatchedTriadTrigger = clone(baseline);
+  for (const row of mismatchedTriadTrigger.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W14' && candidate.size === 64)) row.control.pauseTrigger = 'different-trigger';
+  refreshArtifact(candidateRoot, mismatchedTriadTrigger, 'raw');
+  assertOutcome('W14 triad trigger is checkpoint-bound', candidateRoot, mismatchedTriadTrigger, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+
+  const contradictoryRawQuiescence = clone(baseline);
+  for (const row of contradictoryRawQuiescence.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W08' && candidate.size === 64)) row.pendingState.hasPendingWork = true;
+  refreshArtifact(candidateRoot, contradictoryRawQuiescence, 'raw');
+  assertOutcome('W08 raw pending state must be final quiescence', candidateRoot, contradictoryRawQuiescence, 2, 'M56-E-VAL08');
   refreshArtifact(candidateRoot, baseline, 'raw');
 
   const missingPairBinding = clone(baseline);

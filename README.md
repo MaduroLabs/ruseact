@@ -208,7 +208,7 @@ explicit human approval and corresponding evidence. Run
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
 | M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
-| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 implemented and synthetic-validated; M56-05 runtime evidence capture not started |
+| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 implemented and synthetic-validated against constructed mutated candidates; M56-05 runtime evidence capture not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |

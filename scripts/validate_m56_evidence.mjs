@@ -21,6 +21,43 @@ function assert(condition, message) {
   if (!condition) fail(message);
 }
 
+class EvidenceRejection extends Error {
+  constructor(code, reason, details = {}) {
+    super(reason);
+    this.name = 'EvidenceRejection';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+class EvidenceBlocked extends Error {
+  constructor(code, reason, details = {}) {
+    super(reason);
+    this.name = 'EvidenceBlocked';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function stableCode(contract, suffix) {
+  const code = `M56-E-${suffix}`;
+  assert(contract.validator.stableRejectionCodes.includes(code), `manifest does not declare ${code}`);
+  return code;
+}
+
+function rejectEvidence(contract, suffix, reason, details = {}) {
+  throw new EvidenceRejection(stableCode(contract, suffix), reason, details);
+}
+
+function blockEvidence(contract, code, reason, details = {}) {
+  assert(contract.validator.stableEscalationCodes.includes(code), `manifest does not declare ${code}`);
+  throw new EvidenceBlocked(code, reason, details);
+}
+
+function requireEvidence(condition, contract, suffix, reason, details = {}) {
+  if (!condition) rejectEvidence(contract, suffix, reason, details);
+}
+
 function equalArrays(left, right) {
   return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => value === right[index]);
 }
@@ -172,88 +209,210 @@ function blocked(contract, fixtureId, code, reason, details = {}) {
   return result(contract, fixtureId, 'blocked', code, 'blocked', { reason, ...details });
 }
 
-function positiveInputResult(input, contract) {
-  assert(input && typeof input === 'object' && !Array.isArray(input), 'positive input must be an object');
+function rowClassOf(input, contract) {
   const rowClass = input.rowClass ?? (input.rowClassByWorkload ? 'timed_success' : undefined);
   const allowedClasses = new Set(['timed_success', 'expected_failure', 'legacy_regression', 'not_timed']);
-  assert(allowedClasses.has(rowClass), `unsupported positive row class ${rowClass}`);
-
-  const policy = contract.matrix.sharedPolicy;
-  if (Object.hasOwn(input, 'warmupCount') || Object.hasOwn(input, 'trialIndices') || Object.hasOwn(input, 'validTrialCount')) {
-    assert(input.warmupCount === policy.warmups, 'warmup count does not match the frozen policy');
-    assert(equalArrays(input.trialIndices, policy.trialIndices), 'measured trial indices do not match the frozen policy');
-    assert(input.validTrialCount === policy.measuredTrials, 'valid trial count does not match the frozen policy');
-    assert(typeof input.p95Input === 'string' && /same\s+ten\s+trial/i.test(input.p95Input), 'p95 input is not restricted to the same ten trials');
-  }
-
-  if (rowClass === 'legacy_regression') {
-    assert(input.legacyRowCount === 12 && input.positiveSamplesPerRow === 3, 'legacy keyed-list shape is incomplete');
-    assert(input.m56RuntimeSummary === false, 'legacy evidence must remain outside the runtime summary');
-  }
-
-  if (Object.hasOwn(input, 'val08')) {
-    const val08Rows = contract.freeze.val08.rows;
-    assert(equalSets(input.workloadIds, val08Rows), 'VAL-08 workload rows do not match the frozen pair');
-    assert(equalArrays(input.val08.order, ['Root A', 'Root B', 'Root A']), 'VAL-08 order assertion is incomplete');
-    assert(input.val08.hostTaskYield === true, 'VAL-08 host-task yield assertion is missing');
-    assert(input.val08.callbackIdentity && input.val08.progress && input.val08.noDuplicateExecution === true, 'VAL-08 production assertions are incomplete');
-  }
-
-  if (Object.hasOwn(input, 'legacyRowCount')) assert(rowClass === 'legacy_regression', 'legacy fields require legacy_regression');
-
-  if (Array.isArray(input.artifacts)) {
-    assert(input.rowId === contract.distributionRow.id, 'distribution evidence is not classified against the frozen distribution row');
-    assert(rowClass === 'not_timed', 'distribution evidence must be not_timed');
-    assert(input.artifacts.length > 0 && input.checksums && input.installedConsumerProvenance === true, 'distribution provenance is incomplete');
-  }
-
-  if (Array.isArray(input.pairs)) {
-    assert(equalSets(input.pairs, contract.rotatablePairs), 'paired rows are missing or pooled');
-    assert(input.rotatedOrder === true && input.tupleIsolation === true, 'paired ordering or tuple isolation is missing');
-    assert(Array.isArray(input.w14RecoveryOrders) && equalSets(input.w14RecoveryOrders.map(normalizeOrder), contract.w14RecoveryOrders), 'W14 recovery orders do not match the manifest');
-  }
-
-  if (Object.hasOwn(input, 'completedOperationCount')) {
-    assert(Number.isFinite(input.completedOperationCount) && input.completedOperationCount > 0, 'completed operation count is invalid');
-    assert(typeof input.throughputFormula === 'string' && /completedOperationCount\s*\/\s*sameTrialDuration/i.test(input.throughputFormula), 'throughput is not same-trial derived');
-    assert(contract.timedDenominators.has(input.denominatorMetric), 'throughput denominator is outside the frozen boundary');
-    assert(input.thresholdClaim === false, 'throughput must not make a threshold claim');
-  }
-
-  if (Array.isArray(input.tupleKey)) {
-    assert(equalArrays(input.tupleKey, contract.expectedTupleFields), 'tuple key does not contain the complete isolation boundary');
-    assert(input.pooledTuples === false && input.validationRowsOutsideRuntimeSummary === true, 'tuple pooling or class separation is invalid');
-  }
-
-  if (Object.hasOwn(input, 'artifactSha256') || Object.hasOwn(input, 'rawRowLinks') || Object.hasOwn(input, 'externalCandidateIdentity')) {
-    for (const field of ['artifactSha256', 'sourceSha', 'environment', 'command', 'rawRowLinks', 'externalCandidateIdentity']) {
-      assert(input[field] !== undefined && input[field] !== null && input[field] !== '', `provenance field ${field} is missing`);
-    }
-  }
-
-  if (Object.hasOwn(input, 'pending_queue_depth')) {
-    assert(input.pending_queue_depth === 'unavailable', 'numeric pending queue depth is not permitted');
-    assert(input.tupleCount === contract.observationTupleIds.length, 'pending-depth tuple count does not match the manifest');
-    assert(equalSets(input.tupleIds, contract.observationTupleIds), 'pending-depth tuple IDs do not match the manifest');
-    assert(input.beforeAfterStatePreserved === true && input.hasPendingWork && input.batchDepth, 'pending-depth observation fields are incomplete');
-  }
-
-  return { resultClass: rowClass };
+  if (rowClass !== undefined && !allowedClasses.has(rowClass)) rejectEvidence(contract, 'CLASS', `unsupported row class ${rowClass}`);
+  return rowClass;
 }
 
-function getSimplePath(input, field) {
-  if (field === 'trialIndices' || field === 'warmupCount' || field === 'rowClass') return input[field];
-  return undefined;
+function validateWorkloadIdentity(input, contract) {
+  const rowsById = new Map(contract.matrix.rows.map((row) => [row.id, row]));
+  if (Object.hasOwn(input, 'workloadId')) {
+    requireEvidence(typeof input.workloadId === 'string' && rowsById.has(input.workloadId), contract, 'IDENTITY', 'workloadId is not present in the frozen workload matrix', { field: 'workloadId' });
+  }
+  if (Object.hasOwn(input, 'workloadIds')) {
+    requireEvidence(Array.isArray(input.workloadIds) && input.workloadIds.length > 0 && input.workloadIds.every((id) => rowsById.has(id)), contract, 'IDENTITY', 'workloadIds are not present in the frozen workload matrix', { field: 'workloadIds' });
+    if (input.workloadIds.length === 2) {
+      const [first, second] = input.workloadIds.map((id) => rowsById.get(id));
+      requireEvidence(first.pairedRowIds.includes(second.id) && second.pairedRowIds.includes(first.id), contract, 'PAIRING', 'workload pair is not declared by the frozen matrix');
+    }
+  }
+  if (Object.hasOwn(input, 'rowId')) {
+    requireEvidence(typeof input.rowId === 'string' && rowsById.has(input.rowId), contract, 'IDENTITY', 'rowId is not present in the frozen workload matrix', { field: 'rowId' });
+  }
+}
+
+function validateRuntimeSummary(input, contract) {
+  if (!Object.hasOwn(input, 'runtimeSummary')) return;
+  const rows = input.runtimeSummary?.rows;
+  requireEvidence(Array.isArray(rows), contract, 'CLASS', 'runtimeSummary.rows is missing or malformed');
+  requireEvidence(!rows.some((row) => row?.resultClass === 'validation_rejection'), contract, 'CLASS', 'validation_rejection cannot be serialized as a runtime result');
+}
+
+function validateGateBoundary(input, contract) {
+  if (!Object.hasOwn(input, 'existingGates')) return;
+  requireEvidence(Array.isArray(input.existingGates) && input.existingGates.length > 0, contract, 'GATE', 'existing gate output is malformed');
+  requireEvidence(Object.hasOwn(input, 'm56ValidationResult'), contract, 'GATE', 'existing gate passes are missing the M56-V-EVIDENCE result');
+}
+
+function validateLegacy(input, rowClass, contract) {
+  const hasLegacyFields = Object.hasOwn(input, 'legacyRowCount') || Object.hasOwn(input, 'positiveSamplesPerRow') || rowClass === 'legacy_regression';
+  if (!hasLegacyFields) return false;
+  requireEvidence(rowClass === 'legacy_regression', contract, 'LEGACY', 'legacy keyed-list evidence was relabeled as M5.6 runtime evidence');
+  requireEvidence(input.legacyRowCount === 12 && input.positiveSamplesPerRow === 3, contract, 'LEGACY', 'legacy keyed-list shape is incomplete');
+  requireEvidence(input.m56RuntimeSummary === false, contract, 'LEGACY', 'legacy evidence must remain outside the runtime summary');
+  return true;
+}
+
+function validateTrials(input, contract) {
+  const policy = contract.matrix.sharedPolicy;
+  for (const field of ['warmupCount', 'trialIndices', 'validTrialCount', 'p95Input']) {
+    requireEvidence(Object.hasOwn(input, field), contract, 'TRIALS', `required trial field ${field} is missing`, { field });
+  }
+  requireEvidence(input.warmupCount === policy.warmups, contract, 'TRIALS', 'warmup count does not match the frozen policy');
+  requireEvidence(equalArrays(input.trialIndices, policy.trialIndices), contract, 'TRIALS', 'measured trial indices do not match the frozen policy');
+  requireEvidence(input.validTrialCount === policy.measuredTrials, contract, 'TRIALS', 'valid trial count does not match the frozen policy');
+  requireEvidence(typeof input.p95Input === 'string' && /same\s+ten\s+trial/i.test(input.p95Input), contract, 'TRIALS', 'p95 input is not restricted to the same ten trials');
+}
+
+function validateVal08(input, contract) {
+  if (!Object.hasOwn(input, 'val08')) return false;
+  requireEvidence(equalSets(input.workloadIds, contract.freeze.val08.rows), contract, 'VAL08', 'VAL-08 workload rows do not match the frozen pair');
+  requireEvidence(equalArrays(input.val08.order, ['Root A', 'Root B', 'Root A']), contract, 'VAL08', 'VAL-08 order assertion is incomplete');
+  requireEvidence(input.val08.hostTaskYield === true, contract, 'VAL08', 'VAL-08 host-task yield assertion is missing');
+  requireEvidence(input.val08.callbackIdentity && input.val08.progress && input.val08.noDuplicateExecution === true, contract, 'VAL08', 'VAL-08 production assertions are incomplete');
+  return true;
+}
+
+function validateDistribution(input, rowClass, contract) {
+  if (!Array.isArray(input.artifacts) && rowClass !== 'not_timed') return false;
+  requireEvidence(rowClass === 'not_timed', contract, 'CLASS', 'distribution evidence must be classified as not_timed');
+  requireEvidence(Array.isArray(input.artifacts) && input.artifacts.length > 0, contract, 'PROVENANCE', 'distribution artifacts are missing');
+  requireEvidence(input.rowId === contract.distributionRow.id, contract, 'IDENTITY', 'distribution evidence is not classified against the frozen distribution row');
+  requireEvidence(typeof input.checksums === 'string' && input.checksums.length > 0 && input.installedConsumerProvenance === true, contract, 'PROVENANCE', 'distribution provenance is incomplete');
+  return true;
+}
+
+function validatePairing(input, contract) {
+  const hasPairing = Array.isArray(input.pairs) || Object.hasOwn(input, 'pairMetadata');
+  if (!hasPairing) return false;
+  if (Array.isArray(input.pairs)) {
+    requireEvidence(equalSets(input.pairs, contract.rotatablePairs), contract, 'PAIRING', 'paired rows are missing or pooled');
+    requireEvidence(input.rotatedOrder === true && input.tupleIsolation === true, contract, 'PAIRING', 'paired ordering or tuple isolation is missing');
+    requireEvidence(Array.isArray(input.w14RecoveryOrders) && equalSets(input.w14RecoveryOrders.map(normalizeOrder), contract.w14RecoveryOrders), contract, 'PAIRING', 'W14 recovery orders do not match the manifest');
+  }
+  if (Object.hasOwn(input, 'pairMetadata')) {
+    const val08Pair = input.pairMetadata?.['W08/W09'];
+    requireEvidence(val08Pair && typeof val08Pair.exactOrder === 'string', contract, 'PAIRING', 'W08/W09 exact interleaving order is missing');
+    requireEvidence(val08Pair.comparison_group && val08Pair.members?.W08?.fixture_tuple && val08Pair.members?.W09?.fixture_tuple && val08Pair.members?.W08?.reset && val08Pair.members?.W09?.reset, contract, 'PAIRING', 'W08/W09 comparison, tuple, or reset metadata is incomplete');
+  }
+  return true;
+}
+
+function validateThroughput(input, contract) {
+  const hasThroughput = Object.hasOwn(input, 'completedOperationCount') || Object.hasOwn(input, 'throughput');
+  if (!hasThroughput) return false;
+  if (Object.hasOwn(input, 'completedOperationCount')) {
+    requireEvidence(Number.isFinite(input.completedOperationCount) && input.completedOperationCount > 0, contract, 'THROUGHPUT', 'completed operation count is invalid');
+    requireEvidence(typeof input.throughputFormula === 'string' && /completedOperationCount\s*\/\s*sameTrialDuration/i.test(input.throughputFormula), contract, 'THROUGHPUT', 'throughput is not same-trial derived');
+    requireEvidence(contract.timedDenominators.has(input.denominatorMetric), contract, 'THROUGHPUT', 'throughput denominator is outside the frozen boundary');
+    requireEvidence(input.thresholdClaim === false, contract, 'THROUGHPUT', 'throughput must not make a threshold claim');
+  }
+  if (Object.hasOwn(input, 'throughput')) {
+    const source = input.throughput.duration?.source;
+    requireEvidence(source === undefined || /same[- ]?trial|same[- ]?tuple/i.test(String(source)), contract, 'THROUGHPUT', 'throughput duration belongs to a different row or tuple');
+  }
+  return true;
+}
+
+function validateTuple(input, contract) {
+  if (!Array.isArray(input.tupleKey)) return false;
+  requireEvidence(equalArrays(input.tupleKey, contract.expectedTupleFields), contract, 'TUPLE', 'tuple key does not contain the complete isolation boundary');
+  requireEvidence(input.pooledTuples === false && input.validationRowsOutsideRuntimeSummary === true, contract, 'TUPLE', 'tuple pooling or class separation is invalid');
+  return true;
+}
+
+function validateProvenance(input, contract) {
+  const fields = ['artifactSha256', 'sourceSha', 'environment', 'command', 'rawRowLinks', 'externalCandidateIdentity'];
+  const provenanceArtifact = typeof input.artifact === 'string' && /provenance/i.test(input.artifact);
+  const hasProvenance = provenanceArtifact || fields.some((field) => Object.hasOwn(input, field));
+  if (!hasProvenance) return false;
+  requireEvidence(!Object.hasOwn(input, 'containingDocumentationSha'), contract, 'PROVENANCE', 'containing documentation SHA must be omitted');
+  for (const field of fields) {
+    requireEvidence(Object.hasOwn(input, field) && input[field] !== null && input[field] !== '' && (field !== 'rawRowLinks' || Array.isArray(input[field])), contract, 'PROVENANCE', `provenance field ${field} is missing`, { field });
+  }
+  return true;
+}
+
+function validatePendingDepth(input, contract) {
+  const fields = ['pending_queue_depth', 'tupleCount', 'tupleIds', 'beforeAfterStatePreserved', 'hasPendingWork', 'batchDepth'];
+  const hasPendingEvidence = fields.some((field) => Object.hasOwn(input, field));
+  if (!hasPendingEvidence) return false;
+  requireEvidence(input.pending_queue_depth === 'unavailable', contract, 'PENDING', 'numeric pending queue depth is not permitted');
+  requireEvidence(input.tupleCount === contract.observationTupleIds.length, contract, 'PENDING', 'pending-depth tuple count does not match the manifest');
+  requireEvidence(equalSets(input.tupleIds, contract.observationTupleIds), contract, 'PENDING', 'pending-depth tuple IDs do not match the manifest');
+  for (const field of ['beforeAfterStatePreserved', 'hasPendingWork', 'batchDepth']) {
+    requireEvidence(Object.hasOwn(input, field), contract, 'PENDING', `pending-depth field ${field} is missing`, { field });
+  }
+  requireEvidence(input.beforeAfterStatePreserved === true, contract, 'PENDING', 'pending-depth before/after state was not preserved');
+  return true;
+}
+
+function validateCandidateInput(input, contract) {
+  requireEvidence(input && typeof input === 'object' && !Array.isArray(input), contract, 'SCHEMA', 'candidate input must be an object');
+  if (input.suppliedArtifact === false) blockEvidence(contract, 'M56-B-ARTIFACT', 'required evidence is unavailable and cannot be inspected');
+  requireEvidence(!Object.hasOwn(input, 'containingDocumentationSha'), contract, 'PROVENANCE', 'containing documentation SHA must be omitted');
+  validateRuntimeSummary(input, contract);
+  validateGateBoundary(input, contract);
+  validateWorkloadIdentity(input, contract);
+  const rowClass = rowClassOf(input, contract);
+  const legacy = validateLegacy(input, rowClass, contract);
+  if (legacy) return { resultClass: rowClass };
+  const distribution = validateDistribution(input, rowClass, contract);
+  const val08 = validateVal08(input, contract);
+  const pairing = validatePairing(input, contract);
+  const throughput = validateThroughput(input, contract);
+  const tuple = validateTuple(input, contract);
+  const provenance = validateProvenance(input, contract);
+  const pending = validatePendingDepth(input, contract);
+  const recognized = distribution || val08 || pairing || throughput || tuple || provenance || pending;
+  if (!recognized && (rowClass === 'timed_success' || rowClass === 'expected_failure')) validateTrials(input, contract);
+  if (!recognized && rowClass === undefined && !Object.hasOwn(input, 'existingGates')) rejectEvidence(contract, 'SCHEMA', 'candidate input has no recognized evidence class');
+  if (rowClass === 'not_timed' && !distribution) rejectEvidence(contract, 'PROVENANCE', 'not_timed evidence has no distribution artifact set');
+  return { resultClass: rowClass ?? 'timed_success' };
+}
+
+function clone(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
 function getPathValue(input, pathText) {
-  const parts = pathText.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+  const parts = splitPath(pathText);
   let value = input;
   for (const part of parts) {
     if (value === null || value === undefined) return undefined;
     value = value[part];
   }
   return value;
+}
+
+function splitPath(pathText) {
+  return [...String(pathText).matchAll(/([^.[\]]+)|\[([^\]]+)\]/g)].map((match) => match[1] ?? match[2]);
+}
+
+function setPathValue(input, pathText, value) {
+  const parts = splitPath(pathText);
+  assert(parts.length > 0, 'mutation path is empty');
+  let current = input;
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const part = parts[index];
+    const nextPart = parts[index + 1];
+    if (current[part] === undefined || current[part] === null) current[part] = /^\d+$/.test(nextPart) ? [] : {};
+    current = current[part];
+  }
+  current[parts.at(-1)] = clone(value);
+}
+
+function deletePathValue(input, pathText) {
+  const parts = splitPath(pathText);
+  assert(parts.length > 0, 'mutation path is empty');
+  let current = input;
+  for (const part of parts.slice(0, -1)) {
+    current = current?.[part];
+  }
+  if (current === undefined || current === null) fail(`mutation path does not exist: ${pathText}`);
+  delete current[parts.at(-1)];
 }
 
 function canonicalLeafPath(value) {
@@ -273,29 +432,10 @@ function leafDiffs(left, right, prefix = '') {
   return diffs;
 }
 
-function stableCodeForMutation(mutationPath, contract) {
-  const pathText = mutationPath.toLowerCase();
-  let suffix = 'SCHEMA';
-  if (pathText.includes('runtimesummary') || pathText.includes('resultclass')) suffix = 'CLASS';
-  else if (pathText.includes('m56validationresult') || pathText.includes('existinggates')) suffix = 'GATE';
-  else if (pathText.includes('rowclass')) suffix = 'LEGACY';
-  else if (pathText.includes('containingdocumentationsha') || pathText.includes('artifactsha256')) suffix = 'PROVENANCE';
-  else if (pathText.includes('val08')) suffix = 'VAL08';
-  else if (pathText.includes('pair') || pathText.includes('exactorder') || pathText.includes('reset')) suffix = 'PAIRING';
-  else if (pathText.includes('throughput')) suffix = 'THROUGHPUT';
-  else if (pathText.includes('tuplekey') || pathText.includes('pool')) suffix = 'TUPLE';
-  else if (pathText.includes('pending_queue_depth')) suffix = 'PENDING';
-  else if (pathText.includes('trial') || pathText.includes('warmup')) suffix = 'TRIALS';
-  const code = `M56-E-${suffix}`;
-  assert(contract.validator.stableRejectionCodes.includes(code), `manifest does not declare ${code}`);
-  return code;
-}
-
-function validateExplicitMutation(fixture, contract) {
+function validateMutationIsolation(fixture) {
   const input = fixture.input;
   const mutation = input?.mutation;
   assert(mutation?.isolateThisMutation === true, 'negative mutation is not explicitly isolated');
-  const code = stableCodeForMutation(mutation.path, contract);
   if (input.derivedBase?.syntheticStartingInput && input.derivedBase.syntheticMutatedInput) {
     const before = input.derivedBase.syntheticStartingInput;
     const after = input.derivedBase.syntheticMutatedInput;
@@ -306,58 +446,109 @@ function validateExplicitMutation(fixture, contract) {
     assert(declared?.changedLeafCount === 1 && declared.allOtherLeavesUnchanged === true, 'negative mutation assertion is incomplete');
     assert(Array.isArray(declared.changedLeafPaths) && declared.changedLeafPaths.length === 1, 'negative changed-leaf path is missing');
     assert(canonicalLeafPath(declared.changedLeafPaths[0]).endsWith(canonicalLeafPath(diffs[0])), 'declared changed leaf does not match before/after inputs');
-    return { code, changedLeafPaths: diffs };
+    return { changedLeafPaths: diffs };
   }
+  return { changedLeafPaths: [mutation.path] };
+}
 
-  const base = fixture.baseFixture;
-  assert(typeof base === 'string', 'negative fixture base is missing');
-  const baseInput = contract.caseDescriptors.find((candidate) => candidate.id === base)?.fixture?.input;
-  assert(baseInput, `negative base fixture ${base} is not available`);
-  const pathText = mutation.path;
+function applyMutation(input, mutation) {
+  const mutated = clone(input);
+  assert(mutation?.isolateThisMutation === true, 'negative mutation is not explicitly isolated');
+  if (mutation.path.startsWith('tupleKey.') && Array.isArray(mutated.tupleKey)) {
+    const field = mutation.path.slice('tupleKey.'.length);
+    const index = mutated.tupleKey.indexOf(field);
+    assert(index >= 0, `tuple key mutation target is absent: ${mutation.path}`);
+    mutated.tupleKey[index] = clone(mutation.pool ?? mutation.set);
+    return mutated;
+  }
   if (mutation.remove !== undefined) {
-    const value = getPathValue(baseInput, pathText);
-    if (Array.isArray(value)) assert(value.includes(mutation.remove), 'negative removal target is absent');
-    else assert(value !== undefined, 'negative removal target is absent');
+    const target = getPathValue(mutated, mutation.path);
+    if (Array.isArray(target)) {
+      const index = target.indexOf(mutation.remove);
+      assert(index >= 0, `mutation removal target is absent: ${mutation.path}`);
+      target.splice(index, 1);
+    } else {
+      deletePathValue(mutated, mutation.path);
+    }
   } else if (mutation.from !== undefined) {
-    const field = pathText.split('.')[0];
-    assert(getSimplePath(baseInput, field) === mutation.from, 'negative relabel source does not match its base');
-    assert(mutation.to !== undefined && mutation.to !== mutation.from, 'negative relabel target is invalid');
+    assert(getPathValue(mutated, mutation.path) === mutation.from, 'mutation source does not match its base');
+    setPathValue(mutated, mutation.path, mutation.to);
   } else if (mutation.pool !== undefined) {
-    assert(Array.isArray(mutation.pool) && mutation.pool.length > 1, 'negative pool mutation is not a pool');
-    assert(pathText.startsWith('tupleKey.'), 'negative pool mutation is outside tuple isolation');
-    assert(Array.isArray(baseInput.tupleKey), 'negative pool base has no tuple key');
+    setPathValue(mutated, mutation.path, mutation.pool);
   } else if (mutation.source !== undefined) {
-    assert(typeof mutation.source === 'string' && /different|cross|other/i.test(mutation.source), 'negative cross-row source is not explicit');
+    setPathValue(mutated, mutation.path, { source: mutation.source });
   } else if (mutation.set !== undefined) {
-    assert(pathText.length > 0, 'negative set path is missing');
+    setPathValue(mutated, mutation.path, mutation.set);
   } else {
     fail('negative mutation has no supported operation');
   }
-  return { code, changedLeafPaths: [mutation.path] };
+  return mutated;
+}
+
+function findBaseInput(fixture, contract) {
+  const baseId = fixture.baseFixture;
+  assert(typeof baseId === 'string', 'negative fixture base is missing');
+  const base = contract.caseDescriptors.find((candidate) => candidate.id === baseId);
+  assert(base?.fixture?.kind === 'positive', `negative base fixture ${baseId} is not a positive fixture`);
+  return base.fixture.input;
+}
+
+function buildNegativeInput(fixture, contract) {
+  validateMutationIsolation(fixture);
+  if (fixture.input.derivedBase?.syntheticMutatedInput) return clone(fixture.input.derivedBase.syntheticMutatedInput);
+  return applyMutation(findBaseInput(fixture, contract), fixture.input.mutation);
+}
+
+function syntheticAuxiliaryProvenanceInput() {
+  return {
+    artifact: 'm56-evidence-missing-hash.json',
+    rowClass: 'timed_success',
+    artifactSha256: 'synthetic-symbolic-hash',
+    sourceSha: 'synthetic-source-revision',
+    environment: 'synthetic-environment',
+    command: 'synthetic-fixture-command',
+    rawRowLinks: ['m56-evidence-missing-hash.json#row-1'],
+    externalCandidateIdentity: 'synthetic-candidate',
+  };
+}
+
+function evaluateCandidate(input, contract) {
+  try {
+    const validation = validateCandidateInput(input, contract);
+    return { outcome: 'accepted', code: null, resultClass: validation.resultClass };
+  } catch (error) {
+    if (error instanceof EvidenceRejection) return { outcome: 'validation_rejection', code: error.code, resultClass: 'validation_rejection', reason: error.message, ...error.details };
+    if (error instanceof EvidenceBlocked) return { outcome: 'blocked', code: error.code, resultClass: 'blocked', reason: error.message, ...error.details };
+    throw error;
+  }
+}
+
+function fixtureResult(contract, fixtureId, evaluation, details = {}) {
+  return result(contract, fixtureId, evaluation.outcome, evaluation.code, evaluation.resultClass, { ...evaluation, ...details });
 }
 
 function validateFixture(fixture, contract) {
   syntheticProvenanceCheck(fixture, contract);
   if (fixture.kind === 'positive') {
-    const positive = positiveInputResult(fixture.input, contract);
-    return result(contract, fixture.fixtureId, 'accepted', null, positive.resultClass, { validationMode: 'synthetic-contract' });
+    const evaluation = evaluateCandidate(fixture.input, contract);
+    return fixtureResult(contract, fixture.fixtureId, evaluation, { validationMode: 'synthetic-contract' });
   }
   if (fixture.kind === 'negative') {
-    const mutation = validateExplicitMutation(fixture, contract);
-    return rejection(contract, fixture.fixtureId, mutation.code, 'isolated synthetic mutation violates the frozen evidence contract', { validationMode: 'synthetic-contract', changedLeafPaths: mutation.changedLeafPaths });
+    const candidate = buildNegativeInput(fixture, contract);
+    const evaluation = evaluateCandidate(candidate, contract);
+    if (evaluation.outcome === 'accepted') fail('negative synthetic mutation was accepted by the candidate validator');
+    return fixtureResult(contract, fixture.fixtureId, evaluation, { validationMode: 'synthetic-contract', changedLeafPaths: validateMutationIsolation(fixture).changedLeafPaths });
   }
   if (fixture.kind === 'auxiliary-availability-example') {
-    assert(fixture.input?.suppliedArtifact === false && /unavailable/i.test(fixture.input?.retrieval ?? ''), 'blocked auxiliary case is not an unavailable artifact');
-    return blocked(contract, fixture.fixtureId, 'M56-B-ARTIFACT', 'required evidence is unavailable and cannot be inspected', { escalationId: 'M56-B-ARTIFACT', validationMode: 'synthetic-contract' });
+    const evaluation = evaluateCandidate(fixture.input, contract);
+    if (evaluation.outcome === 'accepted') fail('unavailable synthetic artifact was accepted');
+    return fixtureResult(contract, fixture.fixtureId, evaluation, { escalationId: 'M56-B-ARTIFACT', validationMode: 'synthetic-contract' });
   }
   if (fixture.kind === 'auxiliary-provenance-example') {
-    assert(fixture.input?.suppliedArtifact === true, 'provenance auxiliary case must supply an artifact');
-    const mutation = fixture.input.mutation;
-    assert(mutation?.isolateThisMutation === true && mutation.remove === true, 'missing-hash auxiliary mutation is not isolated');
-    const mutationResult = { code: stableCodeForMutation(mutation.path, contract), changedLeafPaths: [mutation.path] };
-    const resultCode = mutationResult.code;
-    assert(resultCode === 'M56-E-PROVENANCE', 'missing-hash auxiliary case did not map to provenance');
-    return rejection(contract, fixture.fixtureId, resultCode, 'supplied artifact is missing its required cryptographic hash', { validationMode: 'synthetic-contract', changedLeafPaths: mutationResult.changedLeafPaths });
+    const candidate = applyMutation(syntheticAuxiliaryProvenanceInput(), fixture.input.mutation);
+    const evaluation = evaluateCandidate(candidate, contract);
+    if (evaluation.outcome === 'accepted') fail('synthetic artifact with missing hash was accepted');
+    return fixtureResult(contract, fixture.fixtureId, evaluation, { validationMode: 'synthetic-contract', changedLeafPaths: [fixture.input.mutation.path] });
   }
   fail(`unsupported fixture kind ${fixture.kind}`);
 }
@@ -372,6 +563,23 @@ function findCase(contract, selector) {
 
 function emit(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+export function runSyntheticInput(manifestArgument, evidenceArgument, input) {
+  try {
+    const manifestPath = path.resolve(manifestArgument);
+    const evidenceDir = path.resolve(evidenceArgument);
+    assert(fs.statSync(evidenceDir).isDirectory(), 'evidence directory is not a directory');
+    const contract = loadContract(manifestPath, evidenceDir);
+    const evaluation = evaluateCandidate(input, contract);
+    const output = fixtureResult(contract, 'synthetic-input', evaluation, { validationMode: 'synthetic-contract' });
+    return { output, exitCode: output.exit };
+  } catch (error) {
+    return {
+      output: { validator: 'M56-V-EVIDENCE', outcome: 'validator_error', exit: EXIT.validator_error, code: 'M56-E-SCHEMA', reason: error instanceof Error ? error.message : String(error) },
+      exitCode: EXIT.validator_error,
+    };
+  }
 }
 
 export function runValidator(manifestArgument, evidenceArgument, selector) {

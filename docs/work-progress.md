@@ -14,11 +14,14 @@
 - [x] Implemented `scripts/validate_m56_evidence.mjs` as a manifest-bound
   validator with stable accepted, rejection, blocked, and validator-error
   exits. It derives frozen workload, tuple, pairing, trial, provenance, and
-  outcome constraints from the M5.6 manifest and does not consume fixture
-  expected outcomes for production decisions.
+  outcome constraints from the M5.6 manifest, applies isolated negative
+  mutations to constructed candidates, and does not consume fixture expected
+  outcomes, fixture labels, or mutation paths for production decisions.
 - [x] Added `scripts/test_m56_evidence.mjs`, independently asserting all 20
   approved F09 fixtures plus both auxiliary cases against the validator's
-  actual outcomes and exit codes.
+  actual outcomes and exit codes, including direct-CLI exit handling and
+  regressions for omitted required groups, wrong warmups/workloads, self-SHA,
+  repaired inputs, and benign annotations.
 - [x] Updated the root README, fixture README, manifest status, and fixture
   index to record synthetic validation only. No candidate runtime, benchmark,
   distribution, scheduler, API, ABI, CI, or package execution was added.

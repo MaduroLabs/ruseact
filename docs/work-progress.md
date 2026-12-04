@@ -29,6 +29,10 @@
   local hashes return typed exit-2 rejections. Synthetic symbolic provenance is
   explicitly scoped to the synthetic validator mode and cannot claim candidate
   evidence.
+- [x] Hardened the W08/W09 pairing boundary against repeated members and
+  mismatched frozen comparison-group, fixture-tuple, reset, or odd/even order
+  metadata; the focused regression keeps the correct pair accepted without
+  requiring W14-W16 triad metadata.
 - [x] Updated the root README, fixture README, manifest status, and fixture
   index to record synthetic validation only. No candidate runtime, benchmark,
   distribution, scheduler, API, ABI, CI, or package execution was added.

@@ -20,7 +20,9 @@ malformed-artifact cases.
 The fixtures preserve the frozen W01–W17 IDs, all twelve S04 observation
 tuples, two warmups followed by exactly ten measured trials, legacy keyed-list
 12-row/three-sample separation, VAL-08 assertions, W17 distribution
-classification, and no-self-SHA provenance. Run
+classification, no-self-SHA provenance, and the frozen W08/W09 odd/even
+interleaving with matching comparison-group, fixture-tuple, and reset metadata
+(without requiring W14-W16 triad metadata). Run
 `node scripts/test_m56_evidence.mjs` to validate every fixture through the
 validator and independently assert its expected outcome and exit. These are
 synthetic contract results only; the focused test also checks one benign

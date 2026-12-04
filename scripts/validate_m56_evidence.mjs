@@ -76,6 +76,20 @@ function nonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function equalJson(left, right) {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => equalJson(value, right[index]));
+  }
+  if (isRecord(left) || isRecord(right)) {
+    if (!isRecord(left) || !isRecord(right)) return false;
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    return equalArrays(leftKeys, rightKeys) && leftKeys.every((key) => equalJson(left[key], right[key]));
+  }
+  return false;
+}
+
 function normalizeOrder(order) {
   return typeof order === 'string' ? order.replace(/\s+/g, '') : order;
 }
@@ -315,7 +329,21 @@ function validatePairing(input, contract) {
     requireEvidence(isRecord(input.pairMetadata), contract, 'PAIRING', 'pairMetadata must be an object');
     const val08Pair = input.pairMetadata?.['W08/W09'];
     requireEvidence(isRecord(val08Pair) && nonEmptyString(val08Pair.exactOrder), contract, 'PAIRING', 'W08/W09 exact interleaving order is missing');
-    requireEvidence(val08Pair.comparison_group && val08Pair.members?.W08?.fixture_tuple && val08Pair.members?.W09?.fixture_tuple && val08Pair.members?.W08?.reset && val08Pair.members?.W09?.reset, contract, 'PAIRING', 'W08/W09 comparison, tuple, or reset metadata is incomplete');
+    requireEvidence(isRecord(val08Pair.members) && isRecord(val08Pair.members.W08) && isRecord(val08Pair.members.W09), contract, 'PAIRING', 'W08/W09 member metadata is incomplete');
+
+    const frozenW08 = contract.rowsByShortId.get('W08');
+    const frozenW09 = contract.rowsByShortId.get('W09');
+    requireEvidence(frozenW08 && frozenW09, contract, 'PAIRING', 'frozen W08/W09 pairing rows are missing');
+    const expectedOrder = `oddMeasuredTrial: ${frozenW08.reset.oddMeasuredTrial.join(' → ')}; evenMeasuredTrial: ${frozenW08.reset.evenMeasuredTrial.join(' → ')}`;
+    requireEvidence(normalizeOrder(val08Pair.exactOrder) === normalizeOrder(expectedOrder), contract, 'PAIRING', 'W08/W09 exact interleaving order does not match the frozen odd/even contract');
+
+    const w08 = val08Pair.members.W08;
+    const w09 = val08Pair.members.W09;
+    requireEvidence(val08Pair.comparison_group === frozenW08.comparison_group && val08Pair.comparison_group === frozenW09.comparison_group, contract, 'PAIRING', 'W08/W09 shared comparison_group does not match the frozen contract');
+    requireEvidence(w08.comparison_group === val08Pair.comparison_group && w09.comparison_group === val08Pair.comparison_group, contract, 'PAIRING', 'W08/W09 members do not share the frozen comparison_group');
+    requireEvidence(equalJson(w08.fixture_tuple, frozenW08.fixture_tuple) && equalJson(w09.fixture_tuple, frozenW09.fixture_tuple), contract, 'PAIRING', 'W08/W09 fixture_tuple metadata is missing or mismatched');
+    requireEvidence(['size', 'sourceRevision', 'environment'].every((field) => w08.fixture_tuple[field] === w09.fixture_tuple[field]), contract, 'PAIRING', 'W08/W09 shared fixture_tuple fields do not match');
+    requireEvidence(equalJson(w08.reset, frozenW08.reset) && equalJson(w09.reset, frozenW09.reset) && equalJson(w08.reset, w09.reset), contract, 'PAIRING', 'W08/W09 reset metadata is missing or mismatched');
   }
   return true;
 }

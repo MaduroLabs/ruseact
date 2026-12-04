@@ -93,6 +93,22 @@ const emptyThroughput = fixtureInput('positive/M56-F09-P01.json');
 emptyThroughput.throughput = {};
 assertSynthetic('empty throughput object', emptyThroughput, 2, 'validation_rejection', 'M56-E-THROUGHPUT');
 
+const n08Fixture = JSON.parse(fs.readFileSync(path.join(evidenceDir, 'negative/M56-F09-N08.json'), 'utf8'));
+const n08Baseline = n08Fixture.input.derivedBase.syntheticStartingInput;
+assertSynthetic('W08/W09 frozen pairing baseline without triad metadata', n08Baseline, 0, 'accepted', null);
+
+const repeatedW08 = structuredClone(n08Baseline);
+repeatedW08.pairMetadata['W08/W09'].exactOrder = 'oddMeasuredTrial: reset → W08 → reset → W08; evenMeasuredTrial: reset → W09 → reset → W08';
+assertSynthetic('W08/W09 repeated member in exact order', repeatedW08, 2, 'validation_rejection', 'M56-E-PAIRING');
+
+const mismatchedComparisonGroup = structuredClone(n08Baseline);
+mismatchedComparisonGroup.pairMetadata['W08/W09'].members.W09.comparison_group = 'M56-VAL08-S<size>-G<count>-R<different-source>';
+assertSynthetic('W08/W09 mismatched comparison group', mismatchedComparisonGroup, 2, 'validation_rejection', 'M56-E-PAIRING');
+
+const mismatchedReset = structuredClone(n08Baseline);
+mismatchedReset.pairMetadata['W08/W09'].members.W09.reset.evenMeasuredTrial = ['reset', 'W08', 'reset', 'W09'];
+assertSynthetic('W08/W09 mismatched reset metadata', mismatchedReset, 2, 'validation_rejection', 'M56-E-PAIRING');
+
 const optionalGroupCannotBypassTrials = fixtureInput('positive/M56-F09-P01.json');
 for (const field of ['warmupCount', 'trialIndices', 'validTrialCount', 'p95Input']) delete optionalGroupCannotBypassTrials[field];
 optionalGroupCannotBypassTrials.throughput = {};

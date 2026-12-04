@@ -3,6 +3,6 @@
   "fixtureId": "M56-F09-P08",
   "kind": "positive",
   "syntheticProvenance": {"source": "M56-04", "candidateSourceSha": "not-produced", "artifactHashStatus": "symbolic-only", "validatorStatus": "not-run", "containingDocumentationSha": "omitted"},
-  "input": {"artifact": "m56-provenance-index.json", "rowClass": "timed_success", "artifactSha256": "synthetic-symbolic-hash", "sourceSha": "synthetic-source-revision", "environment": "synthetic-darwin-arm64", "command": "synthetic-fixture-command", "rawRowLinks": ["m56-runtime-results.json#row-1"], "externalCandidateIdentity": "not-produced"},
+  "input": {"artifact": "m56-provenance-index.json", "rowClass": "timed_success", "workloadId": "M56-F07-W01", "warmupCount": 2, "trialIndices": [1,2,3,4,5,6,7,8,9,10], "validTrialCount": 10, "p95Input": "same ten trial rows", "artifactSha256": "synthetic-symbolic-hash", "sourceSha": "synthetic-source-revision", "environment": "synthetic-darwin-arm64", "command": "synthetic-fixture-command", "rawRowLinks": ["m56-runtime-results.json#row-1"], "externalCandidateIdentity": "not-produced"},
   "expected": {"outcome": "accepted", "exit": 0, "code": null, "resultClass": "timed_success", "runtimeSummaryEligible": true}
 }

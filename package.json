@@ -44,7 +44,8 @@
     "benchmark:browser:dom": "node scripts/benchmark_dom_e2e.mjs",
     "benchmark:browser:keyed": "node scripts/benchmark_keyed_lists.mjs",
     "benchmark:keyed:validate": "node scripts/validate_keyed_benchmark_results.mjs",
-    "benchmark:dom:validate": "node scripts/validate_dom_benchmark_results.mjs"
+    "benchmark:dom:validate": "node scripts/validate_dom_benchmark_results.mjs",
+    "test:m56:evidence": "node scripts/test_m56_evidence.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"

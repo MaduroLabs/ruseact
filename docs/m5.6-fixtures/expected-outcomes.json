@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "fixtureSet": "M56-04",
   "contract": "M56-V-EVIDENCE/v1",
-  "status": "synthetic-fixtures-not-validated",
+  "status": "synthetic-fixtures-validated",
   "syntheticProvenance": {
     "kind": "synthetic-fixture",
     "candidateSourceSha": "not-produced",
@@ -10,6 +10,13 @@
     "runtimeEvidence": "not-produced",
     "validatorStatus": "not-run",
     "containingDocumentationSha": "omitted"
+  },
+  "observedValidator": {
+    "contractVersion": "M56-V-EVIDENCE/v1",
+    "command": "node scripts/test_m56_evidence.mjs",
+    "caseCount": 22,
+    "runtimeEvidence": "not-produced",
+    "m56AcceptanceEligible": false
   },
   "coverage": {
     "positiveCount": 9,

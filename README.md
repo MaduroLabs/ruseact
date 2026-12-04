@@ -1083,7 +1083,8 @@ reporting, unavailable-metric escalation, row-level provenance, and planned
 D01–D20 governance evidence requirements. Existing validators and governance
 commands are regression/procedure gates only and cannot establish M5.6
 acceptance. `M56-V-EVIDENCE` now has an explicit candidate-bundle ingestion
-mode that parses and binds supplied rows, summaries, artifacts, provenance, gates,
+mode that parses and binds complete supplied rows, summaries, authoritative
+observations, artifacts, provenance, gates,
 pairing, and VAL-08 assertions without using the synthetic fixture catalog.
 The measurement harness and runtime evidence remain unstarted. See the
 [candidate ingestion record](docs/m5.6-candidate-ingestion.md).

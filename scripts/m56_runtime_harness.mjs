@@ -270,7 +270,7 @@ function validateDriverResult(tuple, response) {
     const observation = response.observation;
     const before = observation?.before;
     const after = observation?.after;
-    if (!isRecord(observation) || observation.state !== 'available' || typeof observation.hasPendingWork !== 'boolean' || !Number.isInteger(observation.batchDepth) || !isRecord(before) || !isRecord(after) || typeof before.hasPendingWork !== 'boolean' || !Number.isInteger(before.batchDepth) || typeof after.hasPendingWork !== 'boolean' || !Number.isInteger(after.batchDepth) || before.hasPendingWork !== tuple.expectedObservation.before.hasPendingWork || before.batchDepth !== tuple.expectedObservation.before.batchDepth || after.hasPendingWork !== tuple.expectedObservation.after.hasPendingWork || after.batchDepth !== tuple.expectedObservation.after.batchDepth || observation.beforeAfterStatePreserved !== true || observation.pending_queue_depth !== 'unavailable') {
+    if (!isRecord(observation) || observation.state !== 'available' || typeof observation.hasPendingWork !== 'boolean' || !Number.isInteger(observation.batchDepth) || !isRecord(before) || !isRecord(after) || typeof before.hasPendingWork !== 'boolean' || !Number.isInteger(before.batchDepth) || typeof after.hasPendingWork !== 'boolean' || !Number.isInteger(after.batchDepth) || observation.hasPendingWork !== before.hasPendingWork || observation.batchDepth !== before.batchDepth || before.hasPendingWork !== tuple.expectedObservation.before.hasPendingWork || before.batchDepth !== tuple.expectedObservation.before.batchDepth || after.hasPendingWork !== tuple.expectedObservation.after.hasPendingWork || after.batchDepth !== tuple.expectedObservation.after.batchDepth || observation.beforeAfterStatePreserved !== true || observation.pending_queue_depth !== 'unavailable') {
       throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-PENDING', `${tuple.tupleId}: S04 observation contradicts the frozen tuple`);
     }
   }
@@ -476,30 +476,66 @@ async function collectStandalone(tuple, driver, clock, identity, rawRows, trace)
   return rows;
 }
 
-async function writeArtifacts(outputRoot, report, payloads) {
-  let rootCreated = false;
+async function reserveOutputDirectory(outputRoot) {
+  const parent = path.dirname(outputRoot);
   try {
-    await fs.stat(outputRoot);
+    const parentStat = await fs.stat(parent);
+    if (!parentStat.isDirectory()) throw new Error(`M56 synthetic harness: output parent is not a directory: ${parent}`);
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    rootCreated = true;
+    if (error.code === 'ENOENT') throw new Error(`M56 synthetic harness: output parent must already exist: ${parent}`);
+    throw error;
   }
-  let artifactsCreated = false;
   try {
-    await fs.stat(path.join(outputRoot, 'artifacts'));
+    await fs.mkdir(outputRoot);
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    artifactsCreated = true;
+    if (error.code === 'EEXIST') throw new Error(`M56 synthetic harness: output directory must be new and unused: ${outputRoot}`);
+    throw error;
   }
-  await fs.mkdir(path.join(outputRoot, 'artifacts'), { recursive: true });
+  return { root: outputRoot, artifactsCreated: false, createdFiles: [] };
+}
+
+async function removeOwnedOutput(reservation) {
+  if (reservation === undefined) return;
+  for (const createdPath of reservation.createdFiles.slice().reverse()) {
+    try {
+      await fs.unlink(createdPath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') continue;
+    }
+  }
+  if (reservation.artifactsCreated) {
+    try {
+      await fs.rmdir(path.join(reservation.root, 'artifacts'));
+    } catch (error) {
+      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+    }
+  }
+  try {
+    await fs.rmdir(reservation.root);
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+  }
+}
+
+async function writeExclusiveFile(filePath, contents, reservation) {
+  const handle = await fs.open(filePath, 'wx');
+  reservation.createdFiles.push(filePath);
+  try {
+    await handle.writeFile(contents, 'utf8');
+  } finally {
+    await handle.close();
+  }
+}
+
+async function writeArtifacts(outputRoot, report, payloads, reservation) {
   const artifacts = [];
-  const createdPaths = [];
   try {
+    await fs.mkdir(path.join(outputRoot, 'artifacts'));
+    reservation.artifactsCreated = true;
     for (const [filename, value] of Object.entries(payloads)) {
       const contents = stableJson(value);
       const artifactPath = path.join(outputRoot, 'artifacts', filename);
-      createdPaths.push(artifactPath);
-      await fs.writeFile(artifactPath, contents, 'utf8');
+      await writeExclusiveFile(artifactPath, contents, reservation);
       artifacts.push({
         artifactId: value.artifactId,
         role: value.role,
@@ -510,25 +546,10 @@ async function writeArtifacts(outputRoot, report, payloads) {
     }
     const completeReport = { ...report, artifacts };
     const reportPath = path.join(outputRoot, 'm56-synthetic-harness.json');
-    createdPaths.push(reportPath);
-    await fs.writeFile(reportPath, stableJson(completeReport), 'utf8');
+    await writeExclusiveFile(reportPath, stableJson(completeReport), reservation);
     return completeReport;
   } catch (error) {
-    await Promise.all(createdPaths.map((createdPath) => fs.rm(createdPath, { force: true })));
-    if (artifactsCreated) await fs.rm(path.join(outputRoot, 'artifacts'), { recursive: true, force: true });
-    if (rootCreated) await fs.rm(outputRoot, { recursive: true, force: true });
-    throw error;
-  }
-}
-
-async function assertOutputDirectoryAvailable(outputRoot) {
-  try {
-    const stat = await fs.stat(outputRoot);
-    if (!stat.isDirectory()) throw new Error(`M56 synthetic harness: output path is not a directory: ${outputRoot}`);
-    const entries = await fs.readdir(outputRoot);
-    if (entries.length > 0) throw new Error(`M56 synthetic harness: output directory must be empty: ${outputRoot}`);
-  } catch (error) {
-    if (error.code === 'ENOENT') return;
+    await removeOwnedOutput(reservation);
     throw error;
   }
 }
@@ -559,8 +580,8 @@ export async function runSyntheticHarness({
 } = {}) {
   if (mode === 'candidate' || arguments[0]?.candidate === true) throw new Error('M56 synthetic harness cannot emit real candidate evidence');
   const loadedManifest = manifest ?? JSON.parse(await fs.readFile(path.join(ROOT, 'docs/m5.6-evidence-manifest.json'), 'utf8'));
-  if (outputRoot !== undefined) await assertOutputDirectoryAvailable(outputRoot);
   const plan = buildSyntheticPlan(loadedManifest);
+  const outputReservation = outputRoot === undefined ? undefined : await reserveOutputDirectory(outputRoot);
   const identity = { sourceRevision, environment, toolchain: { node: '24.22.3', pnpm: '12.16.1', rust: '1.99.0', wasmBindgen: '0.2.130' } };
   const rawRows = [];
   const trace = [];
@@ -614,6 +635,11 @@ export async function runSyntheticHarness({
       };
     });
     await runFinalCleanup(driver, cleanupState);
+    if (!cleanupState.completed) {
+      const cleanupFailure = new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-CLEANUP', cleanupState.error ?? 'driver final cleanup did not complete', { primaryOutcome: 'accepted', primaryExitCode: SYNTHETIC_EXIT.accepted });
+      await removeOwnedOutput(outputReservation);
+      return { report: outcomeReport(cleanupFailure, sourceRevision, environment, cleanupState), exitCode: SYNTHETIC_EXIT.validation_rejection, plan };
+    }
     const report = {
       synthetic: true,
       syntheticSchema: SYNTHETIC_SCHEMA,
@@ -639,17 +665,17 @@ export async function runSyntheticHarness({
       executionTrace: trace,
       cleanup: { ...cleanupState, temporaryRoots: [] },
     };
-    if (!report.cleanup.completed) report.cleanup.reason = 'primary synthetic result retained despite final cleanup failure';
     const payloads = {
       'synthetic-raw-rows.json': { artifactId: 'synthetic-runtime-rows', role: 'synthetic-runtime-rows', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, rows: rawRows },
       'synthetic-summaries.json': { artifactId: 'synthetic-runtime-summaries', role: 'synthetic-runtime-summaries', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, summaries },
       'synthetic-authoritative-observations.json': { artifactId: 'synthetic-authoritative-observations', role: 'synthetic-authoritative-observations', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, rows: rawRows.filter((row) => row.shortId === 'S04'), observations: pendingObservations },
       'synthetic-execution-trace.json': { artifactId: 'synthetic-execution-trace', role: 'synthetic-execution-trace', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, events: trace },
     };
-    const written = outputRoot === undefined ? report : await writeArtifacts(outputRoot, report, payloads);
+    const written = outputRoot === undefined ? report : await writeArtifacts(outputRoot, report, payloads, outputReservation);
     return { report: written, exitCode: 0, plan };
   } catch (error) {
     await runFinalCleanup(driver, cleanupState);
+    await removeOwnedOutput(outputReservation);
     if (error instanceof SyntheticOutcome) return { report: outcomeReport(error, sourceRevision, environment, cleanupState), exitCode: SYNTHETIC_EXIT[error.outcome], plan };
     const unexpected = new SyntheticOutcome('validator_error', 'M56-SYNTH-E-UNEXPECTED', String(error));
     return { report: outcomeReport(unexpected, sourceRevision, environment, cleanupState), exitCode: SYNTHETIC_EXIT.validator_error, plan };
@@ -665,7 +691,7 @@ function parseArgs(argv) {
     else if (argument === '--manifest') args.manifestPath = path.resolve(argv[++index] ?? '');
     else throw new Error(`unknown option ${argument}`);
   }
-  if (args.outputRoot === undefined) throw new Error('usage: node scripts/m56_runtime_harness.mjs --synthetic-dir <directory> [--manifest <manifest.json>]');
+  if (args.outputRoot === undefined) throw new Error('usage: node scripts/m56_runtime_harness.mjs --synthetic-dir <new-directory> (parent must already exist) [--manifest <manifest.json>]');
   return args;
 }
 

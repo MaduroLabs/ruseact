@@ -1123,6 +1123,8 @@ current assigned regular binary before hashing; no launcher is invoked. The
 source, so its Rust, Cargo, and wasm-bindgen proof state remains blocked at
 exit 3; `scripts/test_m56_runtime_readiness.mjs` exercises these diagnostics
 and validation paths deterministically.
+This runtime readiness preflight remains metadata-only and reports its
+diagnostics without collecting real proof or runtime evidence.
 
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired

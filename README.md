@@ -1108,6 +1108,7 @@ filesystem metadata only (including the macOS bundle `Info.plist`, without
 launching Chrome), and maps all 16 workload rows plus 12 S04 tuples to their
 prerequisites. It skips Corepack/Rustup symlink shims rather than risking a
 download, reports unavailable or malformed prerequisites with stable exits,
+blocks when pinned identity, architecture, or version proof is unavailable,
 and emits no runtime qualification or candidate evidence. Each coverage entry
 retains its frozen execution-mode, control/reset/triad, or S04 observation
 obligations as explicitly unverified runtime requirements; host readiness never

@@ -125,7 +125,17 @@ function inspectNativeTool(fsApi, id, executable, expected, metadataSource) {
   } catch (error) {
     return { id, executable, status: 'unavailable', expected, observed: null, metadataSource, launched: false, diagnostic: `${id} binary metadata unavailable: ${error instanceof Error ? error.message : String(error)}` };
   }
-  return { id, executable, status: 'available', expected, observed: null, observedVersion: false, metadataSource, launched: false, diagnostic: `${id} presence verified from direct binary metadata; version invocation skipped` };
+  return {
+    id,
+    executable,
+    status: 'unavailable',
+    expected,
+    observed: null,
+    observedVersion: false,
+    metadataSource,
+    launched: false,
+    diagnostic: `${id} identity, architecture, and pinned version are unverified; direct binary presence is insufficient and launcher invocation is skipped`,
+  };
 }
 
 function inspectNode(expected, executable) {

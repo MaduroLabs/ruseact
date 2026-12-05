@@ -85,19 +85,25 @@ function run(overrides = {}) {
 }
 
 const ready = run();
-assert.equal(ready.exitCode, 0);
+assert.equal(ready.exitCode, 3);
 assert.equal(ready.report.readiness, 'preflight-only');
 assert.equal(ready.report.readinessSchema, READINESS_SCHEMA);
-assert.equal(ready.report.status, 'ready');
+assert.equal(ready.report.status, 'blocked');
 assert.equal(ready.report.runtimeQualified, false);
 assert.equal(ready.report.runtimeStatus, 'unverified');
 assert.equal(ready.report.candidateEvidenceEmitted, false);
 assert.equal(ready.report.coverage.length, 28);
-assert.equal(ready.report.coverage.filter((entry) => entry.status === 'ready').length, 28);
+assert.equal(ready.report.coverage.filter((entry) => entry.status === 'blocked').length, 28);
 assert.equal(ready.report.coverage.filter((entry) => entry.shortId === 'S04').length, 12);
 assert.equal(ready.report.capabilities.node.observed, pins.node);
 assert.equal(ready.report.capabilities.pnpm.observed, pins.pnpm);
 assert.equal(ready.report.capabilities.rustc.observed, null);
+assert.equal(ready.report.capabilities.rustc.observedVersion, false);
+assert.match(ready.report.capabilities.rustc.diagnostic, /unverified/);
+assert.equal(ready.report.capabilities.cargo.status, 'unavailable');
+assert.equal(ready.report.capabilities['wasm-bindgen-cli'].status, 'unavailable');
+assert.match(ready.report.capabilities['wasm-bindgen-cli'].diagnostic, /unverified/);
+assert.equal(ready.report.diagnostics.filter((entry) => entry.capability === 'rustc').length, 1);
 assert.equal(ready.report.capabilities['generated-wasm-browser'].inspectedOnly, true);
 assert.equal(ready.report.capabilities['generated-wasm-browser'].loaded, false);
 assert.deepEqual(ready.report.capabilities['generated-wasm-browser'].bindingPairs, [{ js: generatedPaths[0], wasm: generatedPaths[1] }]);
@@ -187,4 +193,4 @@ assert.equal(linux.report.capabilities.chrome.metadataSource, 'not-verified');
 assert.equal(linux.report.capabilities.chrome.observed, null);
 assert.deepEqual(linuxCalls, []);
 
-console.log(`M56 readiness passed metadata-only, wrapper, hardlink, pair, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);
+console.log(`M56 readiness passed metadata-only, versionless-native, wrapper, hardlink, pair, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);

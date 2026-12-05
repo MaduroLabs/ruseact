@@ -25,7 +25,9 @@
   rustc/cargo through Corepack and Rustup symlink shims, so the no-download
   preflight never invokes those launchers: it verifies pnpm from the pinned
   Corepack cache package metadata and Rust/Cargo from the pinned toolchain
-  binaries directly. Runtime obligations remain unverified.
+  binaries directly. The current preflight therefore blocks on missing
+  trustworthy observed identity/version/architecture proof for Rust, Cargo,
+  and wasm-bindgen; runtime obligations remain unverified.
 - [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
   and candidate evidence collection require separate approval.
 

@@ -1114,6 +1114,11 @@ retains its frozen execution-mode, control/reset/triad, or S04 observation
 obligations as explicitly unverified runtime requirements; host readiness never
 promotes them to runtime qualification.
 
+The exported toolchain proof validator accepts a separately supplied trust
+anchor only when it matches the tool identity, pinned version, host, resolved
+path, binary SHA-256, and freshness window. The CLI has no approved production
+trust source, so its Rust, Cargo, and wasm-bindgen proof state remains blocked.
+
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired
 controls, batching, observer counts `0/1/2`, the

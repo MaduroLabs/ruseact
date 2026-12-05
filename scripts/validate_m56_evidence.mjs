@@ -748,17 +748,21 @@ function comparableControlForGroup(group, pairId, contract) {
   const row = group[0];
   const firstMeasured = group.find((candidate) => candidate.phase === 'measured');
   const declaredWork = firstMeasured?.pairExecution?.declaredWork;
+  const frozenRow = contract.rowsByShortId.get(row.workloadId.slice(-3));
   if (pairId === 'W03/W04' || pairId === 'W08/W09') {
     requireEvidence(Number.isInteger(declaredWork) && declaredWork > 0, contract, 'PAIRING', `candidate ${pairId} comparable declared work is missing`);
     return { declaredWork };
   }
   if (pairId === 'W05/W06') return { batchWidth: row.control.batchWidth };
-  if (pairId === 'W10/W11') return { pendingWork: row.control.pendingWork };
+  if (pairId === 'W10/W11') {
+    const expectedPendingWork = frozenRow?.controlValues?.pendingWork;
+    requireEvidence(row.control.pendingWork === expectedPendingWork, contract, 'PAIRING', 'candidate W10/W11 pendingWork does not match the frozen no-work control');
+    return { pendingWork: expectedPendingWork };
+  }
   if (pairId === 'W12/W13') {
-    const value = row.control.failingBindingPosition;
-    if (Number.isInteger(value) && value > 0) return { failingBindingPosition: value };
-    requireEvidence(value === 'declared' || (typeof value === 'string' && /^same declared position as W12$/i.test(value)), contract, 'PAIRING', 'candidate W12/W13 failing binding position is not a declared comparable control');
-    return { failingBindingPosition: 'declared' };
+    const expectedValue = frozenRow?.controlValues?.failingBindingPosition;
+    requireEvidence(row.control.failingBindingPosition === expectedValue, contract, 'PAIRING', 'candidate W12/W13 failing binding position does not match its frozen workload control');
+    return { failingBindingPosition: expectedValue === 'declared' || /^same declared position as W12$/i.test(String(expectedValue)) ? 'declared' : expectedValue };
   }
   if (pairId === 'W14/W15/W16') {
     if (row.workloadId === 'M56-F07-W14') {
@@ -999,7 +1003,10 @@ function validateCandidateGates(bundle, identity, artifacts, contract) {
     requireEvidence(inventory && nonEmptyString(inventory.command), contract, 'GATE', 'candidate gate is not in the declared validator inventory', { gateId: gate.gateId });
     const declaredTokens = inventory.command.trim().split(/\s+/);
     const resultTokenIndex = declaredTokens.findIndex((token) => /^<[^>]+>$/.test(token));
-    const commandTokens = nonEmptyString(gate.command) ? gate.command.trim().split(/\s+/) : [];
+    const rawCommandTokens = nonEmptyString(gate.command) ? gate.command.trim().split(/\s+/) : [];
+    const separatorCount = rawCommandTokens.filter((token) => token === '--').length;
+    requireEvidence(separatorCount <= 1, contract, 'GATE', 'candidate gate command contains multiple argv separators', { gateId: gate.gateId });
+    const commandTokens = rawCommandTokens.filter((token) => token !== '--');
     requireEvidence(resultTokenIndex >= 0 && declaredTokens.filter((token) => /^<[^>]+>$/.test(token)).length === 1 && commandTokens.length === declaredTokens.length && !/[;&|`$()]/.test(gate.command), contract, 'GATE', 'candidate gate command does not match the declared executable and result-file argument', { gateId: gate.gateId });
     for (let index = 0; index < declaredTokens.length; index += 1) if (index !== resultTokenIndex) requireEvidence(commandTokens[index] === declaredTokens[index], contract, 'GATE', 'candidate gate executable or fixed command argument differs from the declared validator inventory', { gateId: gate.gateId });
     const resultPath = commandTokens[resultTokenIndex];

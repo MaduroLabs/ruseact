@@ -51,6 +51,13 @@
   candidate-shape bundle, a catalog-independence acceptance case, malformed
   provenance/trial/class/summary/pairing/VAL-08 cases, and blocked artifact and
   unavailable-clock cases. It produces no tracked or runtime evidence.
+- [x] Added isolated candidate-ingestion regressions for W12/W13 trial-2
+  comparable-control provenance, W10/W11 frozen no-pending control, and a bare
+  gate `--` argv separator. The validator now binds those controls to the
+  frozen matrix and requires an actual gate result path; old valid candidate
+  and synthetic fixture cases remain accepted.
+- [x] Ran the candidate-ingestion and synthetic fixture tests under Node
+  `24.22.3`; no runtime evidence, benchmark, or measurement harness ran.
 - [ ] The W01–W16 measurement harness still needs to be selected and reviewed;
   no benchmark command or candidate runtime evidence has run.
 

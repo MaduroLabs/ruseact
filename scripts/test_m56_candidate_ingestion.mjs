@@ -35,7 +35,7 @@ function controlVariants(row) {
   let variants = [{}];
   for (const [field, frozenValue] of Object.entries(row.controlValues ?? {})) {
     const values = Array.isArray(frozenValue) ? frozenValue : [undefined];
-    variants = variants.flatMap((variant) => values.map((value) => ({ ...variant, [field]: value ?? (/(count|work|writes|operation)/i.test(field) ? 2 : frozenValue === 'declared' ? 'declared' : frozenValue) })));
+    variants = variants.flatMap((variant) => values.map((value) => ({ ...variant, [field]: value ?? (typeof frozenValue === 'boolean' ? frozenValue : /(?:count|work|writes|operation)/i.test(field) ? 2 : frozenValue === 'declared' ? 'declared' : frozenValue) })));
   }
   return variants;
 }
@@ -426,6 +426,37 @@ try {
   refreshArtifact(candidateRoot, mismatchedFailurePosition, 'raw');
   assertOutcome('W12/W13 failing position is comparable', candidateRoot, mismatchedFailurePosition, 2, 'M56-E-PAIRING');
   refreshArtifact(candidateRoot, baseline, 'raw');
+
+  const wrongTrialTwoFailurePosition = clone(baseline);
+  for (const row of wrongTrialTwoFailurePosition.rawRows.filter((candidate) => ['M56-F07-W12', 'M56-F07-W13'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2)) {
+    row.control.failingBindingPosition = 999;
+    row.pairingTuple.comparableControl.failingBindingPosition = 999;
+  }
+  refreshArtifact(candidateRoot, wrongTrialTwoFailurePosition, 'raw');
+  refreshArtifact(candidateRoot, wrongTrialTwoFailurePosition, 'summaries');
+  assertOutcome('W12/W13 trial-2 comparable control binds to frozen rows', candidateRoot, wrongTrialTwoFailurePosition, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+  refreshArtifact(candidateRoot, baseline, 'summaries');
+
+  const wrongPendingControl = clone(baseline);
+  for (const row of wrongPendingControl.rawRows.filter((candidate) => ['M56-F07-W10', 'M56-F07-W11'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2)) {
+    row.control.pendingWork = true;
+    row.pairingTuple.comparableControl.pendingWork = true;
+  }
+  refreshArtifact(candidateRoot, wrongPendingControl, 'raw');
+  refreshArtifact(candidateRoot, wrongPendingControl, 'summaries');
+  assertOutcome('W10/W11 pendingWork binds to frozen no-work rows', candidateRoot, wrongPendingControl, 2, 'M56-E-PAIRING');
+  refreshArtifact(candidateRoot, baseline, 'raw');
+  refreshArtifact(candidateRoot, baseline, 'summaries');
+
+  const bareGateSeparator = clone(baseline);
+  bareGateSeparator.regressionGateOutputs[0].command = 'node scripts/validate_benchmark_results.mjs --';
+  bareGateSeparator.regressionGateOutputs[0].resultPath = '--';
+  bareGateSeparator.regressionGateOutputs[0].observedOutput.command = bareGateSeparator.regressionGateOutputs[0].command;
+  bareGateSeparator.regressionGateOutputs[0].observedOutput.resultPath = '--';
+  refreshGateArtifacts(candidateRoot, bareGateSeparator);
+  assertOutcome('bare gate separator is not an evidence result path', candidateRoot, bareGateSeparator, 2, 'M56-E-GATE');
+  refreshGateArtifacts(candidateRoot, baseline);
 
   const mismatchedTriadTrigger = clone(baseline);
   for (const row of mismatchedTriadTrigger.rawRows.filter((candidate) => candidate.workloadId === 'M56-F07-W14' && candidate.size === 64)) row.control.pauseTrigger = 'different-trigger';

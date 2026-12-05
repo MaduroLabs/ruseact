@@ -1086,6 +1086,8 @@ acceptance. `M56-V-EVIDENCE` now has an explicit candidate-bundle ingestion
 mode that parses and binds complete supplied rows, summaries, authoritative
 observations, artifacts, provenance, gates,
 pairing, and VAL-08 assertions without using the synthetic fixture catalog.
+Candidate pairing controls are checked against the frozen W10/W11 and W12/W13
+workload controls, and gate argv separators cannot stand in for a result file.
 The measurement harness and runtime evidence remain unstarted. See the
 [candidate ingestion record](docs/m5.6-candidate-ingestion.md).
 

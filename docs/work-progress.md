@@ -31,9 +31,11 @@
 - [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
   and candidate evidence collection require separate approval.
 - [x] Added the read-only toolchain proof validator. Synthetic tests use an
-  independently declared fixture anchor for identity, version, host, resolved
-  path, SHA-256, freshness, replay, wrapper, and missing-proof cases; the real
-  CLI receives no production trust anchor and remains blocked at exit 3.
+  independently declared fixture anchor plus caller-supplied opaque host and
+  provenance for identity, version, canonical assigned path, native binary,
+  SHA-256, observation freshness, replay, wrapper, wrong-local-binary, and
+  missing-proof cases; the real CLI receives no production trust anchor and
+  remains blocked at exit 3.
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 

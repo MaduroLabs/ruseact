@@ -3,8 +3,8 @@
   "milestone": "M5.6",
   "title": "Performance and distribution validation planning checkpoint",
   "checkpoint": "M56-04",
-  "status": "validator-synthetic-validated-runtime-not-started",
-  "implementation": "validator-implemented-synthetic-only",
+  "status": "validator-synthetic-and-candidate-ingestion-runtime-not-started",
+  "implementation": "validator-implemented-synthetic-and-candidate-ingestion-runtime-not-started",
   "baseline": {
     "repository": "MaduroLabs/ruseact",
     "branch": "main",
@@ -2259,24 +2259,24 @@
     "containingDocumentationSha": "intentionally omitted; identify this documentation candidate only through external PR and hosted-CI provenance"
   },
   "futureM56ValidationMechanism": {
-    "status": "fixtures-materialized-not-implemented",
+    "status": "candidate-ingestion-implemented-runtime-not-started",
     "finding": "M56-F09",
     "ownerSubMilestone": "M56-03",
     "owner": "Main Codex",
     "evidenceOwner": "Main Codex",
     "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
-    "purpose": "Define a future candidate-bound M5.6 evidence validator and its disposable positive/negative fixtures. Existing repository validators remain regression gates and are inputs to this mechanism, not M5.6 acceptance validators.",
+    "purpose": "Define and implement the candidate-bound M5.6 evidence validator and its disposable positive/negative fixtures. Existing repository validators remain regression gates and are inputs to this mechanism, not M5.6 acceptance validators.",
     "existingValidatorBoundary": {
       "rule": "V-BENCH, V-DOM-BENCH, V-KEYED-BENCH, V-DIST, V-INFRA, V-INFRA-TEST, V-WORKFLOW-EVAL, V-SKILLS, and V-WORKFLOW retain their existing contracts and are regression or procedure gates only.",
       "regressionGateIds": ["V-BENCH", "V-DOM-BENCH", "V-KEYED-BENCH", "V-DIST", "V-INFRA", "V-INFRA-TEST", "V-WORKFLOW-EVAL", "V-SKILLS", "V-WORKFLOW"],
       "m56AcceptanceEligible": false,
       "passDoesNotEstablishM56Acceptance": true,
-      "manifestLoading": "No existing validator loads docs/m5.6-evidence-manifest.json; the future mechanism must perform the candidate-bound manifest, artifact, classification, trial, and provenance checks."
+      "manifestLoading": "Candidate mode loads docs/m5.6-evidence-manifest.json and performs the candidate-bound manifest, artifact, classification, trial, and provenance checks; synthetic fixture mode remains separate and loads the fixture catalog."
     },
     "futureValidator": {
       "id": "M56-V-EVIDENCE",
-      "command": "node scripts/validate_m56_evidence.mjs <manifest.json> <evidence-dir>",
-      "status": "implemented-synthetic-only",
+      "command": "node scripts/validate_m56_evidence.mjs --candidate <manifest.json> <candidate-dir>",
+      "status": "implemented-synthetic-and-candidate-ingestion",
       "implementationOwner": "Main Codex",
       "reviewOwner": "External ChatGPT",
       "acceptanceBoundary": "Accept only a candidate bundle whose row classes, declared warmups, exact ten measured trials, interleaving order, p95 input set, throughput derivation, tuple isolation, VAL-08 assertions, pending-depth handling, rejection separation, artifact hashes, source provenance, and regression-gate outputs satisfy this manifest. It must reject validator-pass-only claims and must never treat legacy keyed-list evidence as an M5.6 runtime result.",
@@ -2586,7 +2586,7 @@
       {
         "id": "M56-03",
         "name": "candidate-validator-mechanism",
-        "status": "implemented-synthetic-only",
+        "status": "implemented-synthetic-and-candidate-ingestion",
         "owner": "Main Codex",
         "dormantRoleReferences": ["AG-12", "AG-20", "AG-16"],
         "objective": "Specify and implement the candidate-bound M56-V-EVIDENCE mechanism that composes existing regression outputs without treating them as M5.6 acceptance.",

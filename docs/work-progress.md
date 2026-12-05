@@ -2,12 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-validator-implementation`
+- Branch: `feature/m5.6-candidate-evidence-ingestion`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `163c778fadb3d2bc68743e82217ea676690c6773`
-- Last verified on: 2026-12-04 for the M56-V-EVIDENCE/v1 synthetic-only
-  implementation; runtime evidence remains unproduced and tracked records have
-  no containing documentation SHA
+- Baseline: `origin/main` at `3ada5d949b349afa636386deaec5420cd5628d4e`
+- Last verified on: 2026-12-04 for the M56-V-EVIDENCE/v1 synthetic and
+  candidate-ingestion implementation; runtime evidence remains unproduced and
+  tracked records have no containing documentation SHA
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 
@@ -38,6 +38,28 @@
   distribution, scheduler, API, ABI, CI, or package execution was added.
 - [ ] M56-05 runtime evidence capture remains unstarted and requires a separate
   human-approved candidate-bound run.
+
+## Current checkpoint — M56-05 candidate ingestion prerequisite
+
+- [x] Added explicit `--candidate` ingestion to
+  `scripts/validate_m56_evidence.mjs`. Candidate mode loads the frozen manifest
+  without reading the synthetic fixture catalog and validates source identity,
+  pinned toolchain, scoped regular files and SHA-256 hashes, raw-row links,
+  exact warmups/trials, tuple classes, summaries, pairing, VAL-08, gate output,
+  and explicit unavailable observations.
+- [x] Added `scripts/test_m56_candidate_ingestion.mjs` with a disposable
+  candidate-shape bundle, a catalog-independence acceptance case, malformed
+  provenance/trial/class/summary/pairing/VAL-08 cases, and blocked artifact and
+  unavailable-clock cases. It produces no tracked or runtime evidence.
+- [x] Added isolated candidate-ingestion regressions for W12/W13 trial-2
+  comparable-control provenance, W10/W11 frozen no-pending control, and a bare
+  gate `--` argv separator. The validator now binds those controls to the
+  frozen matrix and requires an actual gate result path; old valid candidate
+  and synthetic fixture cases remain accepted.
+- [x] Ran the candidate-ingestion and synthetic fixture tests under Node
+  `24.22.3`; no runtime evidence, benchmark, or measurement harness ran.
+- [ ] The W01–W16 measurement harness still needs to be selected and reviewed;
+  no benchmark command or candidate runtime evidence has run.
 
 ## Main-only GitHub Flow configuration
 

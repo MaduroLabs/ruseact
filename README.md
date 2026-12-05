@@ -1119,8 +1119,10 @@ anchor only when it matches the tool identity, pinned version, opaque host
 identity, canonical assigned path, native binary SHA-256, and observation
 freshness. It also requires caller-supplied anchor provenance and verifies the
 current assigned regular binary before hashing; no launcher is invoked. The
-CLI has no approved production trust source, so its Rust, Cargo, and
-wasm-bindgen proof state remains blocked at exit 3.
+`scripts/m56_runtime_readiness.mjs` CLI has no approved production trust
+source, so its Rust, Cargo, and wasm-bindgen proof state remains blocked at
+exit 3; `scripts/test_m56_runtime_readiness.mjs` exercises these diagnostics
+and validation paths deterministically.
 
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -105,7 +105,41 @@ for (const observation of first.report.pendingObservations) {
   assert.equal(observation.pending_queue_depth, 'unavailable');
   assert.equal(observation.state, 'available');
   assert.equal(observation.beforeAfterStatePreserved, true);
+  assert.equal(observation.artifactId, 'synthetic-authoritative-observations');
+  assert.equal(observation.rawRowIds.length, 10);
+  assert.equal(observation.observations.length, 10);
+  for (const trial of observation.observations) {
+    assert.equal(trial.rawRowId !== undefined, true);
+    assert.match(trial.observationLink, /^artifacts\/synthetic-authoritative-observations\.json#/);
+    assert.equal(typeof trial.before, 'object');
+    assert.equal(typeof trial.after, 'object');
+  }
 }
+const observationRows = first.report.rawRows.filter((row) => row.shortId === 'S04');
+assert.equal(observationRows.length, 144);
+for (const row of observationRows) {
+  assert.equal(row.artifactId, 'synthetic-authoritative-observations');
+  assert.match(row.rawRowLink, /^artifacts\/synthetic-authoritative-observations\.json#/);
+}
+const observationArtifact = JSON.parse(readFileSync(path.join(manifestRoot, 'artifacts/synthetic-authoritative-observations.json'), 'utf8'));
+assert.equal(observationArtifact.rows.length, observationRows.length);
+assert.equal(observationArtifact.observations.length, 12);
+const observationPayloadRows = new Map(observationArtifact.rows.map((row) => [row.rawRowId, row]));
+for (const observation of observationArtifact.observations) {
+  for (const trial of observation.observations) assert.equal(observationPayloadRows.has(trial.rawRowId), true);
+}
+
+const occupiedRoot = mkdtempSync(path.join(os.tmpdir(), 'ruseact-m56-harness-occupied-'));
+writeFileSync(path.join(occupiedRoot, 'caller-owned.txt'), 'preserve me\n');
+await assert.rejects(() => runSyntheticHarness({ manifest, outputRoot: occupiedRoot }), /output directory must be empty/);
+assert.equal(readFileSync(path.join(occupiedRoot, 'caller-owned.txt'), 'utf8'), 'preserve me\n');
+rmSync(occupiedRoot, { recursive: true, force: true });
+
+const pairResetTrace = first.report.executionTrace.find((event) => event.type === 'reset' && event.pairId === 'W08/W09' && event.phase === 'measured');
+assert.equal(pairResetTrace.groupContext.size, 16);
+assert.equal(pairResetTrace.groupContext.metric, 'M56-NOTIFY-FLUSH');
+const pairMeasuredRow = first.report.rawRows.find((row) => row.shortId === 'W08' && row.phase === 'measured' && row.size === 16 && row.metric === 'M56-NOTIFY-FLUSH');
+assert.equal(pairMeasuredRow.pairExecution.finalResetEvidence.acknowledged, true);
 
 const second = await runSyntheticHarness({ manifest, outputRoot: secondRoot });
 assert.equal(readFileSync(path.join(manifestRoot, 'm56-synthetic-harness.json'), 'utf8'), readFileSync(path.join(secondRoot, 'm56-synthetic-harness.json'), 'utf8'), 'synthetic output must be deterministic');
@@ -132,6 +166,35 @@ assert.equal(malformed.exitCode, 2);
 assert.equal(malformed.report.outcome, 'validation_rejection');
 assert.equal(malformed.report.code, 'M56-SYNTH-E-OBSERVATION');
 
+const rejectedCleanupDriver = createSyntheticDriver();
+let rejectedCleanupCalls = 0;
+const originalRejectedCleanup = rejectedCleanupDriver.cleanup.bind(rejectedCleanupDriver);
+rejectedCleanupDriver.execute = () => ({});
+rejectedCleanupDriver.cleanup = (context) => {
+  rejectedCleanupCalls += 1;
+  if (context.scope === 'harness-final') throw new Error('synthetic cleanup failure');
+  return originalRejectedCleanup(context);
+};
+const rejectedWithCleanupFailure = await runSyntheticHarness({ manifest, driver: rejectedCleanupDriver });
+assert.equal(rejectedWithCleanupFailure.exitCode, 2);
+assert.equal(rejectedWithCleanupFailure.report.outcome, 'validation_rejection');
+assert.equal(rejectedWithCleanupFailure.report.cleanup.attempted, true);
+assert.equal(rejectedWithCleanupFailure.report.cleanup.completed, false);
+assert.match(rejectedWithCleanupFailure.report.cleanup.error, /synthetic cleanup failure/);
+assert.equal(rejectedCleanupCalls, 1);
+
+const acceptedCleanupFailureDriver = createSyntheticDriver();
+acceptedCleanupFailureDriver.cleanup = (context) => {
+  if (context.scope === 'harness-final') throw new Error('accepted cleanup failure');
+  return { completed: true };
+};
+const acceptedWithCleanupFailure = await runSyntheticHarness({ manifest, driver: acceptedCleanupFailureDriver });
+assert.equal(acceptedWithCleanupFailure.exitCode, 0);
+assert.equal(acceptedWithCleanupFailure.report.outcome, 'accepted');
+assert.equal(acceptedWithCleanupFailure.report.cleanup.attempted, true);
+assert.equal(acceptedWithCleanupFailure.report.cleanup.completed, false);
+assert.match(acceptedWithCleanupFailure.report.cleanup.error, /accepted cleanup failure/);
+
 const unavailableDriver = createSyntheticDriver();
 const originalUnavailableExecute = unavailableDriver.execute.bind(unavailableDriver);
 let unavailableSeen = false;
@@ -146,6 +209,41 @@ const unavailable = await runSyntheticHarness({ manifest, driver: unavailableDri
 assert.equal(unavailable.exitCode, 3);
 assert.equal(unavailable.report.outcome, 'blocked');
 assert.equal(unavailable.report.code, 'M56-SYNTH-B-OBSERVATION');
+assert.equal(unavailable.report.cleanup.attempted, true);
+assert.equal(unavailable.report.cleanup.completed, true);
+
+const unexpectedDriver = createSyntheticDriver();
+let unexpectedCleanupCalls = 0;
+unexpectedDriver.reset = () => { throw new Error('unexpected synthetic reset failure'); };
+unexpectedDriver.cleanup = () => { unexpectedCleanupCalls += 1; return { completed: true }; };
+const unexpected = await runSyntheticHarness({ manifest, driver: unexpectedDriver });
+assert.equal(unexpected.exitCode, 4);
+assert.equal(unexpected.report.outcome, 'validator_error');
+assert.equal(unexpected.report.cleanup.attempted, true);
+assert.equal(unexpected.report.cleanup.completed, true);
+assert.equal(unexpectedCleanupCalls, 1);
+
+const mismatchedResetDriver = createSyntheticDriver();
+const originalMismatchedReset = mismatchedResetDriver.reset.bind(mismatchedResetDriver);
+mismatchedResetDriver.reset = (context) => {
+  const result = originalMismatchedReset(context);
+  if (context.pairId === 'W08/W09' && context.phase === 'measured' && context.boundary === 'between-members') return { ...result, baselineId: 'synthetic-mismatched-baseline' };
+  return result;
+};
+const mismatchedReset = await runSyntheticHarness({ manifest, driver: mismatchedResetDriver });
+assert.equal(mismatchedReset.exitCode, 2);
+assert.equal(mismatchedReset.report.code, 'M56-SYNTH-E-RESET');
+
+const unacknowledgedFinalResetDriver = createSyntheticDriver();
+const originalUnacknowledgedReset = unacknowledgedFinalResetDriver.reset.bind(unacknowledgedFinalResetDriver);
+unacknowledgedFinalResetDriver.reset = (context) => {
+  const result = originalUnacknowledgedReset(context);
+  if (context.pairId === 'W08/W09' && context.phase === 'measured' && context.boundary === 'after-second-member') return { ...result, acknowledged: false };
+  return result;
+};
+const unacknowledgedFinalReset = await runSyntheticHarness({ manifest, driver: unacknowledgedFinalResetDriver });
+assert.equal(unacknowledgedFinalReset.exitCode, 2);
+assert.equal(unacknowledgedFinalReset.report.code, 'M56-SYNTH-E-RESET');
 
 const recoveryDriver = createSyntheticDriver();
 const originalRecoveryExecute = recoveryDriver.execute.bind(recoveryDriver);

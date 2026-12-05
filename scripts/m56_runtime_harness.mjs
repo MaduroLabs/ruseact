@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const SYNTHETIC_SCHEMA = 'M56-SYNTHETIC-HARNESS/v1';
 export const SYNTHETIC_SOURCE = 'synthetic-m56-runtime-harness';
 export const SYNTHETIC_ENVIRONMENT = 'synthetic-fake-driver';
-export const SYNTHETIC_EXIT = Object.freeze({ accepted: 0, validation_rejection: 2, blocked: 3 });
+export const SYNTHETIC_EXIT = Object.freeze({ accepted: 0, validation_rejection: 2, blocked: 3, validator_error: 4 });
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKLOAD_IDS = Object.freeze(Array.from({ length: 16 }, (_, index) => `W${String(index + 1).padStart(2, '0')}`));
@@ -184,7 +184,7 @@ export function createSyntheticClock() {
 export function createSyntheticDriver() {
   return {
     reset(context) {
-      return { baselineId: `synthetic-baseline-${context.pairId ?? context.tupleId}` };
+      return { baselineId: `synthetic-baseline-${context.pairId ?? context.tupleId}`, acknowledged: true };
     },
     execute(tuple) {
       const resultClassInstanceId = ['W15', 'W16'].includes(tuple.shortId)
@@ -201,6 +201,14 @@ export function createSyntheticDriver() {
           state: 'available',
           hasPendingWork: tuple.expectedObservation.before.hasPendingWork,
           batchDepth: tuple.expectedObservation.before.batchDepth,
+          before: {
+            hasPendingWork: tuple.expectedObservation.before.hasPendingWork,
+            batchDepth: tuple.expectedObservation.before.batchDepth,
+          },
+          after: {
+            hasPendingWork: tuple.expectedObservation.after.hasPendingWork,
+            batchDepth: tuple.expectedObservation.after.batchDepth,
+          },
           beforeAfterStatePreserved: true,
           pending_queue_depth: 'unavailable',
         };
@@ -230,7 +238,7 @@ class SyntheticOutcome extends Error {
   }
 }
 
-function outcomeReport(error, sourceRevision, environment) {
+function outcomeReport(error, sourceRevision, environment, cleanup) {
   return {
     synthetic: true,
     syntheticSchema: SYNTHETIC_SCHEMA,
@@ -242,7 +250,7 @@ function outcomeReport(error, sourceRevision, environment) {
     runtimeSummaryEligible: false,
     reason: error.message,
     details: error.details,
-    cleanup: { completed: false, reason: 'aborted before synthetic output was written' },
+    cleanup: cleanup ?? { attempted: false, completed: false, reason: 'aborted before synthetic output was written' },
   };
 }
 
@@ -260,7 +268,9 @@ function validateDriverResult(tuple, response) {
   if (!isRecord(response.assertions)) throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-OBSERVATION', `${tuple.tupleId}: supplied assertions are missing`);
   if (tuple.kind === 'observation') {
     const observation = response.observation;
-    if (!isRecord(observation) || observation.state !== 'available' || typeof observation.hasPendingWork !== 'boolean' || !Number.isInteger(observation.batchDepth) || observation.beforeAfterStatePreserved !== true || observation.pending_queue_depth !== 'unavailable') {
+    const before = observation?.before;
+    const after = observation?.after;
+    if (!isRecord(observation) || observation.state !== 'available' || typeof observation.hasPendingWork !== 'boolean' || !Number.isInteger(observation.batchDepth) || !isRecord(before) || !isRecord(after) || typeof before.hasPendingWork !== 'boolean' || !Number.isInteger(before.batchDepth) || typeof after.hasPendingWork !== 'boolean' || !Number.isInteger(after.batchDepth) || before.hasPendingWork !== tuple.expectedObservation.before.hasPendingWork || before.batchDepth !== tuple.expectedObservation.before.batchDepth || after.hasPendingWork !== tuple.expectedObservation.after.hasPendingWork || after.batchDepth !== tuple.expectedObservation.after.batchDepth || observation.beforeAfterStatePreserved !== true || observation.pending_queue_depth !== 'unavailable') {
       throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-PENDING', `${tuple.tupleId}: S04 observation contradicts the frozen tuple`);
     }
   }
@@ -290,9 +300,13 @@ async function collectOne(tuple, phase, trialIndex, driver, clock, context) {
 
 function rawRow(tuple, phase, index, sample, identity, artifactId, pairExecution) {
   const response = sample.response;
+  const rowKey = `${tuple.tupleId}-${phase === 'warmup' ? `warmup-${index}` : `trial-${index}`}`;
+  const artifactFilename = artifactId === 'synthetic-authoritative-observations'
+    ? 'synthetic-authoritative-observations.json'
+    : 'synthetic-raw-rows.json';
   const row = {
     synthetic: true,
-    rawRowId: `${tuple.tupleId}-${phase === 'warmup' ? `warmup-${index}` : `trial-${index}`}`,
+    rawRowId: rowKey,
     tupleId: tuple.tupleId,
     workloadId: tuple.kind === 'observation' ? tuple.workloadId : tuple.workloadId,
     rowId: tuple.workloadId,
@@ -313,7 +327,7 @@ function rawRow(tuple, phase, index, sample, identity, artifactId, pairExecution
     sourceRevision: identity.sourceRevision,
     environment: identity.environment,
     artifactId,
-    rawRowLink: `artifacts/synthetic-raw-rows.json#${encodeURIComponent(`${tuple.tupleId}-${phase === 'warmup' ? `warmup-${index}` : `trial-${index}`}`)}`,
+    rawRowLink: `artifacts/${artifactFilename}#${encodeURIComponent(rowKey)}`,
     syntheticSchema: SYNTHETIC_SCHEMA,
   };
   if (tuple.kind === 'observation') row.pendingState = clone(response.observation);
@@ -368,13 +382,14 @@ function summaryFor(tuple, rows, identity, artifactId) {
   return summary;
 }
 
-function makePairExecution(tuple, trialIndex, resetStateId, baselineId, checkpointId) {
+function makePairExecution(tuple, trialIndex, resetStateId, baselineId, checkpointId, finalBaselineId) {
   return {
     trialIndex,
     executionOrder: pairExecutionOrder(tuple.pairId, trialIndex),
     resetBoundaries: ['before-first-member', 'between-members', 'after-second-member'],
     resetStateId,
     resetEvidence: { beforeFirstMember: true, betweenMembers: true, afterSecondMember: true, baselineId },
+    finalResetEvidence: { acknowledged: true, baselineId: finalBaselineId },
     ...(tuple.pairId === TRIAD_ID ? {
       checkpointEvidence: { establishedBy: 'W14', checkpointId, cloneId: `${checkpointId}-${tuple.shortId}`, trigger: tuple.fixtureTuple?.pauseTrigger ?? 'synthetic-trigger' },
     } : {}),
@@ -383,24 +398,39 @@ function makePairExecution(tuple, trialIndex, resetStateId, baselineId, checkpoi
 
 async function reset(driver, context, trace) {
   const result = await invoke(driver, 'reset', context);
-  if (!isRecord(result) || typeof result.baselineId !== 'string' || result.baselineId.length === 0) throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-RESET', 'driver reset did not return a baselineId');
+  if (!isRecord(result) || typeof result.baselineId !== 'string' || result.baselineId.length === 0 || result.acknowledged !== true) throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-RESET', 'driver reset did not return an acknowledged baselineId');
   trace.push({ type: 'reset', ...context, baselineId: result.baselineId });
   return result;
 }
 
+function concreteGroupContext(members) {
+  const first = members[0];
+  return {
+    pairId: first.pairId ?? null,
+    size: first.size ?? null,
+    metric: [...new Set(members.map((tuple) => tuple.metric))].join('+'),
+    controlIndex: first.controlIndex,
+    control: clone(first.control),
+    comparisonGroup: first.comparisonGroup,
+    fixtureTuple: clone(first.fixtureTuple),
+  };
+}
+
 async function collectGroup(group, driver, clock, identity, rawRows, trace) {
   const members = group.slice().sort((left, right) => pairMembers(left.pairId).indexOf(left.shortId) - pairMembers(right.pairId).indexOf(right.shortId));
+  const groupContext = concreteGroupContext(members);
   const rowsByTuple = new Map(members.map((tuple) => [tuple.tupleId, []]));
   const runMember = async (tuple, phase, index, pairExecution) => {
-    const sample = await collectOne(tuple, phase, index, driver, clock, { pairId: tuple.pairId, tupleId: tuple.tupleId });
+    const sample = await collectOne(tuple, phase, index, driver, clock, { pairId: tuple.pairId, tupleId: tuple.tupleId, groupContext });
     const row = rawRow(tuple, phase, index, sample, identity, 'synthetic-runtime-rows', pairExecution);
     rowsByTuple.get(tuple.tupleId).push(row);
+    return row;
   };
   for (let warmup = 1; warmup <= 2; warmup += 1) {
     for (const tuple of members) {
-      await reset(driver, { pairId: tuple.pairId, tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'before-first-member' }, trace);
+      await reset(driver, { pairId: tuple.pairId, tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'before-first-member', groupContext }, trace);
       await runMember(tuple, 'warmup', warmup);
-      await reset(driver, { pairId: tuple.pairId, tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'after-second-member' }, trace);
+      await reset(driver, { pairId: tuple.pairId, tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'after-second-member', groupContext }, trace);
     }
   }
   for (let trialIndex = 1; trialIndex <= 10; trialIndex += 1) {
@@ -408,13 +438,18 @@ async function collectGroup(group, driver, clock, identity, rawRows, trace) {
     const orderedMembers = order.map((shortId) => members.find((tuple) => tuple.shortId === shortId));
     const resetStateId = `synthetic-reset-${members[0].pairId}-${members[0].size}-${members[0].metric}-${trialIndex}`;
     const checkpointId = `synthetic-checkpoint-${members[0].size}-${trialIndex}`;
-    const before = await reset(driver, { pairId: members[0].pairId, phase: 'measured', trialIndex, boundary: 'before-first-member' }, trace);
+    const before = await reset(driver, { pairId: members[0].pairId, phase: 'measured', trialIndex, boundary: 'before-first-member', groupContext }, trace);
+    const measuredRows = [];
+    const betweenResets = [];
     for (let memberIndex = 0; memberIndex < orderedMembers.length; memberIndex += 1) {
       const tuple = orderedMembers[memberIndex];
-      await runMember(tuple, 'measured', trialIndex, makePairExecution(tuple, trialIndex, resetStateId, before.baselineId, checkpointId));
-      if (memberIndex < orderedMembers.length - 1) await reset(driver, { pairId: tuple.pairId, phase: 'measured', trialIndex, boundary: 'between-members' }, trace);
+      measuredRows.push(await runMember(tuple, 'measured', trialIndex));
+      if (memberIndex < orderedMembers.length - 1) betweenResets.push(await reset(driver, { pairId: tuple.pairId, phase: 'measured', trialIndex, boundary: 'between-members', groupContext }, trace));
     }
-    await reset(driver, { pairId: members[0].pairId, phase: 'measured', trialIndex, boundary: 'after-second-member' }, trace);
+    const finalReset = await reset(driver, { pairId: members[0].pairId, phase: 'measured', trialIndex, boundary: 'after-second-member', groupContext }, trace);
+    const baselines = [before, ...betweenResets, finalReset].map((entry) => entry.baselineId);
+    if (baselines.some((baselineId) => baselineId !== before.baselineId)) throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-RESET', `${members[0].pairId}: reset baselines were not shared for trial ${trialIndex}`);
+    for (const row of measuredRows) row.pairExecution = makePairExecution(members.find((tuple) => tuple.tupleId === row.tupleId), trialIndex, resetStateId, before.baselineId, checkpointId, finalReset.baselineId);
   }
   for (const rows of rowsByTuple.values()) rawRows.push(...rows);
   await invoke(driver, 'cleanup', { pairId: members[0].pairId, size: members[0].size, metric: members[0].metric });
@@ -423,17 +458,18 @@ async function collectGroup(group, driver, clock, identity, rawRows, trace) {
 
 async function collectStandalone(tuple, driver, clock, identity, rawRows, trace) {
   const rows = [];
+  const groupContext = concreteGroupContext([tuple]);
   for (let warmup = 1; warmup <= 2; warmup += 1) {
-    await reset(driver, { tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'before-first-member' }, trace);
-    const sample = await collectOne(tuple, 'warmup', warmup, driver, clock, { tupleId: tuple.tupleId });
+    await reset(driver, { tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'before-first-member', groupContext }, trace);
+    const sample = await collectOne(tuple, 'warmup', warmup, driver, clock, { tupleId: tuple.tupleId, groupContext });
     rows.push(rawRow(tuple, 'warmup', warmup, sample, identity, tuple.kind === 'observation' ? 'synthetic-authoritative-observations' : 'synthetic-runtime-rows'));
-    await reset(driver, { tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'after-second-member' }, trace);
+    await reset(driver, { tupleId: tuple.tupleId, phase: 'warmup', trialIndex: warmup, boundary: 'after-second-member', groupContext }, trace);
   }
   for (let trialIndex = 1; trialIndex <= 10; trialIndex += 1) {
-    await reset(driver, { tupleId: tuple.tupleId, phase: 'measured', trialIndex, boundary: 'before-first-member' }, trace);
-    const sample = await collectOne(tuple, 'measured', trialIndex, driver, clock, { tupleId: tuple.tupleId });
+    await reset(driver, { tupleId: tuple.tupleId, phase: 'measured', trialIndex, boundary: 'before-first-member', groupContext }, trace);
+    const sample = await collectOne(tuple, 'measured', trialIndex, driver, clock, { tupleId: tuple.tupleId, groupContext });
     rows.push(rawRow(tuple, 'measured', trialIndex, sample, identity, tuple.kind === 'observation' ? 'synthetic-authoritative-observations' : 'synthetic-runtime-rows'));
-    await reset(driver, { tupleId: tuple.tupleId, phase: 'measured', trialIndex, boundary: 'after-second-member' }, trace);
+    await reset(driver, { tupleId: tuple.tupleId, phase: 'measured', trialIndex, boundary: 'after-second-member', groupContext }, trace);
   }
   rawRows.push(...rows);
   await invoke(driver, 'cleanup', { tupleId: tuple.tupleId });
@@ -441,23 +477,75 @@ async function collectStandalone(tuple, driver, clock, identity, rawRows, trace)
 }
 
 async function writeArtifacts(outputRoot, report, payloads) {
+  let rootCreated = false;
+  try {
+    await fs.stat(outputRoot);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    rootCreated = true;
+  }
+  let artifactsCreated = false;
+  try {
+    await fs.stat(path.join(outputRoot, 'artifacts'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    artifactsCreated = true;
+  }
   await fs.mkdir(path.join(outputRoot, 'artifacts'), { recursive: true });
   const artifacts = [];
-  for (const [filename, value] of Object.entries(payloads)) {
-    const contents = stableJson(value);
-    const artifactPath = path.join(outputRoot, 'artifacts', filename);
-    await fs.writeFile(artifactPath, contents, 'utf8');
-    artifacts.push({
-      artifactId: value.artifactId,
-      role: value.role,
-      path: `artifacts/${filename}`,
-      sha256: sha256(contents),
-      synthetic: true,
-    });
+  const createdPaths = [];
+  try {
+    for (const [filename, value] of Object.entries(payloads)) {
+      const contents = stableJson(value);
+      const artifactPath = path.join(outputRoot, 'artifacts', filename);
+      createdPaths.push(artifactPath);
+      await fs.writeFile(artifactPath, contents, 'utf8');
+      artifacts.push({
+        artifactId: value.artifactId,
+        role: value.role,
+        path: `artifacts/${filename}`,
+        sha256: sha256(contents),
+        synthetic: true,
+      });
+    }
+    const completeReport = { ...report, artifacts };
+    const reportPath = path.join(outputRoot, 'm56-synthetic-harness.json');
+    createdPaths.push(reportPath);
+    await fs.writeFile(reportPath, stableJson(completeReport), 'utf8');
+    return completeReport;
+  } catch (error) {
+    await Promise.all(createdPaths.map((createdPath) => fs.rm(createdPath, { force: true })));
+    if (artifactsCreated) await fs.rm(path.join(outputRoot, 'artifacts'), { recursive: true, force: true });
+    if (rootCreated) await fs.rm(outputRoot, { recursive: true, force: true });
+    throw error;
   }
-  const completeReport = { ...report, artifacts };
-  await fs.writeFile(path.join(outputRoot, 'm56-synthetic-harness.json'), stableJson(completeReport), 'utf8');
-  return completeReport;
+}
+
+async function assertOutputDirectoryAvailable(outputRoot) {
+  try {
+    const stat = await fs.stat(outputRoot);
+    if (!stat.isDirectory()) throw new Error(`M56 synthetic harness: output path is not a directory: ${outputRoot}`);
+    const entries = await fs.readdir(outputRoot);
+    if (entries.length > 0) throw new Error(`M56 synthetic harness: output directory must be empty: ${outputRoot}`);
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+}
+
+async function runFinalCleanup(driver, cleanupState) {
+  if (cleanupState.attempted) return cleanupState;
+  cleanupState.attempted = true;
+  try {
+    const result = await invoke(driver, 'cleanup', { scope: 'harness-final' });
+    cleanupState.completed = isRecord(result) && result.completed === true;
+    if (!cleanupState.completed) cleanupState.error = 'driver final cleanup did not complete';
+  } catch (error) {
+    cleanupState.completed = false;
+    cleanupState.error = String(error);
+  }
+  if (cleanupState.completed) cleanupState.finalDriverCleanup = true;
+  return cleanupState;
 }
 
 export async function runSyntheticHarness({
@@ -471,11 +559,13 @@ export async function runSyntheticHarness({
 } = {}) {
   if (mode === 'candidate' || arguments[0]?.candidate === true) throw new Error('M56 synthetic harness cannot emit real candidate evidence');
   const loadedManifest = manifest ?? JSON.parse(await fs.readFile(path.join(ROOT, 'docs/m5.6-evidence-manifest.json'), 'utf8'));
+  if (outputRoot !== undefined) await assertOutputDirectoryAvailable(outputRoot);
   const plan = buildSyntheticPlan(loadedManifest);
   const identity = { sourceRevision, environment, toolchain: { node: '24.22.3', pnpm: '12.16.1', rust: '1.99.0', wasmBindgen: '0.2.130' } };
   const rawRows = [];
   const trace = [];
   const rowsByTuple = new Map();
+  const cleanupState = { attempted: false, completed: false };
   try {
     const grouped = new Map();
     for (const tuple of plan.workloadTuples) {
@@ -496,10 +586,34 @@ export async function runSyntheticHarness({
     for (const tuple of plan.s04Tuples) rowsByTuple.set(tuple.tupleId, await collectStandalone(tuple, driver, clock, identity, rawRows, trace));
     const summaries = [];
     for (const tuple of [...plan.workloadTuples, ...plan.s04Tuples]) summaries.push(summaryFor(tuple, rowsByTuple.get(tuple.tupleId), identity, 'synthetic-runtime-summaries'));
-    const pendingObservations = plan.s04Tuples.map((tuple) => rowsByTuple.get(tuple.tupleId).find((row) => row.phase === 'measured'))
-      .map((row) => ({ tupleId: row.tupleId, ...row.pendingState, sourceRevision, environment, synthetic: true }));
-    const cleanup = await invoke(driver, 'cleanup', { scope: 'harness-final' });
-    if (!isRecord(cleanup) || cleanup.completed !== true) throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-CLEANUP', 'driver final cleanup did not complete');
+    const pendingObservations = plan.s04Tuples.map((tuple) => {
+      const measured = rowsByTuple.get(tuple.tupleId).filter((row) => row.phase === 'measured').sort((left, right) => left.trialIndex - right.trialIndex);
+      const first = measured[0];
+      const observations = measured.map((row) => ({
+        observationId: `${row.tupleId}-trial-${row.trialIndex}`,
+        trialIndex: row.trialIndex,
+        rawRowId: row.rawRowId,
+        observationLink: row.rawRowLink,
+        state: row.pendingState.state,
+        hasPendingWork: row.pendingState.hasPendingWork,
+        batchDepth: row.pendingState.batchDepth,
+        before: clone(row.pendingState.before),
+        after: clone(row.pendingState.after),
+        beforeAfterStatePreserved: row.pendingState.beforeAfterStatePreserved,
+        pending_queue_depth: row.pendingState.pending_queue_depth,
+      }));
+      return {
+        tupleId: tuple.tupleId,
+        artifactId: 'synthetic-authoritative-observations',
+        rawRowIds: measured.map((row) => row.rawRowId),
+        observations,
+        ...clone(first.pendingState),
+        sourceRevision,
+        environment,
+        synthetic: true,
+      };
+    });
+    await runFinalCleanup(driver, cleanupState);
     const report = {
       synthetic: true,
       syntheticSchema: SYNTHETIC_SCHEMA,
@@ -523,19 +637,22 @@ export async function runSyntheticHarness({
       summaries,
       pendingObservations,
       executionTrace: trace,
-      cleanup: { completed: true, finalDriverCleanup: true, temporaryRoots: [] },
+      cleanup: { ...cleanupState, temporaryRoots: [] },
     };
+    if (!report.cleanup.completed) report.cleanup.reason = 'primary synthetic result retained despite final cleanup failure';
     const payloads = {
       'synthetic-raw-rows.json': { artifactId: 'synthetic-runtime-rows', role: 'synthetic-runtime-rows', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, rows: rawRows },
       'synthetic-summaries.json': { artifactId: 'synthetic-runtime-summaries', role: 'synthetic-runtime-summaries', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, summaries },
-      'synthetic-authoritative-observations.json': { artifactId: 'synthetic-authoritative-observations', role: 'synthetic-authoritative-observations', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, observations: pendingObservations },
+      'synthetic-authoritative-observations.json': { artifactId: 'synthetic-authoritative-observations', role: 'synthetic-authoritative-observations', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, rows: rawRows.filter((row) => row.shortId === 'S04'), observations: pendingObservations },
       'synthetic-execution-trace.json': { artifactId: 'synthetic-execution-trace', role: 'synthetic-execution-trace', syntheticSchema: SYNTHETIC_SCHEMA, sourceRevision, events: trace },
     };
     const written = outputRoot === undefined ? report : await writeArtifacts(outputRoot, report, payloads);
     return { report: written, exitCode: 0, plan };
   } catch (error) {
-    if (error instanceof SyntheticOutcome) return { report: outcomeReport(error, sourceRevision, environment), exitCode: SYNTHETIC_EXIT[error.outcome], plan };
-    throw error;
+    await runFinalCleanup(driver, cleanupState);
+    if (error instanceof SyntheticOutcome) return { report: outcomeReport(error, sourceRevision, environment, cleanupState), exitCode: SYNTHETIC_EXIT[error.outcome], plan };
+    const unexpected = new SyntheticOutcome('validator_error', 'M56-SYNTH-E-UNEXPECTED', String(error));
+    return { report: outcomeReport(unexpected, sourceRevision, environment, cleanupState), exitCode: SYNTHETIC_EXIT.validator_error, plan };
   }
 }
 

@@ -60,6 +60,7 @@ function defaultFsApi() {
   return {
     readFile: (filePath) => fs.readFileSync(filePath, 'utf8'),
     stat: (filePath) => fs.statSync(filePath),
+    lstat: (filePath) => fs.lstatSync(filePath),
   };
 }
 
@@ -102,13 +103,30 @@ function validateManifest(manifest) {
   return { rows: new Map(rows.map((row) => [row.shortId, row])), tuples };
 }
 
-function fileExists(fsApi, filePath) {
+function inspectFile(fsApi, filePath, { executable = false } = {}) {
   try {
-    const stat = fsApi.stat(filePath);
-    return typeof stat.isFile !== 'function' || stat.isFile();
+    const stat = typeof fsApi.lstat === 'function' ? fsApi.lstat(filePath) : fsApi.stat(filePath);
+    if (typeof stat.isSymbolicLink === 'function' && stat.isSymbolicLink()) return { present: false, diagnostic: 'path is a symbolic-link shim' };
+    if (typeof stat.isFile !== 'function' || !stat.isFile()) return { present: false, diagnostic: 'path is not a regular file' };
+    if (executable && typeof stat.mode === 'number' && (stat.mode & 0o111) === 0) return { present: false, diagnostic: 'file is not executable' };
+    return { present: true };
   } catch {
-    return false;
+    return { present: false, diagnostic: 'file is unavailable' };
   }
+}
+
+function fileExists(fsApi, filePath) {
+  return inspectFile(fsApi, filePath).present;
+}
+
+function trustedExecutable(fsApi, requested) {
+  const candidates = path.isAbsolute(requested)
+    ? [requested]
+    : String(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((directory) => path.join(directory, requested));
+  for (const candidate of candidates) {
+    if (inspectFile(fsApi, candidate, { executable: true }).present) return candidate;
+  }
+  return undefined;
 }
 
 function probeCommand(commandRunner, id, command, expected, parser = versionFrom) {
@@ -125,8 +143,72 @@ function probeCommand(commandRunner, id, command, expected, parser = versionFrom
   return { id, executable: command, status: 'available', expected, observed, output: observedText };
 }
 
-function browserParser(text) {
-  return String(text).match(/(?:Chrome|Chromium)\s+(\d+\.\d+\.\d+(?:\.\d+)?)/)?.[1] ?? versionFrom(text);
+function probeTrustedCommand(fsApi, commandRunner, id, requested, expected) {
+  const executable = trustedExecutable(fsApi, requested);
+  if (executable === undefined) return { id, executable: requested, status: 'unavailable', expected, observed: null, diagnostic: `${id} executable is not a trusted regular file; probe skipped` };
+  return probeCommand(commandRunner, id, executable, expected);
+}
+
+function plistString(xml, key) {
+  return String(xml).match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`))?.[1];
+}
+
+function chromeInfoPlistPath(executable) {
+  const marker = executable.indexOf('.app/');
+  return marker === -1 ? undefined : `${executable.slice(0, marker + '.app'.length)}/Contents/Info.plist`;
+}
+
+function inspectMacChrome(fsApi, executable) {
+  const executableFile = inspectFile(fsApi, executable, { executable: true });
+  if (!executableFile.present) return { id: 'chrome', executable, status: 'unavailable', observed: null, diagnostic: `Chrome executable unavailable: ${executableFile.diagnostic}` };
+  const infoPath = chromeInfoPlistPath(executable);
+  if (infoPath === undefined) return { id: 'chrome', executable, status: 'unavailable', observed: null, diagnostic: 'Chrome bundle Info.plist path could not be derived' };
+  let plist;
+  try {
+    plist = fsApi.readFile(infoPath);
+  } catch (error) {
+    return { id: 'chrome', executable, metadataSource: infoPath, status: 'unavailable', observed: null, diagnostic: `Chrome bundle metadata unavailable: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  const observed = plistString(plist, 'CFBundleShortVersionString') ?? plistString(plist, 'CFBundleVersion');
+  if (observed === undefined) return { id: 'chrome', executable, metadataSource: infoPath, status: 'unavailable', observed: null, diagnostic: 'Chrome bundle metadata has no version' };
+  return { id: 'chrome', executable, metadataSource: infoPath, status: 'available', observed, launched: false };
+}
+
+function inspectLinuxChrome(fsApi, executable) {
+  const inspected = path.isAbsolute(executable) ? inspectFile(fsApi, executable, { executable: true }) : undefined;
+  return {
+    id: 'chrome',
+    executable,
+    status: 'unavailable',
+    observed: null,
+    metadataSource: 'not-verified',
+    inspected: inspected?.present ?? false,
+    launched: false,
+    diagnostic: 'Linux browser version metadata is unavailable without executing a browser; launch skipped',
+  };
+}
+
+function bindingKey(relativePath) {
+  const slash = relativePath.lastIndexOf('/');
+  const directory = slash === -1 ? '' : relativePath.slice(0, slash);
+  const basename = relativePath.slice(slash + 1);
+  if (basename.endsWith('.js')) return `${directory}/${basename.slice(0, -'.js'.length)}`;
+  if (basename.endsWith('_bg.wasm')) return `${directory}/${basename.slice(0, -'_bg.wasm'.length)}`;
+  return undefined;
+}
+
+function findBrowserBindingPairs(inspectedPaths) {
+  const pairs = new Map();
+  for (const entry of inspectedPaths) {
+    if (!entry.present || !entry.path.includes('browser-bindgen')) continue;
+    const key = bindingKey(entry.path);
+    if (key === undefined) continue;
+    const pair = pairs.get(key) ?? {};
+    if (entry.path.endsWith('.js')) pair.js = entry.path;
+    if (entry.path.endsWith('_bg.wasm')) pair.wasm = entry.path;
+    pairs.set(key, pair);
+  }
+  return [...pairs.values()].filter((pair) => pair.js !== undefined && pair.wasm !== undefined);
 }
 
 function buildCoverage(rows, tuples, capabilities) {
@@ -181,14 +263,14 @@ export function runReadiness({
       ['cargo', executables.cargo ?? 'cargo', resolvedPins.rust],
       ['wasm-bindgen-cli', executables.wasmBindgen ?? 'wasm-bindgen', resolvedPins.wasmBindgen],
     ];
-    const capabilities = Object.fromEntries(commandSpecs.map(([id, executable, expected]) => [id === 'wasm-bindgen-cli' ? 'wasm-bindgen-cli' : id, probeCommand(commandRunner, id, executable, expected)]));
+    const capabilities = Object.fromEntries(commandSpecs.map(([id, executable, expected]) => [id, probeTrustedCommand(fsApi, commandRunner, id, executable, expected)]));
     const chromeExecutable = executables.chrome ?? (platform === 'darwin' ? DEFAULT_CHROME : 'chromium');
-    if (platform === 'darwin' && !fileExists(fsApi, chromeExecutable)) capabilities.chrome = { id: 'chrome', executable: chromeExecutable, status: 'unavailable', observed: null, diagnostic: 'Chrome executable is not a regular file' };
-    else capabilities.chrome = probeCommand(commandRunner, 'chrome', chromeExecutable, undefined, browserParser);
+    capabilities.chrome = platform === 'darwin' ? inspectMacChrome(fsApi, chromeExecutable) : inspectLinuxChrome(fsApi, chromeExecutable);
     const inspectedPaths = generatedPaths.map((relativePath) => ({ path: relativePath, present: fileExists(fsApi, path.join(repoRoot, relativePath)) }));
     const presentPaths = inspectedPaths.filter((entry) => entry.present).map((entry) => entry.path);
-    const hasWebBinding = presentPaths.some((entry) => entry.includes('browser-bindgen') && entry.endsWith('.js')) && presentPaths.some((entry) => entry.includes('browser-bindgen') && entry.endsWith('_bg.wasm'));
-    capabilities['generated-wasm-browser'] = { id: 'generated-wasm-browser', status: hasWebBinding ? 'available' : 'unavailable', inspectedOnly: true, loaded: false, presentPaths, searchedPaths: inspectedPaths.map((entry) => entry.path), diagnostic: hasWebBinding ? undefined : 'no complete generated browser binding pair was found' };
+    const bindingPairs = findBrowserBindingPairs(inspectedPaths);
+    const hasWebBinding = bindingPairs.length > 0;
+    capabilities['generated-wasm-browser'] = { id: 'generated-wasm-browser', status: hasWebBinding ? 'available' : 'unavailable', inspectedOnly: true, loaded: false, presentPaths, searchedPaths: inspectedPaths.map((entry) => entry.path), bindingPairs, diagnostic: hasWebBinding ? undefined : 'no complete same-directory, same-basename generated browser binding pair was found' };
     report.capabilities = capabilities;
     const unavailable = Object.values(capabilities).filter((capability) => capability.status !== 'available');
     for (const capability of unavailable) report.diagnostics.push({ code: 'M56-R-PREREQUISITE', kind: 'unavailable', capability: capability.id, message: capability.diagnostic ?? `${capability.id} is unavailable` });

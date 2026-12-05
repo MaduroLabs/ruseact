@@ -21,7 +21,10 @@
 - [x] The observed Mac has Node `24.22.3` available through the pinned
   executable, pnpm `12.16.1`, Rust/Cargo `1.99.0`, wasm-bindgen `0.2.130`,
   Chrome `158.0.8127.108`, and existing generated browser binding files; the
-  preflight records these as metadata only.
+  preflight records these as metadata only. The current PATH resolves pnpm and
+  rustc/cargo through Corepack and Rustup symlink shims, so the no-download
+  preflight skips those probes and reports readiness blocked until trusted
+  regular executables are supplied.
 - [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
   and candidate evidence collection require separate approval.
 

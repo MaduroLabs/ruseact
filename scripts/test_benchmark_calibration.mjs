@@ -134,6 +134,7 @@ assert.equal(
 );
 assert.equal(ruseactSharedSignalCycles(1), 32, "size-1 fanout has a bounded duration floor");
 assert.equal(ruseactSharedSignalCycles(10), 16, "larger fanout sizes retain the established cycle count");
+assert.equal(nativeAttributePropertyCycles(1), 640, "size-1 native attribute/property has the targeted duration floor");
 assert.equal(nativeAttributePropertyCycles(10), 32, "size-10 native attribute/property has a bounded duration floor");
 assert.equal(nativeAttributePropertyCycles(100), 16, "larger native attribute/property sizes retain the established cycle count");
 assert.equal(nativeLifecycleOperations(100), 4, "size-100 native lifecycle has a bounded duration floor");

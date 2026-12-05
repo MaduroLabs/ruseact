@@ -428,26 +428,40 @@ try {
   refreshArtifact(candidateRoot, baseline, 'raw');
 
   const wrongTrialTwoFailurePosition = clone(baseline);
-  for (const row of wrongTrialTwoFailurePosition.rawRows.filter((candidate) => ['M56-F07-W12', 'M56-F07-W13'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2)) {
-    row.control.failingBindingPosition = 999;
-    row.pairingTuple.comparableControl.failingBindingPosition = 999;
+  const wrongFailureRows = wrongTrialTwoFailurePosition.rawRows.filter((candidate) => ['M56-F07-W12', 'M56-F07-W13'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2);
+  for (const row of wrongFailureRows) {
+    row.pairingTuple = { ...row.pairingTuple, comparableControl: { ...row.pairingTuple.comparableControl, failingBindingPosition: 999 } };
+    const baselineRow = baseline.rawRows.find((candidate) => candidate.rawRowId === row.rawRowId);
+    assert.deepEqual(row.control, baselineRow.control, 'W12/W13 trial-2 mutation changes row.control');
+    assert.notStrictEqual(row.pairingTuple, baselineRow.pairingTuple, 'W12/W13 trial-2 pairingTuple is not independent');
+    assert.notStrictEqual(row.pairingTuple.comparableControl, baselineRow.pairingTuple.comparableControl, 'W12/W13 trial-2 comparableControl is not independent');
+  }
+  for (const row of wrongTrialTwoFailurePosition.rawRows.filter((candidate) => !wrongFailureRows.includes(candidate))) {
+    const baselineRow = baseline.rawRows.find((candidate) => candidate.rawRowId === row.rawRowId);
+    assert.deepEqual(row.control, baselineRow.control, 'W12/W13 non-target control changed');
+    assert.deepEqual(row.pairingTuple, baselineRow.pairingTuple, 'W12/W13 non-target pairing tuple changed');
   }
   refreshArtifact(candidateRoot, wrongTrialTwoFailurePosition, 'raw');
-  refreshArtifact(candidateRoot, wrongTrialTwoFailurePosition, 'summaries');
   assertOutcome('W12/W13 trial-2 comparable control binds to frozen rows', candidateRoot, wrongTrialTwoFailurePosition, 2, 'M56-E-PAIRING');
   refreshArtifact(candidateRoot, baseline, 'raw');
-  refreshArtifact(candidateRoot, baseline, 'summaries');
 
   const wrongPendingControl = clone(baseline);
-  for (const row of wrongPendingControl.rawRows.filter((candidate) => ['M56-F07-W10', 'M56-F07-W11'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2)) {
-    row.control.pendingWork = true;
-    row.pairingTuple.comparableControl.pendingWork = true;
+  const wrongPendingRows = wrongPendingControl.rawRows.filter((candidate) => ['M56-F07-W10', 'M56-F07-W11'].includes(candidate.workloadId) && candidate.phase === 'measured' && candidate.trialIndex === 2);
+  for (const row of wrongPendingRows) {
+    row.pairingTuple = { ...row.pairingTuple, comparableControl: { ...row.pairingTuple.comparableControl, pendingWork: true } };
+    const baselineRow = baseline.rawRows.find((candidate) => candidate.rawRowId === row.rawRowId);
+    assert.deepEqual(row.control, baselineRow.control, 'W10/W11 trial-2 mutation changes row.control');
+    assert.notStrictEqual(row.pairingTuple, baselineRow.pairingTuple, 'W10/W11 trial-2 pairingTuple is not independent');
+    assert.notStrictEqual(row.pairingTuple.comparableControl, baselineRow.pairingTuple.comparableControl, 'W10/W11 trial-2 comparableControl is not independent');
+  }
+  for (const row of wrongPendingControl.rawRows.filter((candidate) => !wrongPendingRows.includes(candidate))) {
+    const baselineRow = baseline.rawRows.find((candidate) => candidate.rawRowId === row.rawRowId);
+    assert.deepEqual(row.control, baselineRow.control, 'W10/W11 non-target control changed');
+    assert.deepEqual(row.pairingTuple, baselineRow.pairingTuple, 'W10/W11 non-target pairing tuple changed');
   }
   refreshArtifact(candidateRoot, wrongPendingControl, 'raw');
-  refreshArtifact(candidateRoot, wrongPendingControl, 'summaries');
   assertOutcome('W10/W11 pendingWork binds to frozen no-work rows', candidateRoot, wrongPendingControl, 2, 'M56-E-PAIRING');
   refreshArtifact(candidateRoot, baseline, 'raw');
-  refreshArtifact(candidateRoot, baseline, 'summaries');
 
   const bareGateSeparator = clone(baseline);
   bareGateSeparator.regressionGateOutputs[0].command = 'node scripts/validate_benchmark_results.mjs --';

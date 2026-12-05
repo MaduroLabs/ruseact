@@ -804,6 +804,10 @@ function validatePairExecutionEvidence(memberGroups, memberShortIds, pairId, con
         ? (trialIndex % 2 === 1 ? ['reset', 'W14', 'reset', 'W15', 'reset', 'W16'] : ['reset', 'W14', 'reset', 'W16', 'reset', 'W15'])
         : (trialIndex % 2 === 1 ? ['reset', memberShortIds[0], 'reset', memberShortIds[1]] : ['reset', memberShortIds[1], 'reset', memberShortIds[0]]);
       const rows = measuredGroups.map((group) => group[index]);
+      if (pairId === 'W10/W11' || pairId === 'W12/W13') for (const row of rows) {
+        const expected = comparableControlForGroup([row], pairId, contract);
+        requireEvidence(isRecord(row.pairingTuple?.comparableControl) && equalJson(row.pairingTuple.comparableControl, expected), contract, 'PAIRING', `candidate ${pairId} measured trial ${trialIndex} comparable control is not bound to its frozen workload row`);
+      }
       const checkpointIds = [];
       for (const row of rows) {
         requireEvidence(isRecord(row.pairExecution) && row.pairExecution.trialIndex === trialIndex, contract, 'PAIRING', `candidate ${pairId} paired trial execution provenance is missing or misindexed`);

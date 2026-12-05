@@ -11,36 +11,49 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(path.join(root, 'docs/m5.6-evidence-manifest.json'), 'utf8'));
-const pins = { node: '24.22.3', pnpm: '12.16.1', rust: '1.99.0', wasmBindgen: '0.2.130' };
+const pins = { node: process.version.replace(/^v/, ''), pnpm: '12.16.1', rust: '1.99.0', wasmBindgen: '0.2.130' };
+const homeDirectory = '/home/fake';
 const executables = {
   node: '/fake/node',
-  pnpm: '/fake/pnpm',
-  rustc: '/fake/rustc',
-  cargo: '/fake/cargo',
-  wasmBindgen: '/fake/wasm-bindgen',
+  pnpm: '/fake/pnpm-corepack-shim',
+  rustc: '/fake/rustc-rustup-shim',
+  cargo: '/fake/cargo-rustup-shim',
+  wasmBindgen: '/home/fake/.cargo/bin/wasm-bindgen',
   chrome: '/fake/Google Chrome.app/Contents/MacOS/Google Chrome',
 };
 const chromeInfoPath = '/fake/Google Chrome.app/Contents/Info.plist';
 const chromeInfo = '<key>CFBundleShortVersionString</key><string>158.0.8127.108</string>';
+const pnpmInfoPath = `${homeDirectory}/.cache/node/corepack/v1/pnpm/${pins.pnpm}/package.json`;
+const rustcPath = `${homeDirectory}/.rustup/toolchains/${pins.rust}-aarch64-apple-darwin/bin/rustc`;
+const cargoPath = `${homeDirectory}/.rustup/toolchains/${pins.rust}-aarch64-apple-darwin/bin/cargo`;
+const wasmBindgenPath = executables.wasmBindgen;
 const generatedPaths = [
   'target/m5.6-browser-bindgen/ruseact_wasm.js',
   'target/m5.6-browser-bindgen/ruseact_wasm_bg.wasm',
 ];
+const nativeMagic = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 
-function fakeFs(presentPaths = generatedPaths, { nonFiles = [], symlinks = [] } = {}) {
+function fakeFs(presentPaths = generatedPaths, { nonFiles = [], symlinks = [], nlinks = {}, readOverrides = {} } = {}) {
   const files = new Set(presentPaths.map((entry) => path.join('/repo', entry)));
-  for (const executable of Object.values(executables)) files.add(executable);
-  files.add(executables.chrome);
-  files.add('/fake/chromium');
+  [executables.node, executables.chrome, rustcPath, cargoPath, wasmBindgenPath].forEach((entry) => files.add(entry));
   const nonFileSet = new Set(nonFiles);
   const symlinkSet = new Set(symlinks);
   return {
     readFile: (filePath) => {
+      if (readOverrides[filePath] !== undefined) return readOverrides[filePath];
       if (filePath === chromeInfoPath) return chromeInfo;
-      throw new Error('test pins are injected');
+      if (filePath === pnpmInfoPath) return JSON.stringify({ name: 'pnpm', version: pins.pnpm });
+      throw new Error('test metadata is not supplied');
+    },
+    readFileBytes: (filePath) => {
+      if (readOverrides[filePath] !== undefined) return readOverrides[filePath];
+      if (filePath === rustcPath || filePath === cargoPath || filePath === wasmBindgenPath) return nativeMagic;
+      throw new Error(`missing bytes ${filePath}`);
     },
     stat: (filePath) => {
-      if (files.has(filePath) || symlinkSet.has(filePath) || nonFileSet.has(filePath)) return { isFile: () => !nonFileSet.has(filePath), isSymbolicLink: () => symlinkSet.has(filePath), mode: 0o755 };
+      if (files.has(filePath) || symlinkSet.has(filePath) || nonFileSet.has(filePath)) {
+        return { isFile: () => !nonFileSet.has(filePath), isSymbolicLink: () => symlinkSet.has(filePath), mode: 0o755, nlink: nlinks[filePath] ?? 1 };
+      }
       const error = new Error(`missing ${filePath}`);
       error.code = 'ENOENT';
       throw error;
@@ -48,20 +61,10 @@ function fakeFs(presentPaths = generatedPaths, { nonFiles = [], symlinks = [] } 
   };
 }
 
-function fakeCommands(overrides = {}, calls = []) {
-  const outputs = {
-    '/fake/node': 'v24.22.3\n',
-    '/fake/pnpm': '12.16.1\n',
-    '/fake/rustc': 'rustc 1.99.0 (fake)\n',
-    '/fake/cargo': 'cargo 1.99.0 (fake)\n',
-    '/fake/wasm-bindgen': 'wasm-bindgen 0.2.130\n',
-    ...overrides,
-  };
-  return (command, args) => {
+function fakeCommands(calls = []) {
+  return (command) => {
     calls.push(command);
-    assert.deepEqual(args, ['--version']);
-    if (outputs[command] === undefined) return { status: 127, stdout: '', stderr: 'not found' };
-    return { status: 0, stdout: outputs[command], stderr: '' };
+    throw new Error(`prohibited launcher invocation: ${command}`);
   };
 }
 
@@ -72,6 +75,7 @@ function run(overrides = {}) {
     pins,
     platform: 'darwin',
     arch: 'arm64',
+    homeDirectory,
     fsApi: fakeFs(),
     commandRunner: fakeCommands(),
     executables,
@@ -86,29 +90,41 @@ assert.equal(ready.report.readiness, 'preflight-only');
 assert.equal(ready.report.readinessSchema, READINESS_SCHEMA);
 assert.equal(ready.report.status, 'ready');
 assert.equal(ready.report.runtimeQualified, false);
+assert.equal(ready.report.runtimeStatus, 'unverified');
 assert.equal(ready.report.candidateEvidenceEmitted, false);
 assert.equal(ready.report.coverage.length, 28);
 assert.equal(ready.report.coverage.filter((entry) => entry.status === 'ready').length, 28);
 assert.equal(ready.report.coverage.filter((entry) => entry.shortId === 'S04').length, 12);
+assert.equal(ready.report.capabilities.node.observed, pins.node);
+assert.equal(ready.report.capabilities.pnpm.observed, pins.pnpm);
+assert.equal(ready.report.capabilities.rustc.observed, null);
 assert.equal(ready.report.capabilities['generated-wasm-browser'].inspectedOnly, true);
 assert.equal(ready.report.capabilities['generated-wasm-browser'].loaded, false);
 assert.deepEqual(ready.report.capabilities['generated-wasm-browser'].bindingPairs, [{ js: generatedPaths[0], wasm: generatedPaths[1] }]);
 assert.equal(ready.report.capabilities.chrome.metadataSource, chromeInfoPath);
-assert.equal(ready.report.notVerified.includes('runtime-driver-execution'), true);
+assert.equal(ready.report.coverage.find((entry) => entry.shortId === 'W01').runtimeObligations.executionMode, 'automatic');
+assert.equal(ready.report.coverage.find((entry) => entry.shortId === 'W08').runtimeObligations.reset.oddMeasuredTrial[1], 'W08');
+assert.deepEqual(ready.report.coverage.find((entry) => entry.shortId === 'W14').runtimeObligations.triad.members, ['M56-F07-W14', 'M56-F07-W15', 'M56-F07-W16']);
+assert.equal(ready.report.coverage.find((entry) => entry.id === 'M56-S04-S16-IDLE-BD0').runtimeObligations.expectedObservation.before.batchDepth, 0);
+assert.equal(ready.report.coverage.find((entry) => entry.shortId === 'W01').runtimeStatus, 'unverified');
 
-const browserCalls = [];
-run({ commandRunner: fakeCommands({}, browserCalls) });
-assert.equal(browserCalls.some((command) => /chrome|chromium/i.test(command)), false);
+const launcherCalls = [];
+run({ commandRunner: fakeCommands(launcherCalls) });
+assert.deepEqual(launcherCalls, []);
 
-const versionMismatch = run({ commandRunner: fakeCommands({ '/fake/node': 'v22.23.2\n' }) });
+const versionMismatch = run({ pins: { ...pins, node: '22.23.2' } });
 assert.equal(versionMismatch.exitCode, 3);
-assert.equal(versionMismatch.report.status, 'blocked');
 assert.equal(versionMismatch.report.capabilities.node.status, 'unavailable');
 assert.match(versionMismatch.report.diagnostics.find((entry) => entry.capability === 'node').message, /version mismatch/);
 
-const missingTool = run({ commandRunner: fakeCommands({ '/fake/wasm-bindgen': undefined }) });
-assert.equal(missingTool.exitCode, 3);
-assert.equal(missingTool.report.capabilities['wasm-bindgen-cli'].status, 'unavailable');
+const missingPnpmMetadata = run({ fsApi: fakeFs(generatedPaths, { readOverrides: { [pnpmInfoPath]: '{"name":"pnpm","version":"12.26.0"}' } }) });
+assert.equal(missingPnpmMetadata.exitCode, 3);
+assert.equal(missingPnpmMetadata.report.capabilities.pnpm.status, 'unavailable');
+
+const malformedPins = run({ pins: { ...pins, pnpm: '' } });
+assert.equal(malformedPins.exitCode, 2);
+assert.equal(malformedPins.report.status, 'invalid');
+assert.equal(malformedPins.report.diagnostics[0].code, 'M56-R-PINS');
 
 const missingBindings = run({ fsApi: fakeFs([]) });
 assert.equal(missingBindings.exitCode, 3);
@@ -127,25 +143,29 @@ const wrongType = run({ fsApi: fakeFs(generatedPaths, { nonFiles: ['/repo/target
 assert.equal(wrongType.exitCode, 3);
 assert.equal(wrongType.report.capabilities['generated-wasm-browser'].status, 'unavailable');
 
-const unsafeCalls = [];
-const unsafeExecutables = { ...executables, pnpm: '/fake/pnpm-corepack-shim', rustc: '/fake/rustc-rustup-shim', cargo: '/fake/cargo-rustup-shim' };
-const unsafe = run({
-  executables: unsafeExecutables,
-  fsApi: fakeFs(generatedPaths, { symlinks: [unsafeExecutables.pnpm, unsafeExecutables.rustc, unsafeExecutables.cargo] }),
-  commandRunner: fakeCommands({}, unsafeCalls),
+const regularWrapperCalls = [];
+const regularWrapperPath = '/fake/wasm-bindgen-wrapper';
+const regularWrapper = run({
+  executables: { ...executables, wasmBindgen: regularWrapperPath },
+  fsApi: fakeFs(generatedPaths, { readOverrides: { [regularWrapperPath]: Buffer.from('#!/bin/sh\n# wrapper\n') } }),
+  commandRunner: fakeCommands(regularWrapperCalls),
 });
-assert.equal(unsafe.exitCode, 3);
-assert.equal(unsafe.report.capabilities.pnpm.status, 'unavailable');
-assert.equal(unsafe.report.capabilities.rustc.status, 'unavailable');
-assert.equal(unsafe.report.capabilities.cargo.status, 'unavailable');
-assert.equal(unsafeCalls.includes(unsafeExecutables.pnpm), false);
-assert.equal(unsafeCalls.includes(unsafeExecutables.rustc), false);
-assert.equal(unsafeCalls.includes(unsafeExecutables.cargo), false);
+assert.equal(regularWrapper.exitCode, 3);
+assert.equal(regularWrapper.report.capabilities['wasm-bindgen-cli'].status, 'unavailable');
+assert.deepEqual(regularWrapperCalls, []);
 
-const malformedPins = run({ pins: { ...pins, pnpm: '' } });
-assert.equal(malformedPins.exitCode, 2);
-assert.equal(malformedPins.report.status, 'invalid');
-assert.equal(malformedPins.report.diagnostics[0].code, 'M56-R-PINS');
+const hardlinkCalls = [];
+const hardlinkLike = run({
+  fsApi: fakeFs(generatedPaths, { nlinks: { [wasmBindgenPath]: 2 } }),
+  commandRunner: fakeCommands(hardlinkCalls),
+});
+assert.equal(hardlinkLike.exitCode, 3);
+assert.match(hardlinkLike.report.capabilities['wasm-bindgen-cli'].diagnostic, /hard links/);
+assert.deepEqual(hardlinkCalls, []);
+
+const malformedChrome = run({ fsApi: fakeFs(generatedPaths, { readOverrides: { [chromeInfoPath]: '<key>CFBundleShortVersionString</key><string>not-a-version</string>' } }) });
+assert.equal(malformedChrome.exitCode, 3);
+assert.equal(malformedChrome.report.capabilities.chrome.status, 'unavailable');
 
 const incompleteManifest = structuredClone(manifest);
 incompleteManifest.m56F07WorkloadMatrix.rows = incompleteManifest.m56F07WorkloadMatrix.rows.filter((row) => row.shortId !== 'W16');
@@ -158,11 +178,13 @@ const unsupportedPlatform = run({ platform: 'win32', arch: 'x64' });
 assert.equal(unsupportedPlatform.exitCode, 2);
 assert.equal(unsupportedPlatform.report.diagnostics[0].code, 'M56-R-PLATFORM');
 
-const linux = run({ platform: 'linux', arch: 'x64', executables: { ...executables, chrome: '/fake/chromium' }, commandRunner: fakeCommands({ '/fake/chromium': 'Chromium 158.0.8127.108\n' }) });
+const linuxCalls = [];
+const linux = run({ platform: 'linux', arch: 'x64', commandRunner: fakeCommands(linuxCalls) });
 assert.equal(linux.exitCode, 3);
 assert.equal(linux.report.platform.name, 'linux');
 assert.equal(linux.report.capabilities.chrome.status, 'unavailable');
 assert.equal(linux.report.capabilities.chrome.metadataSource, 'not-verified');
 assert.equal(linux.report.capabilities.chrome.observed, null);
+assert.deepEqual(linuxCalls, []);
 
-console.log(`M56 readiness passed positive, missing, mismatch, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);
+console.log(`M56 readiness passed metadata-only, wrapper, hardlink, pair, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);

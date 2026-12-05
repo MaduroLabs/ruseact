@@ -23,8 +23,9 @@
   Chrome `158.0.8127.108`, and existing generated browser binding files; the
   preflight records these as metadata only. The current PATH resolves pnpm and
   rustc/cargo through Corepack and Rustup symlink shims, so the no-download
-  preflight skips those probes and reports readiness blocked until trusted
-  regular executables are supplied.
+  preflight never invokes those launchers: it verifies pnpm from the pinned
+  Corepack cache package metadata and Rust/Cargo from the pinned toolchain
+  binaries directly. Runtime obligations remain unverified.
 - [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
   and candidate evidence collection require separate approval.
 

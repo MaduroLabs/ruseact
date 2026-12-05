@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,10 +48,6 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function versionFrom(text) {
-  return String(text ?? '').match(/(?:^|\s|v)(\d+\.\d+\.\d+)(?:$|\s)/)?.[1];
-}
-
 function stableJson(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
@@ -59,18 +55,9 @@ function stableJson(value) {
 function defaultFsApi() {
   return {
     readFile: (filePath) => fs.readFileSync(filePath, 'utf8'),
+    readFileBytes: (filePath) => fs.readFileSync(filePath),
     stat: (filePath) => fs.statSync(filePath),
     lstat: (filePath) => fs.lstatSync(filePath),
-  };
-}
-
-function defaultCommandRunner(command, args) {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
-  return {
-    status: result.status,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-    error: result.error === undefined ? undefined : String(result.error),
   };
 }
 
@@ -100,14 +87,15 @@ function validateManifest(manifest) {
   const expectedTupleIds = frozen.authoritativeObservationTupleIds;
   if (!Array.isArray(expectedTupleIds) || expectedTupleIds.length !== 12 || tuples.length !== 12 || new Set(tuples.map((tuple) => tuple?.id)).size !== 12 || tuples.some((tuple) => !expectedTupleIds.includes(tuple?.id)) || expectedTupleIds.some((id) => !tuples.some((tuple) => tuple?.id === id))) throw new Error('M56-R-COVERAGE: authoritative observation tuples must contain the frozen twelve S04 IDs');
   if (rows.some((row) => !isRecord(row) || typeof row.id !== 'string' || typeof row.shortId !== 'string')) throw new Error('M56-R-COVERAGE: every workload row needs id and shortId');
-  return { rows: new Map(rows.map((row) => [row.shortId, row])), tuples };
+  return { rows: new Map(rows.map((row) => [row.shortId, row])), tuples, observation: matrix.authoritativeObservation };
 }
 
-function inspectFile(fsApi, filePath, { executable = false } = {}) {
+function inspectFile(fsApi, filePath, { executable = false, rejectMultiLink = false } = {}) {
   try {
     const stat = typeof fsApi.lstat === 'function' ? fsApi.lstat(filePath) : fsApi.stat(filePath);
     if (typeof stat.isSymbolicLink === 'function' && stat.isSymbolicLink()) return { present: false, diagnostic: 'path is a symbolic-link shim' };
     if (typeof stat.isFile !== 'function' || !stat.isFile()) return { present: false, diagnostic: 'path is not a regular file' };
+    if (rejectMultiLink && typeof stat.nlink === 'number' && stat.nlink !== 1) return { present: false, diagnostic: 'path has multiple hard links and is not independently verified' };
     if (executable && typeof stat.mode === 'number' && (stat.mode & 0o111) === 0) return { present: false, diagnostic: 'file is not executable' };
     return { present: true };
   } catch {
@@ -119,34 +107,58 @@ function fileExists(fsApi, filePath) {
   return inspectFile(fsApi, filePath).present;
 }
 
-function trustedExecutable(fsApi, requested) {
-  const candidates = path.isAbsolute(requested)
-    ? [requested]
-    : String(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((directory) => path.join(directory, requested));
-  for (const candidate of candidates) {
-    if (inspectFile(fsApi, candidate, { executable: true }).present) return candidate;
+function bytesHaveKnownNativeMagic(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 4) return false;
+  const magic = [...bytes.subarray(0, 4)];
+  return magic.join(',') === '127,69,76,70' || [
+    '254,237,250,206', '206,250,237,254', '254,237,250,207', '207,250,237,254',
+    '202,254,186,190', '190,186,254,202',
+  ].includes(magic.join(','));
+}
+
+function inspectNativeTool(fsApi, id, executable, expected, metadataSource) {
+  const inspected = inspectFile(fsApi, executable, { executable: true, rejectMultiLink: true });
+  if (!inspected.present) return { id, executable, status: 'unavailable', expected, observed: null, metadataSource, launched: false, diagnostic: `${id} direct executable unavailable: ${inspected.diagnostic}` };
+  try {
+    const bytes = typeof fsApi.readFileBytes === 'function' ? fsApi.readFileBytes(executable) : fsApi.readFile(executable);
+    if (!bytesHaveKnownNativeMagic(bytes)) return { id, executable, status: 'unavailable', expected, observed: null, metadataSource, launched: false, diagnostic: `${id} direct executable is not a verified native binary` };
+  } catch (error) {
+    return { id, executable, status: 'unavailable', expected, observed: null, metadataSource, launched: false, diagnostic: `${id} binary metadata unavailable: ${error instanceof Error ? error.message : String(error)}` };
   }
+  return { id, executable, status: 'available', expected, observed: null, observedVersion: false, metadataSource, launched: false, diagnostic: `${id} presence verified from direct binary metadata; version invocation skipped` };
+}
+
+function inspectNode(expected, executable) {
+  const observed = process.version.replace(/^v/, '');
+  return { id: 'node', executable, status: observed === expected ? 'available' : 'unavailable', expected, observed, observedVersion: true, metadataSource: 'process.version', launched: false, diagnostic: observed === expected ? undefined : 'node version mismatch' };
+}
+
+function corepackPnpmMetadataPath(homeDirectory, version) {
+  return path.join(homeDirectory, '.cache', 'node', 'corepack', 'v1', 'pnpm', version, 'package.json');
+}
+
+function inspectPnpm(fsApi, expected, launcher, homeDirectory) {
+  const metadataSource = corepackPnpmMetadataPath(homeDirectory, expected);
+  let metadata;
+  try {
+    metadata = JSON.parse(fsApi.readFile(metadataSource));
+  } catch (error) {
+    return { id: 'pnpm', launcher, status: 'unavailable', expected, observed: null, metadataSource, launched: false, diagnostic: `pnpm Corepack cache metadata unavailable: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  if (metadata?.name !== 'pnpm' || metadata?.version !== expected) return { id: 'pnpm', launcher, status: 'unavailable', expected, observed: metadata?.version ?? null, metadataSource, launched: false, diagnostic: 'pnpm Corepack cache metadata does not match the pinned package' };
+  return { id: 'pnpm', launcher, status: 'available', expected, observed: metadata.version, observedVersion: true, metadataSource, launched: false, diagnostic: 'pnpm package metadata verified; launcher invocation skipped' };
+}
+
+function rustTargetTriple(platform, arch) {
+  if (platform === 'darwin' && arch === 'arm64') return 'aarch64-apple-darwin';
+  if (platform === 'darwin' && arch === 'x64') return 'x86_64-apple-darwin';
+  if (platform === 'linux' && arch === 'arm64') return 'aarch64-unknown-linux-gnu';
+  if (platform === 'linux' && arch === 'x64') return 'x86_64-unknown-linux-gnu';
   return undefined;
 }
 
-function probeCommand(commandRunner, id, command, expected, parser = versionFrom) {
-  let result;
-  try {
-    result = commandRunner(command, ['--version']);
-  } catch (error) {
-    return { id, executable: command, status: 'unavailable', expected, observed: null, diagnostic: String(error) };
-  }
-  const observedText = `${result.stdout ?? ''}`.trim();
-  const observed = parser(observedText);
-  if (result.status !== 0 || observed === undefined) return { id, executable: command, status: 'unavailable', expected, observed, output: observedText, diagnostic: result.error ?? `${id} --version failed` };
-  if (expected !== undefined && observed !== expected) return { id, executable: command, status: 'unavailable', expected, observed, output: observedText, diagnostic: `${id} version mismatch` };
-  return { id, executable: command, status: 'available', expected, observed, output: observedText };
-}
-
-function probeTrustedCommand(fsApi, commandRunner, id, requested, expected) {
-  const executable = trustedExecutable(fsApi, requested);
-  if (executable === undefined) return { id, executable: requested, status: 'unavailable', expected, observed: null, diagnostic: `${id} executable is not a trusted regular file; probe skipped` };
-  return probeCommand(commandRunner, id, executable, expected);
+function rustToolchainExecutable(homeDirectory, version, target, tool) {
+  return path.join(homeDirectory, '.rustup', 'toolchains', `${version}-${target}`, 'bin', tool);
 }
 
 function plistString(xml, key) {
@@ -171,6 +183,7 @@ function inspectMacChrome(fsApi, executable) {
   }
   const observed = plistString(plist, 'CFBundleShortVersionString') ?? plistString(plist, 'CFBundleVersion');
   if (observed === undefined) return { id: 'chrome', executable, metadataSource: infoPath, status: 'unavailable', observed: null, diagnostic: 'Chrome bundle metadata has no version' };
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(observed)) return { id: 'chrome', executable, metadataSource: infoPath, status: 'unavailable', observed, diagnostic: 'Chrome bundle version metadata is malformed' };
   return { id: 'chrome', executable, metadataSource: infoPath, status: 'available', observed, launched: false };
 }
 
@@ -211,16 +224,56 @@ function findBrowserBindingPairs(inspectedPaths) {
   return [...pairs.values()].filter((pair) => pair.js !== undefined && pair.wasm !== undefined);
 }
 
-function buildCoverage(rows, tuples, capabilities) {
+function runtimeObligations(row) {
+  const obligations = {
+    executionMode: row.executionMode,
+    fixture: row.fixture,
+    sizes: row.sizes,
+    controlValues: row.controlValues ?? {},
+    metricIds: row.metricIds ?? (row.metricId === undefined ? [] : [row.metricId]),
+    boundary: row.boundaries ?? row.boundary ?? null,
+    assertions: row.assertions ?? [],
+  };
+  if (row.pairedRowIds?.length > 0) obligations.pairedRows = row.pairedRowIds;
+  if (row.reset !== undefined) obligations.reset = row.reset;
+  if (row.triad !== undefined) obligations.triad = row.triad;
+  if (row.comparison_group !== undefined) obligations.comparisonGroup = row.comparison_group;
+  if (row.fixture_tuple !== undefined) obligations.fixtureTuple = row.fixture_tuple;
+  return obligations;
+}
+
+function buildCoverage(rows, tuples, observation, capabilities) {
   const statusFor = () => {
     const missingCapabilities = REQUIRED_CAPABILITIES.filter((id) => capabilities[id]?.status !== 'available');
-    return { status: missingCapabilities.length === 0 ? 'ready' : 'blocked', requiredCapabilities: REQUIRED_CAPABILITIES.slice(), missingCapabilities };
+    const status = missingCapabilities.length === 0 ? 'ready' : 'blocked';
+    return {
+      status,
+      hostFloorStatus: status,
+      requiredCapabilities: REQUIRED_CAPABILITIES.slice(),
+      missingCapabilities,
+      runtimeStatus: 'unverified',
+      runtimeQualified: false,
+    };
   };
   const workloadCoverage = WORKLOAD_IDS.map((shortId) => {
     const row = rows.get(shortId);
-    return { id: row.id, shortId, kind: 'workload', executionMode: row.executionMode, layer: row.layer, ...statusFor() };
+    return { id: row.id, shortId, kind: 'workload', layer: row.layer, runtimeObligations: runtimeObligations(row), ...statusFor() };
   });
-  const observationCoverage = tuples.map((tuple) => ({ id: tuple.id, shortId: 'S04', kind: 'authoritative-observation', fixtureSize: tuple.fixtureSize, ...statusFor() }));
+  const observationCoverage = tuples.map((tuple) => ({
+    id: tuple.id,
+    shortId: 'S04',
+    kind: 'authoritative-observation',
+    fixtureSize: tuple.fixtureSize,
+    runtimeObligations: {
+      executionMode: observation.executionMode,
+      metricId: observation.metricId,
+      domain: observation.domain,
+      layer: observation.layer,
+      expectedObservation: tuple.expectedObservation,
+      expectedFields: observation.expectedObservation?.fields ?? ['hasPendingWork', 'batchDepth'],
+    },
+    ...statusFor(),
+  }));
   return [...workloadCoverage, ...observationCoverage];
 }
 
@@ -230,16 +283,17 @@ export function runReadiness({
   platform = process.platform,
   arch = process.arch,
   fsApi = defaultFsApi(),
-  commandRunner = defaultCommandRunner,
   pins,
   executables = {},
   generatedPaths = DEFAULT_GENERATED_PATHS,
+  homeDirectory = os.homedir(),
 } = {}) {
   const report = {
     readiness: 'preflight-only',
     readinessSchema: READINESS_SCHEMA,
     source: 'manifest-and-host-preflight',
     runtimeQualified: false,
+    runtimeStatus: 'unverified',
     candidateEvidenceEmitted: false,
     platform: { name: platform, arch },
     diagnostics: [],
@@ -256,14 +310,21 @@ export function runReadiness({
     const resolvedPins = pins ?? readPins(repoRoot, fsApi);
     if (!isRecord(resolvedPins) || !['node', 'pnpm', 'rust', 'wasmBindgen'].every((key) => typeof resolvedPins[key] === 'string' && resolvedPins[key].length > 0)) throw new Error('M56-R-PINS: repository pins are incomplete');
     report.pins = resolvedPins;
-    const commandSpecs = [
-      ['node', executables.node ?? process.execPath, resolvedPins.node],
-      ['pnpm', executables.pnpm ?? 'pnpm', resolvedPins.pnpm],
-      ['rustc', executables.rustc ?? 'rustc', resolvedPins.rust],
-      ['cargo', executables.cargo ?? 'cargo', resolvedPins.rust],
-      ['wasm-bindgen-cli', executables.wasmBindgen ?? 'wasm-bindgen', resolvedPins.wasmBindgen],
-    ];
-    const capabilities = Object.fromEntries(commandSpecs.map(([id, executable, expected]) => [id, probeTrustedCommand(fsApi, commandRunner, id, executable, expected)]));
+    const target = rustTargetTriple(platform, arch);
+    const wasmBindgenExecutable = executables.wasmBindgen ?? path.join(homeDirectory, '.cargo', 'bin', 'wasm-bindgen');
+    const rustcExecutable = target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'rustc');
+    const cargoExecutable = target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'cargo');
+    const capabilities = {
+      node: inspectNode(resolvedPins.node, executables.node ?? process.execPath),
+      pnpm: inspectPnpm(fsApi, resolvedPins.pnpm, executables.pnpm ?? 'Corepack launcher skipped', homeDirectory),
+      rustc: rustcExecutable === undefined
+        ? { id: 'rustc', status: 'unavailable', expected: resolvedPins.rust, observed: null, launched: false, diagnostic: 'No supported pinned Rust target is known; Rustup launcher skipped' }
+        : { ...inspectNativeTool(fsApi, 'rustc', rustcExecutable, resolvedPins.rust, 'rustup toolchain directory metadata'), launcher: path.join(homeDirectory, '.cargo', 'bin', 'rustc') },
+      cargo: cargoExecutable === undefined
+        ? { id: 'cargo', status: 'unavailable', expected: resolvedPins.rust, observed: null, launched: false, diagnostic: 'No supported pinned Cargo target is known; Rustup launcher skipped' }
+        : { ...inspectNativeTool(fsApi, 'cargo', cargoExecutable, resolvedPins.rust, 'rustup toolchain directory metadata'), launcher: path.join(homeDirectory, '.cargo', 'bin', 'cargo') },
+      'wasm-bindgen-cli': inspectNativeTool(fsApi, 'wasm-bindgen-cli', wasmBindgenExecutable, resolvedPins.wasmBindgen, 'direct local binary metadata'),
+    };
     const chromeExecutable = executables.chrome ?? (platform === 'darwin' ? DEFAULT_CHROME : 'chromium');
     capabilities.chrome = platform === 'darwin' ? inspectMacChrome(fsApi, chromeExecutable) : inspectLinuxChrome(fsApi, chromeExecutable);
     const inspectedPaths = generatedPaths.map((relativePath) => ({ path: relativePath, present: fileExists(fsApi, path.join(repoRoot, relativePath)) }));
@@ -274,7 +335,7 @@ export function runReadiness({
     report.capabilities = capabilities;
     const unavailable = Object.values(capabilities).filter((capability) => capability.status !== 'available');
     for (const capability of unavailable) report.diagnostics.push({ code: 'M56-R-PREREQUISITE', kind: 'unavailable', capability: capability.id, message: capability.diagnostic ?? `${capability.id} is unavailable` });
-    report.coverage = buildCoverage(coverage.rows, coverage.tuples, capabilities);
+    report.coverage = buildCoverage(coverage.rows, coverage.tuples, coverage.observation, capabilities);
     report.status = unavailable.length === 0 ? 'ready' : 'blocked';
     report.exitCode = report.status === 'ready' ? READINESS_EXIT.ready : READINESS_EXIT.unavailable;
     return { report, exitCode: report.exitCode };
@@ -297,6 +358,7 @@ if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLTo
       readinessSchema: READINESS_SCHEMA,
       source: 'manifest-and-host-preflight',
       runtimeQualified: false,
+      runtimeStatus: 'unverified',
       candidateEvidenceEmitted: false,
       platform: { name: process.platform, arch: process.arch },
       status: 'invalid',

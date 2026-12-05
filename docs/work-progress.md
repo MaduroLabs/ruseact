@@ -2,12 +2,13 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-candidate-evidence-ingestion`
+- Branch: `feature/m5.6-runtime-harness-contract`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `3ada5d949b349afa636386deaec5420cd5628d4e`
-- Last verified on: 2026-12-04 for the M56-V-EVIDENCE/v1 synthetic and
-  candidate-ingestion implementation; runtime evidence remains unproduced and
-  tracked records have no containing documentation SHA
+- Baseline: `origin/main` at `b7b3040983eb51e39dc6fbd6dac6e7e909e0f9d2`
+- Last verified on: 2026-12-05 for the merged M56-05 candidate-ingestion
+  prerequisite; the runtime harness contract is documentation-only, runtime
+  evidence remains unproduced, and tracked records have no containing
+  documentation SHA
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 
@@ -60,6 +61,23 @@
   `24.22.3`; no runtime evidence, benchmark, or measurement harness ran.
 - [ ] The W01–W16 measurement harness still needs to be selected and reviewed;
   no benchmark command or candidate runtime evidence has run.
+
+## Current checkpoint — M56-05 runtime harness contract proposal
+
+- [x] Added `docs/m5.6-runtime-harness-contract.md`, mapping every frozen
+  W01–W16 row and all twelve S04 authoritative observation tuples to proposed
+  harness operations, boundaries, assertions, resets/interleaving, output
+  fields, provenance, cleanup, and failure classification.
+- [x] Preserved the exact two-warmup/ten-measured-trial policy, same-row p95
+  rule, VAL-08 A → B → A evidence, legacy 12-row × 3-sample separation,
+  no-self-SHA provenance, and exit-2 malformed-versus-exit-3 unavailable
+  evidence distinction. Missing required observations remain `BLOCKED`.
+- [x] Documented pinned environment/browser metadata, reusable existing
+  benchmark slices versus new adapter work, candidate versus synthetic
+  validation, and proposed commands. Proposed harness commands are not
+  delivered or run; no runtime capture or benchmark was performed.
+- [ ] Human review and a separate approval are still required before harness
+  implementation or M56-05 evidence collection.
 
 ## Main-only GitHub Flow configuration
 

@@ -2,12 +2,28 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-runtime-harness-adapter`
+- Branch: `feature/m5.6-runtime-readiness`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `f7803d4b603655aab1619c0d233ba825a7096115`
-- Last verified on: 2026-12-05 for the merged M56-05 harness contract; the
-  injected-driver synthetic adapter is under implementation, runtime evidence
-  remains unproduced, and tracked records have no containing documentation SHA
+- Baseline: `origin/main` at `4301dc6710cce4d51298a24894ef28f999f93eee`
+- Last verified on: 2026-12-05 for the merged M56-05 synthetic adapter; runtime
+  evidence remains unproduced, and tracked records have no containing
+  documentation SHA
+
+## Current checkpoint — M56-05 readiness preflight
+
+- [x] Added `scripts/m56_runtime_readiness.mjs` to validate frozen manifest
+  coverage, repository pins, host tool versions, Chrome metadata, and existing
+  generated browser binding paths without importing or executing WASM.
+- [x] Added `scripts/test_m56_runtime_readiness.mjs` with injected fake
+  filesystem/process cases for ready, missing, version-mismatch, malformed,
+  incomplete-coverage, and supported-platform outcomes across all 28 frozen
+  workload and S04 tuples.
+- [x] The observed Mac has Node `24.22.3` available through the pinned
+  executable, pnpm `12.16.1`, Rust/Cargo `1.99.0`, wasm-bindgen `0.2.130`,
+  Chrome `158.0.8127.108`, and existing generated browser binding files; the
+  preflight records these as metadata only.
+- [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
+  and candidate evidence collection require separate approval.
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 

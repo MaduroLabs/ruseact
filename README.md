@@ -1101,6 +1101,13 @@ it records no runtime measurement or performance claim and cannot emit a real
 candidate bundle. Its deterministic coverage is checked by
 `scripts/test_m56_runtime_harness.mjs`.
 
+The read-only M56-05 readiness preflight is available through
+`scripts/m56_runtime_readiness.mjs`. It checks the repository pins, records
+host executable and Chrome metadata, inspects generated browser bindings by
+filesystem metadata only, and maps all 16 workload rows plus 12 S04 tuples to
+their prerequisites. It reports unavailable or malformed prerequisites with
+stable exits and emits no runtime qualification or candidate evidence.
+
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired
 controls, batching, observer counts `0/1/2`, the

@@ -214,6 +214,52 @@ assert.match(acceptedWithCleanupFailure.report.cleanup.error, /accepted cleanup 
 assert.deepEqual(readdirSync(acceptedCleanupParent), []);
 rmSync(acceptedCleanupParent, { recursive: true, force: true });
 
+const groupedScopedCleanupDriver = createSyntheticDriver();
+let groupedFinalCleanupCalls = 0;
+groupedScopedCleanupDriver.cleanup = (context) => {
+  if (context.scope === 'harness-final') {
+    groupedFinalCleanupCalls += 1;
+    return { completed: true };
+  }
+  if (context.pairId !== undefined) return { completed: false };
+  return { completed: true };
+};
+const groupedScopedCleanup = await runSyntheticHarness({ manifest, driver: groupedScopedCleanupDriver });
+assert.equal(groupedScopedCleanup.exitCode, 2);
+assert.equal(groupedScopedCleanup.report.outcome, 'validation_rejection');
+assert.equal(groupedScopedCleanup.report.code, 'M56-SYNTH-E-CLEANUP');
+assert.match(groupedScopedCleanup.report.reason, /scoped cleanup did not complete/);
+assert.equal(groupedScopedCleanup.report.cleanup.completed, true);
+assert.equal(groupedFinalCleanupCalls, 1);
+
+const standaloneScopedCleanupDriver = createSyntheticDriver();
+let standaloneFinalCleanupCalls = 0;
+standaloneScopedCleanupDriver.cleanup = (context) => {
+  if (context.scope === 'harness-final') {
+    standaloneFinalCleanupCalls += 1;
+    return { completed: true };
+  }
+  if (context.tupleId !== undefined) return { completed: false };
+  return { completed: true };
+};
+const standaloneScopedCleanup = await runSyntheticHarness({ manifest, driver: standaloneScopedCleanupDriver });
+assert.equal(standaloneScopedCleanup.exitCode, 2);
+assert.equal(standaloneScopedCleanup.report.outcome, 'validation_rejection');
+assert.equal(standaloneScopedCleanup.report.code, 'M56-SYNTH-E-CLEANUP');
+assert.match(standaloneScopedCleanup.report.reason, /scoped cleanup did not complete/);
+assert.equal(standaloneScopedCleanup.report.cleanup.completed, true);
+assert.equal(standaloneFinalCleanupCalls, 1);
+
+const malformedScopedCleanupDriver = createSyntheticDriver();
+malformedScopedCleanupDriver.cleanup = (context) => {
+  if (context.scope === 'harness-final') return { completed: true };
+  if (context.tupleId !== undefined) return {};
+  return { completed: true };
+};
+const malformedScopedCleanup = await runSyntheticHarness({ manifest, driver: malformedScopedCleanupDriver });
+assert.equal(malformedScopedCleanup.exitCode, 2);
+assert.equal(malformedScopedCleanup.report.code, 'M56-SYNTH-E-CLEANUP');
+
 const unavailableDriver = createSyntheticDriver();
 const originalUnavailableExecute = unavailableDriver.execute.bind(unavailableDriver);
 let unavailableSeen = false;

@@ -283,6 +283,19 @@ async function invoke(driver, method, context) {
   return await driver[method](context);
 }
 
+async function requireScopedCleanup(driver, context) {
+  let result;
+  try {
+    result = await invoke(driver, 'cleanup', context);
+  } catch (error) {
+    throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-CLEANUP', 'scoped cleanup did not complete', { scope: context.pairId !== undefined ? 'group' : 'standalone', cause: String(error) });
+  }
+  if (!isRecord(result) || result.completed !== true) {
+    throw new SyntheticOutcome('validation_rejection', 'M56-SYNTH-E-CLEANUP', 'scoped cleanup did not complete', { scope: context.pairId !== undefined ? 'group' : 'standalone' });
+  }
+  return result;
+}
+
 async function collectOne(tuple, phase, trialIndex, driver, clock, context) {
   const started = clock.now();
   let response;
@@ -452,7 +465,7 @@ async function collectGroup(group, driver, clock, identity, rawRows, trace) {
     for (const row of measuredRows) row.pairExecution = makePairExecution(members.find((tuple) => tuple.tupleId === row.tupleId), trialIndex, resetStateId, before.baselineId, checkpointId, finalReset.baselineId);
   }
   for (const rows of rowsByTuple.values()) rawRows.push(...rows);
-  await invoke(driver, 'cleanup', { pairId: members[0].pairId, size: members[0].size, metric: members[0].metric });
+  await requireScopedCleanup(driver, { pairId: members[0].pairId, size: members[0].size, metric: members[0].metric });
   return rowsByTuple;
 }
 
@@ -472,7 +485,7 @@ async function collectStandalone(tuple, driver, clock, identity, rawRows, trace)
     await reset(driver, { tupleId: tuple.tupleId, phase: 'measured', trialIndex, boundary: 'after-second-member', groupContext }, trace);
   }
   rawRows.push(...rows);
-  await invoke(driver, 'cleanup', { tupleId: tuple.tupleId });
+  await requireScopedCleanup(driver, { tupleId: tuple.tupleId });
   return rows;
 }
 

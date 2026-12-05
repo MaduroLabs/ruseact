@@ -2,11 +2,11 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-runtime-readiness`
+- Branch: `feature/m5.6-toolchain-proof`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `4301dc6710cce4d51298a24894ef28f999f93eee`
-- Last verified on: 2026-12-05 for the merged M56-05 synthetic adapter; runtime
-  evidence remains unproduced, and tracked records have no containing
+- Baseline: `origin/main` at `9a514f3f41578c428ae82855dbc42511bced6fba`
+- Last verified on: 2026-12-05 for the merged M56-05 readiness preflight;
+  runtime evidence remains unproduced, and tracked records have no containing
   documentation SHA
 
 ## Current checkpoint — M56-05 readiness preflight
@@ -30,6 +30,12 @@
   and wasm-bindgen; runtime obligations remain unverified.
 - [ ] Browser/WASM driver implementation, runtime capture, benchmark execution,
   and candidate evidence collection require separate approval.
+- [x] Added the read-only toolchain proof validator. Synthetic tests use an
+  independently declared fixture anchor plus caller-supplied opaque host and
+  provenance for identity, version, canonical assigned path, native binary,
+  SHA-256, observation freshness, replay, wrapper, wrong-local-binary, and
+  missing-proof cases; the real CLI receives no production trust anchor and
+  remains blocked at exit 3.
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 

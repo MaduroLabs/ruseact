@@ -1114,6 +1114,18 @@ retains its frozen execution-mode, control/reset/triad, or S04 observation
 obligations as explicitly unverified runtime requirements; host readiness never
 promotes them to runtime qualification.
 
+The exported toolchain proof validator accepts a separately supplied trust
+anchor only when it matches the tool identity, pinned version, opaque host
+identity, canonical assigned path, native binary SHA-256, and observation
+freshness. It also requires caller-supplied anchor provenance and verifies the
+current assigned regular binary before hashing; no launcher is invoked. The
+`scripts/m56_runtime_readiness.mjs` CLI has no approved production trust
+source, so its Rust, Cargo, and wasm-bindgen proof state remains blocked at
+exit 3; `scripts/test_m56_runtime_readiness.mjs` exercises these diagnostics
+and validation paths deterministically.
+This runtime readiness preflight remains metadata-only and reports its
+diagnostics without collecting real proof or runtime evidence.
+
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired
 controls, batching, observer counts `0/1/2`, the

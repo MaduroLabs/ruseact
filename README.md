@@ -208,7 +208,7 @@ explicit human approval and corresponding evidence. Run
 | M5.3 — Root execution coordinator | Complete; internal root-local coordinator with preserved one-pass execution |
 | M5.4 — Lifecycle and failure integration | Complete; fail-stop lifecycle, recovery guards, and cleanup failure boundaries |
 | M5.5 — Public API and observability | Complete; merged to `main`; public automatic-root surface and installed-package evidence recorded |
-| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 includes class-bound synthetic validation and candidate-bundle ingestion with frozen pairing, provenance, trial, summary, and VAL-08 checks; the proposed [M56-05 runtime harness contract](docs/m5.6-runtime-harness-contract.md) is documentation-only and runtime evidence capture has not started |
+| M5.6 — Performance and distribution validation | M56-V-EVIDENCE/v1 includes class-bound synthetic validation and candidate-bundle ingestion with frozen pairing, provenance, trial, summary, and VAL-08 checks; the [M56-05 harness contract](docs/m5.6-runtime-harness-contract.md) now has a separate injected-driver synthetic adapter and deterministic smoke test, while runtime evidence capture has not started |
 | Scheduling and execution   | Not implemented |
 | WASM integration           | M2.3 Node/WASM runtime and M2.4 hosted browser verification complete |
 | DOM renderer               | M3.1 design, M3.2–M3.5 internal path, and M4.2 public static renderer complete |
@@ -1094,8 +1094,12 @@ The measurement harness and runtime evidence remain unstarted. See the
 The [M56-05 runtime harness contract](docs/m5.6-runtime-harness-contract.md)
 maps W01–W16 and all twelve S04 observations to the frozen boundaries,
 assertions, interleaving, provenance, and candidate output fields. It is a
-proposal for a future implementation: its commands are not delivered or run,
-and it records no runtime measurement or performance claim.
+proposal for the next implementation stages. The synthetic adapter in
+`scripts/m56_runtime_harness.mjs` emits only the distinct
+`M56-SYNTHETIC-HARNESS/v1` shape through an injected driver and fake clock;
+it records no runtime measurement or performance claim and cannot emit a real
+candidate bundle. Its deterministic coverage is checked by
+`scripts/test_m56_runtime_harness.mjs`.
 
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired

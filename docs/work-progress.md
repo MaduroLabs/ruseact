@@ -2,13 +2,12 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-runtime-harness-contract`
+- Branch: `feature/m5.6-runtime-harness-adapter`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `b7b3040983eb51e39dc6fbd6dac6e7e909e0f9d2`
-- Last verified on: 2026-12-05 for the merged M56-05 candidate-ingestion
-  prerequisite; the runtime harness contract is documentation-only, runtime
-  evidence remains unproduced, and tracked records have no containing
-  documentation SHA
+- Baseline: `origin/main` at `f7803d4b603655aab1619c0d233ba825a7096115`
+- Last verified on: 2026-12-05 for the merged M56-05 harness contract; the
+  injected-driver synthetic adapter is under implementation, runtime evidence
+  remains unproduced, and tracked records have no containing documentation SHA
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 
@@ -59,7 +58,7 @@
   and synthetic fixture cases remain accepted.
 - [x] Ran the candidate-ingestion and synthetic fixture tests under Node
   `24.22.3`; no runtime evidence, benchmark, or measurement harness ran.
-- [ ] The W01–W16 measurement harness still needs to be selected and reviewed;
+- [ ] The browser/WASM W01–W16 measurement drivers still need separate review;
   no benchmark command or candidate runtime evidence has run.
 
 ## Current checkpoint — M56-05 runtime harness contract proposal
@@ -76,8 +75,27 @@
   benchmark slices versus new adapter work, candidate versus synthetic
   validation, and proposed commands. Proposed harness commands are not
   delivered or run; no runtime capture or benchmark was performed.
-- [ ] Human review and a separate approval are still required before harness
-  implementation or M56-05 evidence collection.
+- [x] Human approval started the separate injected-driver adapter checkpoint;
+  the contract remains the authority for later browser/WASM implementation.
+- [ ] Human approval is still required before browser/WASM drivers, runtime
+  capture, or M56-05 evidence collection.
+
+## Current checkpoint — M56-05 synthetic harness adapter
+
+- [x] Added `scripts/m56_runtime_harness.mjs`, a manifest-driven adapter with
+  an injected driver and deterministic fake clock. It expands all W01–W16
+  workload tuples, all declared array controls, and the twelve S04 tuples;
+  records two warmups, exactly ten measured trials, pair/triad reset order and
+  final cleanup evidence, same-row summaries, synthetic artifact links/hashes,
+  and explicit synthetic result outcomes.
+- [x] Added `scripts/test_m56_runtime_harness.mjs` covering positive output,
+  exact coverage, variant controls, W08/W09 and W14/W15/W16 reset traces,
+  malformed supplied records (exit 2), unavailable required observations
+  (exit 3), per-instance recovery classes, deterministic artifacts, forbidden
+  `--candidate` use, and rejection by the real candidate validator.
+- [ ] Browser/WASM drivers, real runtime capture, benchmark execution, and
+  candidate evidence collection require a separate approval. W17 and M56-06
+  remain outside this checkpoint.
 
 ## Main-only GitHub Flow configuration
 

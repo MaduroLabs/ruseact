@@ -44,7 +44,7 @@ export function ruseactSharedSignalCycles(size) {
 }
 
 export function nativeAttributePropertyCycles(size) {
-  if (size === 1) return 128;
+  if (size === 1) return 640;
   if (size === 10) return 32;
   return UPDATE_CYCLES;
 }
@@ -724,6 +724,7 @@ export async function runDomBenchmarks({ clock, runtimeModule, rootModule, wasmM
       unchanged_cycles: UNCHANGED_CYCLES,
       repetition_floors: {
         "typescript-runtime/shared_signal_binding_fanout/1": ruseactSharedSignalCycles(1),
+        "native-dom-reference/native_dom_attribute_property/1": nativeAttributePropertyCycles(1),
         "native-dom-reference/native_dom_attribute_property/10": nativeAttributePropertyCycles(10),
         "native-dom-reference/native_dom_lifecycle_cycle/100": nativeLifecycleOperations(100),
       },

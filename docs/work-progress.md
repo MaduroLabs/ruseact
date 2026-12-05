@@ -711,6 +711,23 @@ binary was unavailable; pnpm `12.16.1`, Rust `1.99.0`, TypeScript `5.9.3`,
 wasm-bindgen `0.2.130`, and Chromium `154.0.8037.57` were recorded. Hosted CI
 remains authoritative. PR #63 and the consumer repository remain untouched.
 
+## M3.5.1 native DOM size-1 calibration follow-up
+
+- [x] Compared the two hosted PR #88 artifacts with the passing PR #87 and
+  prior PR #88 control artifacts. The same native attribute/property size-1
+  row was unresolved twice after three attempts at the 64-batch cap; no
+  correctness row or framework code changed.
+- [x] Raised only `nativeAttributePropertyCycles(1)` from 128 to 640 cycles
+  and recorded the floor in the result configuration. Attribute/property
+  operation semantics, sizes, warmups, ten measured trials, 2 ms target, 64
+  batch cap, three attempts, timer and dispersion gates, resource limits, and
+  validator thresholds remain unchanged.
+- [x] Added a deterministic assertion for the targeted floor while preserving
+  the existing size-10, size-100, and size-1000 floor assertions. Earlier
+  128-cycle artifacts remain historical and are not pooled with new output.
+- [ ] Hosted CI must verify the adjusted row before any benchmark result is
+  treated as valid; no local browser benchmark was run for this change.
+
 ## M4.5.1.1 alpha.1 distribution refresh
 
 - [x] Verified PRs #62, #64, #65, and #66 and confirmed PR #63 closed without

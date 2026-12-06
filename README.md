@@ -1134,6 +1134,15 @@ and validation paths deterministically.
 This runtime readiness preflight remains metadata-only and reports its
 diagnostics without collecting real proof or runtime evidence.
 
+The [independent toolchain proof design proposal](docs/m5.6-toolchain-proof-design.md)
+keeps the shared `{anchorId, source}` value as a batch identifier rather than
+proof or authorization. Its synthetic readiness coverage verifies distinct
+Rust, Cargo, and wasm-bindgen paths, bytes, hashes, and pins, then isolates a
+caller-provenance mismatch for one tool while preserving the other two
+successes and a blocked aggregate result. A production trust provider and any
+per-tool provenance API remain future decisions; the real CLI stays blocked at
+exit 3 and never claims runtime qualification.
+
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired
 controls, batching, observer counts `0/1/2`, the

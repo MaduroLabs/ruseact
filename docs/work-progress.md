@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-toolchain-proof`
+- Branch: `feature/m5.6-toolchain-proof-design`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `9a514f3f41578c428ae82855dbc42511bced6fba`
-- Last verified on: 2026-12-05 for the merged M56-05 readiness preflight;
+- Baseline: `origin/main` at `cd2732b3c86e5f3e58b84739ff3f8df15ae9ba80`
+- Last verified on: 2026-12-06 for the merged M56-05 readiness preflight;
   runtime evidence remains unproduced, and tracked records have no containing
   documentation SHA
 
@@ -36,6 +36,22 @@
   SHA-256, observation freshness, replay, wrapper, wrong-local-binary, and
   missing-proof cases; the real CLI receives no production trust anchor and
   remains blocked at exit 3.
+
+## Current checkpoint — M56-05 independent toolchain proof design
+
+- [x] Added `docs/m5.6-toolchain-proof-design.md`, defining independent source
+  authorization, the batch-only meaning of shared `{anchorId, source}`, and
+  separate per-tool binding to identity, pin, opaque host, native OS/arch,
+  assigned canonical path, SHA-256, and freshness.
+- [x] Extended `scripts/test_m56_runtime_readiness.mjs` with injected fake files
+  for distinct Rust, Cargo, and wasm-bindgen proofs under one synthetic batch,
+  plus a one-tool caller-provenance mismatch that preserves two verified tools
+  and blocks the aggregate result.
+- [x] Preserved the production CLI's exit-3 and `runtimeQualified: false`
+  behavior; no provider, per-tool provenance API, runtime, benchmark, browser,
+  WASM, or candidate-evidence collection was added.
+- [ ] A real independently authorized proof source and any per-tool provenance
+  API remain separate future decisions requiring explicit approval.
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 

@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const READINESS_SCHEMA = 'M56-RUNTIME-READINESS/v1';
 export const READINESS_EXIT = Object.freeze({ ready: 0, invalid: 2, unavailable: 3, unexpected: 4 });
+export const TOOLCHAIN_PROOF_SCHEMA = 'M56-RUNTIME-TOOLCHAIN-PROOF/v1';
+export const TOOLCHAIN_TRUST_SCHEMA = 'M56-RUNTIME-TOOLCHAIN-TRUST/v1';
+export const TOOLCHAIN_PROOF_TOOLS = Object.freeze(['rustc', 'cargo', 'wasm-bindgen-cli']);
+const TOOLCHAIN_PROOF_MAX_AGE_MS = 5 * 60 * 1000;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKLOAD_IDS = Object.freeze(Array.from({ length: 16 }, (_, index) => `W${String(index + 1).padStart(2, '0')}`));
@@ -52,12 +57,81 @@ function stableJson(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+function proofFailure(tool, code, message) {
+  return {
+    schema: TOOLCHAIN_PROOF_SCHEMA,
+    tool,
+    status: 'unavailable',
+    exitCode: READINESS_EXIT.unavailable,
+    diagnostic: { code, message },
+  };
+}
+
 function defaultFsApi() {
   return {
     readFile: (filePath) => fs.readFileSync(filePath, 'utf8'),
     readFileBytes: (filePath) => fs.readFileSync(filePath),
     stat: (filePath) => fs.statSync(filePath),
     lstat: (filePath) => fs.lstatSync(filePath),
+  };
+}
+
+export function validateToolchainProof({
+  tool,
+  proof,
+  trustedAnchor,
+  fsApi = defaultFsApi(),
+  platform = process.platform,
+  arch = process.arch,
+  trustedHostId,
+  trustedProvenance,
+  expectedPath,
+  expectedVersion,
+  nowMs = Date.now(),
+  maxAgeMs = TOOLCHAIN_PROOF_MAX_AGE_MS,
+} = {}) {
+  if (!TOOLCHAIN_PROOF_TOOLS.includes(tool)) return proofFailure(tool, 'M56-R-PROOF-TOOL', 'tool is outside the approved proof contract');
+  if (!isRecord(proof)) return proofFailure(tool, 'M56-R-PROOF-UNAVAILABLE', 'no toolchain proof was supplied');
+  if (!isRecord(trustedAnchor)) return proofFailure(tool, 'M56-R-PROOF-UNTRUSTED', 'no independent trust anchor was supplied');
+  if (!isRecord(trustedProvenance) || typeof trustedProvenance.anchorId !== 'string' || typeof trustedProvenance.source !== 'string') return proofFailure(tool, 'M56-R-PROOF-UNTRUSTED', 'no independent trust provenance was supplied');
+  if (typeof trustedHostId !== 'string' || trustedHostId.length === 0) return proofFailure(tool, 'M56-R-PROOF-UNTRUSTED', 'no independent opaque host identity was supplied');
+  if (isRecord(proof.trustedAnchor) || isRecord(proof.anchor)) return proofFailure(tool, 'M56-R-PROOF-SELF-ASSERTION', 'proof cannot carry its own trust anchor');
+  if (proof.schema !== TOOLCHAIN_PROOF_SCHEMA || trustedAnchor.schema !== TOOLCHAIN_TRUST_SCHEMA) return proofFailure(tool, 'M56-R-PROOF-SCHEMA', 'proof and trust anchor schemas do not match');
+  const requiredAnchor = ['anchorId', 'tool', 'identity', 'version', 'platform', 'arch', 'hostId', 'resolvedPath', 'binarySha256', 'source'];
+  const requiredProof = ['anchorId', 'tool', 'identity', 'version', 'platform', 'arch', 'hostId', 'resolvedPath', 'binarySha256'];
+  if (!requiredAnchor.every((key) => typeof trustedAnchor[key] === 'string' && trustedAnchor[key].length > 0) || !requiredProof.every((key) => typeof proof[key] === 'string' && proof[key].length > 0)) return proofFailure(tool, 'M56-R-PROOF-MALFORMED', 'proof or trust anchor is missing a required field');
+  if (trustedAnchor.source === 'manifest' || trustedAnchor.source === 'proof' || trustedAnchor.source === 'candidate') return proofFailure(tool, 'M56-R-PROOF-UNTRUSTED', 'manifest, proof, and candidate data cannot serve as the trust anchor');
+  if (trustedAnchor.anchorId !== trustedProvenance.anchorId || trustedAnchor.source !== trustedProvenance.source) return proofFailure(tool, 'M56-R-PROOF-UNTRUSTED', 'trust anchor provenance does not match the independent caller provenance');
+  const exactFields = ['anchorId', 'tool', 'identity', 'version', 'platform', 'arch', 'hostId', 'resolvedPath', 'binarySha256', 'observedAt'];
+  if (exactFields.some((key) => proof[key] !== trustedAnchor[key])) return proofFailure(tool, 'M56-R-PROOF-MISMATCH', 'proof does not exactly match the independent trust anchor');
+  if (proof.tool !== tool || proof.identity !== tool || proof.platform !== platform || proof.arch !== arch || proof.hostId !== trustedHostId) return proofFailure(tool, 'M56-R-PROOF-HOST', 'proof tool identity, host platform, architecture, or opaque host identity does not match this host');
+  if (typeof expectedVersion !== 'string' || expectedVersion.length === 0 || proof.version !== expectedVersion) return proofFailure(tool, 'M56-R-PROOF-VERSION', 'proof version does not match the separately supplied repository pin');
+  const canonicalExpectedPath = typeof expectedPath === 'string' && path.isAbsolute(expectedPath) ? path.resolve(expectedPath) : undefined;
+  if (canonicalExpectedPath === undefined || expectedPath !== canonicalExpectedPath || proof.resolvedPath !== canonicalExpectedPath) return proofFailure(tool, 'M56-R-PROOF-PATH', 'proof resolved path does not match the canonical independently assigned local binary path');
+  if (!path.isAbsolute(proof.resolvedPath) || !/^[0-9a-f]{64}$/.test(proof.binarySha256) || !/^[0-9a-f]{64}$/.test(trustedAnchor.binarySha256)) return proofFailure(tool, 'M56-R-PROOF-MALFORMED', 'proof path or SHA-256 value is malformed');
+  if (!Number.isSafeInteger(proof.observedAt) || !Number.isSafeInteger(trustedAnchor.observedAt) || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return proofFailure(tool, 'M56-R-PROOF-FRESHNESS', 'proof observation time or freshness bound is malformed');
+  const ageMs = nowMs - proof.observedAt;
+  if (ageMs < 0 || ageMs > maxAgeMs) return proofFailure(tool, 'M56-R-PROOF-STALE', 'proof observation is outside the allowed freshness window');
+  if (typeof fsApi.readFileBytes !== 'function') return proofFailure(tool, 'M56-R-PROOF-HASH', 'read-only binary hashing is unavailable');
+  const localBinary = inspectFile(fsApi, canonicalExpectedPath, { executable: true, rejectMultiLink: true });
+  if (!localBinary.present) return proofFailure(tool, 'M56-R-PROOF-PATH', `assigned local binary is unavailable: ${localBinary.diagnostic}`);
+  let observedHash;
+  let binaryBytes;
+  try {
+    binaryBytes = fsApi.readFileBytes(proof.resolvedPath);
+    if (!bytesHaveKnownNativeMagic(binaryBytes)) return proofFailure(tool, 'M56-R-PROOF-BINARY', 'assigned local binary is not a verified native binary');
+    observedHash = createHash('sha256').update(binaryBytes).digest('hex');
+  } catch (error) {
+    return proofFailure(tool, 'M56-R-PROOF-HASH', `resolved binary could not be hashed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (observedHash !== proof.binarySha256 || observedHash !== trustedAnchor.binarySha256) return proofFailure(tool, 'M56-R-PROOF-HASH', 'resolved binary hash does not match the independent trust anchor');
+  return {
+    schema: TOOLCHAIN_PROOF_SCHEMA,
+    tool,
+    status: 'verified',
+    exitCode: READINESS_EXIT.ready,
+    observed: { identity: proof.identity, version: proof.version, platform: proof.platform, arch: proof.arch, resolvedPath: proof.resolvedPath, binarySha256: observedHash, observedAt: proof.observedAt },
+    trustAnchor: { anchorId: trustedAnchor.anchorId, source: trustedAnchor.source },
   };
 }
 
@@ -297,6 +371,12 @@ export function runReadiness({
   executables = {},
   generatedPaths = DEFAULT_GENERATED_PATHS,
   homeDirectory = os.homedir(),
+  toolchainProofs,
+  trustedToolchainAnchors,
+  trustedHostId,
+  trustedToolchainProvenance,
+  expectedToolchainPaths,
+  nowMs = Date.now(),
 } = {}) {
   const report = {
     readiness: 'preflight-only',
@@ -321,9 +401,28 @@ export function runReadiness({
     if (!isRecord(resolvedPins) || !['node', 'pnpm', 'rust', 'wasmBindgen'].every((key) => typeof resolvedPins[key] === 'string' && resolvedPins[key].length > 0)) throw new Error('M56-R-PINS: repository pins are incomplete');
     report.pins = resolvedPins;
     const target = rustTargetTriple(platform, arch);
+    const defaultToolchainPaths = {
+      rustc: target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'rustc'),
+      cargo: target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'cargo'),
+      'wasm-bindgen-cli': path.join(homeDirectory, '.cargo', 'bin', 'wasm-bindgen'),
+    };
+    const assignedToolchainPaths = { ...defaultToolchainPaths, ...expectedToolchainPaths };
+    report.toolchainProofs = Object.fromEntries(TOOLCHAIN_PROOF_TOOLS.map((tool) => [tool, validateToolchainProof({
+      tool,
+      proof: toolchainProofs?.[tool],
+      trustedAnchor: trustedToolchainAnchors?.[tool],
+      fsApi,
+      platform,
+      arch,
+      trustedHostId,
+      trustedProvenance: trustedToolchainProvenance,
+      expectedPath: assignedToolchainPaths[tool],
+      expectedVersion: tool === 'wasm-bindgen-cli' ? resolvedPins.wasmBindgen : resolvedPins.rust,
+      nowMs,
+    })]));
     const wasmBindgenExecutable = executables.wasmBindgen ?? path.join(homeDirectory, '.cargo', 'bin', 'wasm-bindgen');
-    const rustcExecutable = target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'rustc');
-    const cargoExecutable = target === undefined ? undefined : rustToolchainExecutable(homeDirectory, resolvedPins.rust, target, 'cargo');
+    const rustcExecutable = defaultToolchainPaths.rustc;
+    const cargoExecutable = defaultToolchainPaths.cargo;
     const capabilities = {
       node: inspectNode(resolvedPins.node, executables.node ?? process.execPath),
       pnpm: inspectPnpm(fsApi, resolvedPins.pnpm, executables.pnpm ?? 'Corepack launcher skipped', homeDirectory),
@@ -335,6 +434,10 @@ export function runReadiness({
         : { ...inspectNativeTool(fsApi, 'cargo', cargoExecutable, resolvedPins.rust, 'rustup toolchain directory metadata'), launcher: path.join(homeDirectory, '.cargo', 'bin', 'cargo') },
       'wasm-bindgen-cli': inspectNativeTool(fsApi, 'wasm-bindgen-cli', wasmBindgenExecutable, resolvedPins.wasmBindgen, 'direct local binary metadata'),
     };
+    for (const tool of TOOLCHAIN_PROOF_TOOLS) {
+      const proofResult = report.toolchainProofs[tool];
+      if (proofResult.status === 'verified') capabilities[tool] = { ...capabilities[tool], status: 'available', executable: proofResult.observed.resolvedPath, expected: proofResult.observed.version, observed: proofResult.observed.version, observedVersion: true, proof: proofResult, diagnostic: undefined };
+    }
     const chromeExecutable = executables.chrome ?? (platform === 'darwin' ? DEFAULT_CHROME : 'chromium');
     capabilities.chrome = platform === 'darwin' ? inspectMacChrome(fsApi, chromeExecutable) : inspectLinuxChrome(fsApi, chromeExecutable);
     const inspectedPaths = generatedPaths.map((relativePath) => ({ path: relativePath, present: fileExists(fsApi, path.join(repoRoot, relativePath)) }));

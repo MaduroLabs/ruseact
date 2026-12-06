@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   READINESS_SCHEMA,
+  TOOLCHAIN_PROOF_SCHEMA,
+  TOOLCHAIN_TRUST_SCHEMA,
   runReadiness,
+  validateToolchainProof,
 } from './m56_runtime_readiness.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,6 +108,7 @@ assert.equal(ready.report.capabilities.cargo.status, 'unavailable');
 assert.equal(ready.report.capabilities['wasm-bindgen-cli'].status, 'unavailable');
 assert.match(ready.report.capabilities['wasm-bindgen-cli'].diagnostic, /unverified/);
 assert.equal(ready.report.diagnostics.filter((entry) => entry.capability === 'rustc').length, 1);
+assert.equal(ready.report.toolchainProofs.rustc.diagnostic.code, 'M56-R-PROOF-UNAVAILABLE');
 assert.equal(ready.report.capabilities['generated-wasm-browser'].inspectedOnly, true);
 assert.equal(ready.report.capabilities['generated-wasm-browser'].loaded, false);
 assert.deepEqual(ready.report.capabilities['generated-wasm-browser'].bindingPairs, [{ js: generatedPaths[0], wasm: generatedPaths[1] }]);
@@ -193,4 +198,112 @@ assert.equal(linux.report.capabilities.chrome.metadataSource, 'not-verified');
 assert.equal(linux.report.capabilities.chrome.observed, null);
 assert.deepEqual(linuxCalls, []);
 
-console.log(`M56 readiness passed metadata-only, versionless-native, wrapper, hardlink, pair, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);
+const proofPath = '/trusted/rustc-1.99.0-aarch64-apple-darwin';
+const proofBytes = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x01]);
+const proofHash = '29279482a3fb688ecd94fc57a759bb35d0dd1fe44dedf4cc810ad93bd1b3a598';
+const proofNow = 1_700_000_000_000;
+const trustedHostId = 'synthetic-mac-host-01';
+const proofAnchor = {
+  schema: TOOLCHAIN_TRUST_SCHEMA,
+  anchorId: 'synthetic-rustc-anchor-v1',
+  source: 'independent-test-fixture',
+  tool: 'rustc',
+  identity: 'rustc',
+  version: '1.99.0',
+  platform: 'darwin',
+  arch: 'arm64',
+  hostId: trustedHostId,
+  resolvedPath: proofPath,
+  binarySha256: proofHash,
+  observedAt: proofNow - 1000,
+};
+const proof = {
+  schema: TOOLCHAIN_PROOF_SCHEMA,
+  anchorId: proofAnchor.anchorId,
+  tool: 'rustc',
+  identity: 'rustc',
+  version: '1.99.0',
+  platform: 'darwin',
+  arch: 'arm64',
+  hostId: trustedHostId,
+  resolvedPath: proofPath,
+  binarySha256: proofHash,
+  observedAt: proofNow - 1000,
+};
+const proofReads = [];
+const proofFs = {
+  stat: () => ({ isFile: () => true, isSymbolicLink: () => false, mode: 0o755, nlink: 1 }),
+  lstat: () => ({ isFile: () => true, isSymbolicLink: () => false, mode: 0o755, nlink: 1 }),
+  readFileBytes: (filePath) => { proofReads.push(filePath); assert.equal(filePath, proofPath); return proofBytes; },
+};
+const proofInvocations = [];
+const trustedProvenance = { anchorId: proofAnchor.anchorId, source: proofAnchor.source };
+const validProof = validateToolchainProof({ tool: 'rustc', proof, trustedAnchor: proofAnchor, trustedHostId, trustedProvenance, expectedPath: proofPath, fsApi: proofFs, platform: 'darwin', arch: 'arm64', expectedVersion: '1.99.0', nowMs: proofNow, commandRunner: () => proofInvocations.push('called') });
+assert.equal(validProof.status, 'verified');
+assert.equal(validProof.exitCode, 0);
+assert.deepEqual(proofReads, [proofPath]);
+assert.deepEqual(proofInvocations, []);
+
+function proofCase(proofOverrides = {}, anchorOverrides = {}, options = {}) {
+  return validateToolchainProof({
+    tool: 'rustc',
+    proof: { ...proof, ...proofOverrides },
+    trustedAnchor: { ...proofAnchor, ...anchorOverrides },
+    fsApi: proofFs,
+    platform: 'darwin',
+    arch: 'arm64',
+    trustedHostId,
+    trustedProvenance,
+    expectedPath: proofPath,
+    expectedVersion: '1.99.0',
+    nowMs: proofNow,
+    ...options,
+  });
+}
+
+assert.equal(proofCase({ binarySha256: '0'.repeat(64) }).exitCode, 3);
+assert.equal(proofCase({ platform: 'linux' }, { platform: 'linux' }).diagnostic.code, 'M56-R-PROOF-HOST');
+assert.equal(proofCase({ arch: 'x64' }, { arch: 'x64' }).diagnostic.code, 'M56-R-PROOF-HOST');
+assert.equal(proofCase({ hostId: 'other-mac-host' }, { hostId: 'other-mac-host' }).diagnostic.code, 'M56-R-PROOF-HOST');
+assert.equal(proofCase({ version: '1.98.0' }, { version: '1.98.0' }).diagnostic.code, 'M56-R-PROOF-VERSION');
+assert.equal(proofCase({ tool: 'cargo', identity: 'cargo' }, { tool: 'cargo', identity: 'cargo' }).diagnostic.code, 'M56-R-PROOF-HOST');
+assert.equal(proofCase({ observedAt: proofNow - (6 * 60 * 1000) }, { observedAt: proofNow - (6 * 60 * 1000) }).diagnostic.code, 'M56-R-PROOF-STALE');
+assert.equal(proofCase({ observedAt: proofNow }).diagnostic.code, 'M56-R-PROOF-MISMATCH');
+assert.equal(proofCase({ observedAt: 1.5 }, { observedAt: 1.5 }).diagnostic.code, 'M56-R-PROOF-FRESHNESS');
+assert.equal(validateToolchainProof({ tool: 'rustc', proof: undefined, trustedAnchor: proofAnchor, fsApi: proofFs, platform: 'darwin', arch: 'arm64', trustedHostId, trustedProvenance, expectedPath: proofPath, expectedVersion: '1.99.0', nowMs: proofNow }).diagnostic.code, 'M56-R-PROOF-UNAVAILABLE');
+assert.equal(proofCase({}, { source: 'manifest' }).diagnostic.code, 'M56-R-PROOF-UNTRUSTED');
+assert.equal(proofCase({ trustedAnchor: proofAnchor }).diagnostic.code, 'M56-R-PROOF-SELF-ASSERTION');
+const wrapperProof = proofCase({}, {}, { fsApi: { stat: proofFs.stat, lstat: proofFs.lstat, readFileBytes: () => Buffer.from('#!/bin/sh\nwrapper\n') } });
+assert.equal(wrapperProof.diagnostic.code, 'M56-R-PROOF-BINARY');
+assert.equal(proofCase({ resolvedPath: '/other/tool' }).diagnostic.code, 'M56-R-PROOF-MISMATCH');
+assert.equal(proofCase({}, {}, { expectedPath: '/other/tool' }).diagnostic.code, 'M56-R-PROOF-PATH');
+assert.equal(proofCase({}, {}, { expectedPath: '/trusted/../trusted/rustc-1.99.0-aarch64-apple-darwin' }).diagnostic.code, 'M56-R-PROOF-PATH');
+assert.equal(proofCase({}, {}, { expectedPath: '/trusted/other-native' }).diagnostic.code, 'M56-R-PROOF-PATH');
+assert.equal(proofCase({}, {}, { trustedProvenance: undefined }).diagnostic.code, 'M56-R-PROOF-UNTRUSTED');
+
+const verifiedFs = fakeFs();
+const verifiedStat = verifiedFs.stat;
+verifiedFs.stat = (filePath) => filePath === proofPath ? proofFs.stat(filePath) : verifiedStat(filePath);
+verifiedFs.lstat = verifiedFs.stat;
+verifiedFs.readFileBytes = (filePath) => filePath === proofPath ? proofBytes : nativeMagic;
+const verifiedReadiness = run({
+  fsApi: verifiedFs,
+  toolchainProofs: { rustc: proof },
+  trustedToolchainAnchors: { rustc: proofAnchor },
+  trustedHostId,
+  trustedToolchainProvenance: trustedProvenance,
+  expectedToolchainPaths: { rustc: proofPath },
+  nowMs: proofNow,
+});
+assert.equal(verifiedReadiness.report.toolchainProofs.rustc.status, 'verified');
+assert.equal(verifiedReadiness.report.capabilities.rustc.status, 'available');
+assert.equal(verifiedReadiness.report.capabilities.rustc.observed, '1.99.0');
+assert.equal(verifiedReadiness.report.status, 'blocked');
+
+const productionCli = spawnSync(process.execPath, [path.join(root, 'scripts/m56_runtime_readiness.mjs')], { encoding: 'utf8' });
+assert.equal(productionCli.status, 3);
+const productionReport = JSON.parse(productionCli.stdout);
+assert.equal(productionReport.toolchainProofs.rustc.diagnostic.code, 'M56-R-PROOF-UNAVAILABLE');
+assert.equal(productionReport.runtimeQualified, false);
+
+console.log(`M56 readiness passed metadata-only, versionless-native, proof identity/version/host/hash/freshness, wrapper, hardlink, pair, malformed, coverage, and platform cases across ${ready.report.coverage.length} frozen tuples.`);

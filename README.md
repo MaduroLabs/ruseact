@@ -515,6 +515,14 @@ are recorded in the result configuration; they do not widen dispersion gates,
 filter samples, or convert unresolved rows into valid measurements. See the
 [M3.5.1 calibration record](docs/benchmarks/m3.5.1-dom-calibration-hardening.md).
 
+The native attribute/property size-1 row later exhausted the existing bounded
+calibration cap twice under matching hosted Chrome/Linux metadata, with final
+calibration samples of 1.64–1.72 ms. Its floor is therefore 640 cycles so the
+same 2 ms target can be reached before the cap; operation semantics, two
+warmups, ten measured trials, dispersion gates, and resource limits are
+unchanged. The earlier 128-cycle artifacts remain historical and are not
+pooled with the adjusted output.
+
 ## M4.1 public renderer and compiler contract design
 
 M4.1 is documentation-only. The candidate public API is a façade resembling

@@ -95,14 +95,14 @@ function metadata({ type = 'file', mode = 0o444, uid = 501, gid = 20, nlink = 1,
   };
 }
 
-function fakeFs({ store = makeStore(), rawStore, rootMode = 0o555, fileMode = 0o444, rootSymbolicLink = false, fileSymbolicLink = false, fileType = 'file', toolOverrides = {}, missingStore = false, ownerUid = 501, ownerGid = 20 } = {}) {
+function fakeFs({ store = makeStore(), rawStore, rootMode = 0o555, fileMode = 0o444, rootSymbolicLink = false, fileSymbolicLink = false, fileType = 'file', toolOverrides = {}, missingStore = false, ownerUid = 501, ownerGid = 20, snapshotRootOverrides = {}, snapshotFileOverrides = {} } = {}) {
   const files = new Map();
   files.set(storeRoot, metadata({ type: 'directory', mode: rootMode, symbolicLink: rootSymbolicLink, uid: ownerUid, gid: ownerGid }));
   if (!missingStore) files.set(storePath, metadata({ type: fileType, mode: fileMode, symbolicLink: fileSymbolicLink, uid: ownerUid, gid: ownerGid }));
   files.set(chromePath, metadata({ mode: 0o555 }));
   for (const entry of toolData) files.set(entry.resolvedPath, metadata({ ...toolOverrides[entry.tool], mode: toolOverrides[entry.tool]?.mode ?? 0o555 }));
   for (const relativePath of generatedPaths) files.set(path.join(repoRoot, relativePath), metadata());
-  const snapshotEntry = (filePath, stat, bytes) => ({
+  const snapshotEntry = (filePath, stat, bytes, overrides = {}) => ({
     path: filePath,
     type: stat.isDirectory() ? 'directory' : 'file',
     symbolicLink: stat.isSymbolicLink(),
@@ -111,6 +111,7 @@ function fakeFs({ store = makeStore(), rawStore, rootMode = 0o555, fileMode = 0o
     gid: stat.gid,
     nlink: stat.nlink,
     ...(bytes === undefined ? {} : { bytes }),
+    ...overrides,
   });
   return {
     readSnapshot: ({ rootPath, storePath: requestedStorePath }) => {
@@ -118,8 +119,8 @@ function fakeFs({ store = makeStore(), rawStore, rootMode = 0o555, fileMode = 0o
       const storeStat = files.get(requestedStorePath);
       if (rootStat === undefined || storeStat === undefined) throw new Error('snapshot path is unavailable');
       return {
-        root: snapshotEntry(rootPath, rootStat),
-        store: snapshotEntry(requestedStorePath, storeStat, Buffer.from(rawStore ?? JSON.stringify(store))),
+        root: snapshotEntry(rootPath, rootStat, undefined, snapshotRootOverrides),
+        store: snapshotEntry(requestedStorePath, storeStat, Buffer.from(rawStore ?? JSON.stringify(store)), snapshotFileOverrides),
       };
     },
     lstat: (filePath) => {
@@ -189,6 +190,22 @@ const missingSnapshotBytes = load({
 });
 assert.equal(missingSnapshotBytes.exitCode, ANCHOR_STORE_EXIT.blocked);
 assert.equal(missingSnapshotBytes.diagnostic.code, 'M56-A-STORE-SNAPSHOT');
+
+const missingRootLink = load(fakeFs({ snapshotRootOverrides: { symbolicLink: undefined } }));
+assert.equal(missingRootLink.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(missingRootLink.diagnostic.code, 'M56-A-STORE-LINK');
+
+const nonBooleanFileLink = load(fakeFs({ snapshotFileOverrides: { symbolicLink: 'false' } }));
+assert.equal(nonBooleanFileLink.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(nonBooleanFileLink.diagnostic.code, 'M56-A-STORE-LINK');
+
+const malformedRootMode = load(fakeFs({ snapshotRootOverrides: { mode: Number.NaN } }));
+assert.equal(malformedRootMode.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(malformedRootMode.diagnostic.code, 'M56-A-STORE-MODE');
+
+const malformedFileMode = load(fakeFs({ snapshotFileOverrides: { mode: 0o20000 } }));
+assert.equal(malformedFileMode.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(malformedFileMode.diagnostic.code, 'M56-A-STORE-MODE');
 
 const missing = load(fakeFs({ missingStore: true }));
 assert.equal(missing.exitCode, ANCHOR_STORE_EXIT.blocked);

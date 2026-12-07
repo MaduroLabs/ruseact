@@ -34,11 +34,12 @@ function sameKeys(value, expected) {
 }
 
 function checkOwnerReadOnly(stat, expectedUid, expectedGid, label, directory = false) {
-  if (!isRecord(stat) || stat.symbolicLink === true) return blocked('M56-A-STORE-LINK', `${label} must not be a symbolic link`);
+  if (!isRecord(stat) || stat.symbolicLink !== false) return blocked('M56-A-STORE-LINK', `${label} must explicitly report a non-symbolic path`);
   if (stat.type !== (directory ? 'directory' : 'file')) return blocked('M56-A-STORE-TYPE', `${label} has the wrong filesystem type`);
-  if (typeof stat.mode !== 'number' || (stat.mode & 0o222) !== 0) return blocked('M56-A-STORE-WRITABLE', `${label} has writable permission bits`);
-  if (typeof stat.uid !== 'number' || typeof stat.gid !== 'number' || stat.uid !== expectedUid || stat.gid !== expectedGid) return blocked('M56-A-STORE-OWNER', `${label} ownership is unavailable or does not match the verifier configuration`);
-  if (!directory && (typeof stat.nlink !== 'number' || stat.nlink !== 1)) return blocked('M56-A-STORE-LINK', `${label} must be a single-link regular file`);
+  if (!Number.isSafeInteger(stat.mode) || stat.mode < 0 || stat.mode > 0o17777) return blocked('M56-A-STORE-MODE', `${label} mode is not a valid POSIX permission value`);
+  if ((stat.mode & 0o222) !== 0) return blocked('M56-A-STORE-WRITABLE', `${label} has writable permission bits`);
+  if (!Number.isSafeInteger(stat.uid) || stat.uid < 0 || !Number.isSafeInteger(stat.gid) || stat.gid < 0 || stat.uid !== expectedUid || stat.gid !== expectedGid) return blocked('M56-A-STORE-OWNER', `${label} ownership is unavailable or does not match the verifier configuration`);
+  if (!Number.isSafeInteger(stat.nlink) || stat.nlink < 1 || (!directory && stat.nlink !== 1)) return blocked('M56-A-STORE-LINK', `${label} must report a valid single-link count`);
   return { ok: true };
 }
 
@@ -53,7 +54,7 @@ function validateVerifierConfig(verifierConfig) {
   if (!validNonEmptyString(verifierConfig.storeFile) || verifierConfig.storeFile.includes('\0') || verifierConfig.storeFile.includes('/') || verifierConfig.storeFile.includes('\\') || verifierConfig.storeFile === '.' || verifierConfig.storeFile === '..' || path.basename(verifierConfig.storeFile) !== verifierConfig.storeFile) return malformed('M56-A-CONFIG-PATH', 'storeFile must be one fixed relative filename without dot segments or NUL');
   if (!isRecord(verifierConfig.batch) || !validNonEmptyString(verifierConfig.batch.anchorId) || !validNonEmptyString(verifierConfig.batch.source) || ['manifest', 'proof', 'candidate'].includes(verifierConfig.batch.source)) return malformed('M56-A-CONFIG-BATCH', 'authorized batch identifier/source is missing or self-asserted');
   if (!validNonEmptyString(verifierConfig.hostId) || !validNonEmptyString(verifierConfig.platform) || !validNonEmptyString(verifierConfig.arch)) return malformed('M56-A-CONFIG-HOST', 'verifier host binding is incomplete');
-  if (!Number.isSafeInteger(verifierConfig.ownerUid) || !Number.isSafeInteger(verifierConfig.ownerGid)) return malformed('M56-A-CONFIG-OWNER', 'verifier owner uid/gid is missing');
+  if (!Number.isSafeInteger(verifierConfig.ownerUid) || verifierConfig.ownerUid < 0 || !Number.isSafeInteger(verifierConfig.ownerGid) || verifierConfig.ownerGid < 0) return malformed('M56-A-CONFIG-OWNER', 'verifier owner uid/gid is missing or invalid');
   if (!sameKeys(verifierConfig.tools, ANCHOR_STORE_TOOLS)) return malformed('M56-A-CONFIG-TOOLS', 'verifier tool assignments must cover exactly the approved tools');
   for (const tool of ANCHOR_STORE_TOOLS) {
     const assignment = verifierConfig.tools[tool];

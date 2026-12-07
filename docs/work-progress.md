@@ -62,7 +62,8 @@
 - [x] Added `scripts/test_m56_toolchain_anchor_store.mjs` with injected store
   metadata and `runReadiness` integration for authorized three-tool loading,
   ownership/writability/type/link failures, authority and binding mismatches,
-  hashes, freshness, provenance, launcher-free behavior, and production exit 3.
+  malformed metadata, hashes, freshness, provenance, launcher-free behavior,
+  and production exit 3.
 - [x] Kept production filesystem/authority provisioning, CLI selection,
   per-tool provenance API, replay consumption, version observations, runtime,
   browser/WASM, benchmark, and candidate-evidence work outside this checkpoint.

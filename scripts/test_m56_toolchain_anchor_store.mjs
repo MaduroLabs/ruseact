@@ -102,7 +102,26 @@ function fakeFs({ store = makeStore(), rawStore, rootMode = 0o555, fileMode = 0o
   files.set(chromePath, metadata({ mode: 0o555 }));
   for (const entry of toolData) files.set(entry.resolvedPath, metadata({ ...toolOverrides[entry.tool], mode: toolOverrides[entry.tool]?.mode ?? 0o555 }));
   for (const relativePath of generatedPaths) files.set(path.join(repoRoot, relativePath), metadata());
+  const snapshotEntry = (filePath, stat, bytes) => ({
+    path: filePath,
+    type: stat.isDirectory() ? 'directory' : 'file',
+    symbolicLink: stat.isSymbolicLink(),
+    mode: stat.mode,
+    uid: stat.uid,
+    gid: stat.gid,
+    nlink: stat.nlink,
+    ...(bytes === undefined ? {} : { bytes }),
+  });
   return {
+    readSnapshot: ({ rootPath, storePath: requestedStorePath }) => {
+      const rootStat = files.get(rootPath);
+      const storeStat = files.get(requestedStorePath);
+      if (rootStat === undefined || storeStat === undefined) throw new Error('snapshot path is unavailable');
+      return {
+        root: snapshotEntry(rootPath, rootStat),
+        store: snapshotEntry(requestedStorePath, storeStat, Buffer.from(rawStore ?? JSON.stringify(store))),
+      };
+    },
     lstat: (filePath) => {
       const stat = files.get(filePath);
       if (stat === undefined) throw new Error(`missing ${filePath}`);
@@ -156,6 +175,21 @@ for (const entry of toolData) {
   assert.equal(ready.report.capabilities[entry.tool].status, 'available');
 }
 
+const missingBackend = load();
+assert.equal(missingBackend.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(missingBackend.diagnostic.code, 'M56-A-STORE-FS');
+
+const missingSnapshotBytes = load({
+  ...fsApi,
+  readSnapshot: (request) => {
+    const snapshot = fsApi.readSnapshot(request);
+    delete snapshot.store.bytes;
+    return snapshot;
+  },
+});
+assert.equal(missingSnapshotBytes.exitCode, ANCHOR_STORE_EXIT.blocked);
+assert.equal(missingSnapshotBytes.diagnostic.code, 'M56-A-STORE-SNAPSHOT');
+
 const missing = load(fakeFs({ missingStore: true }));
 assert.equal(missing.exitCode, ANCHOR_STORE_EXIT.blocked);
 assert.equal(missing.diagnostic.code, 'M56-A-STORE-MISSING');
@@ -167,6 +201,14 @@ assert.equal(malformed.diagnostic.code, 'M56-A-CONFIG-SCHEMA');
 const pathOverride = load(fakeFs(), { ...verifierConfig, storeFile: '../candidate.json' });
 assert.equal(pathOverride.exitCode, ANCHOR_STORE_EXIT.malformed);
 assert.equal(pathOverride.diagnostic.code, 'M56-A-CONFIG-PATH');
+
+const dotSegment = load(fakeFs(), { ...verifierConfig, storeFile: './batch.json' });
+assert.equal(dotSegment.exitCode, ANCHOR_STORE_EXIT.malformed);
+assert.equal(dotSegment.diagnostic.code, 'M56-A-CONFIG-PATH');
+
+const nulFilename = load(fakeFs(), { ...verifierConfig, storeFile: 'batch\0.json' });
+assert.equal(nulFilename.exitCode, ANCHOR_STORE_EXIT.malformed);
+assert.equal(nulFilename.diagnostic.code, 'M56-A-CONFIG-PATH');
 
 const selfAuthority = load(fakeFs(), { ...verifierConfig, authorityId: 'candidate' });
 assert.equal(selfAuthority.exitCode, ANCHOR_STORE_EXIT.malformed);

@@ -55,16 +55,17 @@
 
 ## Current checkpoint — M56-05 local anchor-store adapter
 
-- [x] Added `scripts/m56_toolchain_anchor_store.mjs` as a read-only adapter
-  driven only by explicit verifier configuration for fixed authority, store,
-  batch, host, owner, pins, and canonical tool paths.
+- [x] Added `scripts/m56_toolchain_anchor_store.mjs` as a synthetic-only adapter
+  requiring explicit verifier configuration and an injected `readSnapshot`
+  backend that binds store metadata to bytes for fixed authority, store, batch,
+  host, owner, pins, and canonical tool paths.
 - [x] Added `scripts/test_m56_toolchain_anchor_store.mjs` with injected store
   metadata and `runReadiness` integration for authorized three-tool loading,
   ownership/writability/type/link failures, authority and binding mismatches,
   hashes, freshness, provenance, launcher-free behavior, and production exit 3.
-- [x] Kept production provisioning, CLI selection, per-tool provenance API,
-  replay consumption, version observations, runtime, browser/WASM, benchmark,
-  and candidate-evidence work outside this checkpoint.
+- [x] Kept production filesystem/authority provisioning, CLI selection,
+  per-tool provenance API, replay consumption, version observations, runtime,
+  browser/WASM, benchmark, and candidate-evidence work outside this checkpoint.
 - [ ] Owner-controlled production authority and any bounded version-observation
   mechanism require separate approval.
 

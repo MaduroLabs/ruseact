@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import fs from 'node:fs';
 import path from 'node:path';
 
 export const ANCHOR_STORE_SCHEMA = 'M56-RUNTIME-ANCHOR-STORE/v1';
@@ -24,13 +23,6 @@ function blocked(code, message) {
   return failure(ANCHOR_STORE_EXIT.blocked, code, message);
 }
 
-function defaultFsApi() {
-  return {
-    readFile: (filePath) => fs.readFileSync(filePath, 'utf8'),
-    lstat: (filePath) => fs.lstatSync(filePath),
-  };
-}
-
 function canonicalAbsolute(value) {
   return typeof value === 'string' && path.isAbsolute(value) && path.resolve(value) === value;
 }
@@ -41,18 +33,9 @@ function sameKeys(value, expected) {
     && expected.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-function statPath(fsApi, filePath, label) {
-  if (typeof fsApi.lstat !== 'function') return blocked('M56-A-STORE-FS', `${label} cannot be checked without lstat metadata`);
-  try {
-    return { ok: true, stat: fsApi.lstat(filePath) };
-  } catch (error) {
-    return blocked('M56-A-STORE-MISSING', `${label} is unavailable: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
 function checkOwnerReadOnly(stat, expectedUid, expectedGid, label, directory = false) {
-  if (typeof stat?.isSymbolicLink !== 'function' || stat.isSymbolicLink()) return blocked('M56-A-STORE-LINK', `${label} must not be a symbolic link`);
-  if (directory ? typeof stat.isDirectory !== 'function' || !stat.isDirectory() : typeof stat.isFile !== 'function' || !stat.isFile()) return blocked('M56-A-STORE-TYPE', `${label} has the wrong filesystem type`);
+  if (!isRecord(stat) || stat.symbolicLink === true) return blocked('M56-A-STORE-LINK', `${label} must not be a symbolic link`);
+  if (stat.type !== (directory ? 'directory' : 'file')) return blocked('M56-A-STORE-TYPE', `${label} has the wrong filesystem type`);
   if (typeof stat.mode !== 'number' || (stat.mode & 0o222) !== 0) return blocked('M56-A-STORE-WRITABLE', `${label} has writable permission bits`);
   if (typeof stat.uid !== 'number' || typeof stat.gid !== 'number' || stat.uid !== expectedUid || stat.gid !== expectedGid) return blocked('M56-A-STORE-OWNER', `${label} ownership is unavailable or does not match the verifier configuration`);
   if (!directory && (typeof stat.nlink !== 'number' || stat.nlink !== 1)) return blocked('M56-A-STORE-LINK', `${label} must be a single-link regular file`);
@@ -67,7 +50,7 @@ function validateVerifierConfig(verifierConfig) {
   if (!isRecord(verifierConfig) || verifierConfig.schema !== VERIFIER_CONFIG_SCHEMA) return malformed('M56-A-CONFIG-SCHEMA', 'verifier configuration schema is missing or unsupported');
   if (!validNonEmptyString(verifierConfig.authorityId) || ['manifest', 'proof', 'candidate'].includes(verifierConfig.authorityId)) return malformed('M56-A-CONFIG-AUTHORITY', 'verifier authority is missing or self-asserted');
   if (!canonicalAbsolute(verifierConfig.storeRoot)) return malformed('M56-A-CONFIG-PATH', 'storeRoot must be a canonical absolute path');
-  if (!validNonEmptyString(verifierConfig.storeFile) || path.basename(verifierConfig.storeFile) !== verifierConfig.storeFile) return malformed('M56-A-CONFIG-PATH', 'storeFile must be one fixed relative filename');
+  if (!validNonEmptyString(verifierConfig.storeFile) || verifierConfig.storeFile.includes('\0') || verifierConfig.storeFile.includes('/') || verifierConfig.storeFile.includes('\\') || verifierConfig.storeFile === '.' || verifierConfig.storeFile === '..' || path.basename(verifierConfig.storeFile) !== verifierConfig.storeFile) return malformed('M56-A-CONFIG-PATH', 'storeFile must be one fixed relative filename without dot segments or NUL');
   if (!isRecord(verifierConfig.batch) || !validNonEmptyString(verifierConfig.batch.anchorId) || !validNonEmptyString(verifierConfig.batch.source) || ['manifest', 'proof', 'candidate'].includes(verifierConfig.batch.source)) return malformed('M56-A-CONFIG-BATCH', 'authorized batch identifier/source is missing or self-asserted');
   if (!validNonEmptyString(verifierConfig.hostId) || !validNonEmptyString(verifierConfig.platform) || !validNonEmptyString(verifierConfig.arch)) return malformed('M56-A-CONFIG-HOST', 'verifier host binding is incomplete');
   if (!Number.isSafeInteger(verifierConfig.ownerUid) || !Number.isSafeInteger(verifierConfig.ownerGid)) return malformed('M56-A-CONFIG-OWNER', 'verifier owner uid/gid is missing');
@@ -98,22 +81,25 @@ function checkStoreShape(store, verifierConfig) {
   return { ok: true };
 }
 
-export function loadAuthorizedToolchainBatch({ verifierConfig, fsApi = defaultFsApi() } = {}) {
+export function loadAuthorizedToolchainBatch({ verifierConfig, fsApi } = {}) {
   const configResult = validateVerifierConfig(verifierConfig);
   if (!configResult.ok) return configResult;
-  const rootResult = statPath(fsApi, verifierConfig.storeRoot, 'anchor store root');
-  if (!rootResult.ok) return rootResult;
-  const rootCheck = checkOwnerReadOnly(rootResult.stat, verifierConfig.ownerUid, verifierConfig.ownerGid, 'anchor store root', true);
-  if (!rootCheck.ok) return rootCheck;
+  if (!isRecord(fsApi) || typeof fsApi.readSnapshot !== 'function') return blocked('M56-A-STORE-FS', 'an explicit readSnapshot backend is required; no ambient filesystem backend is available');
   const storePath = path.join(verifierConfig.storeRoot, verifierConfig.storeFile);
-  const storeResult = statPath(fsApi, storePath, 'anchor store file');
-  if (!storeResult.ok) return storeResult;
-  const storeCheck = checkOwnerReadOnly(storeResult.stat, verifierConfig.ownerUid, verifierConfig.ownerGid, 'anchor store file');
+  let snapshot;
+  try {
+    snapshot = fsApi.readSnapshot({ rootPath: verifierConfig.storeRoot, storePath });
+  } catch (error) {
+    return blocked('M56-A-STORE-MISSING', `anchor store snapshot is unavailable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!isRecord(snapshot) || !isRecord(snapshot.root) || !isRecord(snapshot.store) || snapshot.root.path !== verifierConfig.storeRoot || snapshot.store.path !== storePath || !(snapshot.store.bytes instanceof Uint8Array)) return blocked('M56-A-STORE-SNAPSHOT', 'readSnapshot must bind root/store metadata and store bytes in one explicit snapshot');
+  const rootCheck = checkOwnerReadOnly(snapshot.root, verifierConfig.ownerUid, verifierConfig.ownerGid, 'anchor store root', true);
+  if (!rootCheck.ok) return rootCheck;
+  const storeCheck = checkOwnerReadOnly(snapshot.store, verifierConfig.ownerUid, verifierConfig.ownerGid, 'anchor store file');
   if (!storeCheck.ok) return storeCheck;
-  if (typeof fsApi.readFile !== 'function') return blocked('M56-A-STORE-FS', 'anchor store contents cannot be read');
   let store;
   try {
-    store = JSON.parse(fsApi.readFile(storePath));
+    store = JSON.parse(new TextDecoder().decode(snapshot.store.bytes));
   } catch (error) {
     return blocked('M56-A-STORE-MALFORMED', `anchor store JSON is malformed: ${error instanceof Error ? error.message : String(error)}`);
   }

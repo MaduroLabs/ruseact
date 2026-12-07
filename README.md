@@ -1143,6 +1143,14 @@ successes and a blocked aggregate result. A production trust provider and any
 per-tool provenance API remain future decisions; the real CLI stays blocked at
 exit 3 and never claims runtime qualification.
 
+The synthetic [local anchor-store adapter](scripts/m56_toolchain_anchor_store.mjs)
+loads only an explicit verifier configuration with fixed authority, store,
+host, owner, pin, and binary-path assignments. It checks read-only ownership
+metadata and exact store bindings before passing records to the existing
+readiness verifier; its injected integration test covers boundary failures and
+the three-tool fail-closed cases. It does not provide production trust or
+change the CLI's exit-3 behavior.
+
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired
 controls, batching, observer counts `0/1/2`, the

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -299,6 +300,91 @@ assert.equal(verifiedReadiness.report.toolchainProofs.rustc.status, 'verified');
 assert.equal(verifiedReadiness.report.capabilities.rustc.status, 'available');
 assert.equal(verifiedReadiness.report.capabilities.rustc.observed, '1.99.0');
 assert.equal(verifiedReadiness.report.status, 'blocked');
+
+const toolchainBatch = {
+  anchorId: 'synthetic-toolchain-batch-v1',
+  source: 'independent-test-fixture-batch',
+};
+const batchToolData = [
+  { tool: 'rustc', version: pins.rust, path: '/trusted/rustc-1.99.0-aarch64-apple-darwin', bytes: Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x11]) },
+  { tool: 'cargo', version: pins.rust, path: '/trusted/cargo-1.99.0-aarch64-apple-darwin', bytes: Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x22]) },
+  { tool: 'wasm-bindgen-cli', version: pins.wasmBindgen, path: '/trusted/wasm-bindgen-0.2.130-aarch64-apple-darwin', bytes: Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x33]) },
+];
+const batchProofs = {};
+const batchAnchors = {};
+const batchBytes = new Map();
+for (const entry of batchToolData) {
+  const binarySha256 = createHash('sha256').update(entry.bytes).digest('hex');
+  const common = {
+    tool: entry.tool,
+    identity: entry.tool,
+    version: entry.version,
+    platform: 'darwin',
+    arch: 'arm64',
+    hostId: trustedHostId,
+    resolvedPath: entry.path,
+    binarySha256,
+    observedAt: proofNow - 1000,
+  };
+  batchAnchors[entry.tool] = { schema: TOOLCHAIN_TRUST_SCHEMA, ...toolchainBatch, ...common };
+  batchProofs[entry.tool] = { schema: TOOLCHAIN_PROOF_SCHEMA, anchorId: toolchainBatch.anchorId, ...common };
+  batchBytes.set(entry.path, entry.bytes);
+}
+const batchBaseFs = fakeFs();
+const batchFs = {
+  ...batchBaseFs,
+  stat: (filePath) => batchBytes.has(filePath) ? proofFs.stat(filePath) : batchBaseFs.stat(filePath),
+  lstat: (filePath) => batchBytes.has(filePath) ? proofFs.lstat(filePath) : batchBaseFs.stat(filePath),
+  readFileBytes: (filePath) => batchBytes.get(filePath) ?? batchBaseFs.readFileBytes(filePath),
+};
+const batchPaths = Object.fromEntries(batchToolData.map((entry) => [entry.tool, entry.path]));
+const batchReadiness = run({
+  fsApi: batchFs,
+  toolchainProofs: batchProofs,
+  trustedToolchainAnchors: batchAnchors,
+  trustedHostId,
+  trustedToolchainProvenance: toolchainBatch,
+  expectedToolchainPaths: batchPaths,
+  nowMs: proofNow,
+});
+assert.equal(batchReadiness.exitCode, 0);
+assert.equal(batchReadiness.report.status, 'ready');
+assert.equal(batchReadiness.report.runtimeQualified, false);
+assert.equal(batchReadiness.report.runtimeStatus, 'unverified');
+for (const entry of batchToolData) {
+  assert.equal(batchReadiness.report.toolchainProofs[entry.tool].status, 'verified');
+  assert.equal(batchReadiness.report.capabilities[entry.tool].status, 'available');
+}
+assert.deepEqual(
+  new Set(Object.values(batchAnchors).map(({ anchorId, source }) => `${anchorId}:${source}`)),
+  new Set([`${toolchainBatch.anchorId}:${toolchainBatch.source}`]),
+);
+assert.equal(new Set(batchToolData.map((entry) => entry.path)).size, 3);
+assert.equal(new Set(batchToolData.map((entry) => batchAnchors[entry.tool].binarySha256)).size, 3);
+
+const wrongCallerAnchor = {
+  ...batchAnchors.cargo,
+  anchorId: 'synthetic-wrong-caller-binding-v1',
+  source: 'wrong-caller-context',
+};
+const wrongCallerBinding = run({
+  fsApi: batchFs,
+  toolchainProofs: { ...batchProofs, cargo: { ...batchProofs.cargo, anchorId: wrongCallerAnchor.anchorId } },
+  trustedToolchainAnchors: { ...batchAnchors, cargo: wrongCallerAnchor },
+  trustedHostId,
+  trustedToolchainProvenance: toolchainBatch,
+  expectedToolchainPaths: batchPaths,
+  nowMs: proofNow,
+});
+assert.equal(wrongCallerBinding.report.toolchainProofs.rustc.status, 'verified');
+assert.equal(wrongCallerBinding.report.toolchainProofs['wasm-bindgen-cli'].status, 'verified');
+assert.equal(wrongCallerBinding.report.toolchainProofs.cargo.diagnostic.code, 'M56-R-PROOF-UNTRUSTED');
+assert.equal(wrongCallerBinding.report.capabilities.rustc.status, 'available');
+assert.equal(wrongCallerBinding.report.capabilities['wasm-bindgen-cli'].status, 'available');
+assert.equal(wrongCallerBinding.report.capabilities.cargo.status, 'unavailable');
+assert.equal(wrongCallerBinding.report.status, 'blocked');
+assert.equal(wrongCallerBinding.exitCode, 3);
+assert.equal(wrongCallerBinding.report.runtimeQualified, false);
 
 const productionCli = spawnSync(process.execPath, [path.join(root, 'scripts/m56_runtime_readiness.mjs')], { encoding: 'utf8' });
 assert.equal(productionCli.status, 3);

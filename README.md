@@ -1151,12 +1151,13 @@ readiness verifier; its integration test covers boundary failures and the
 three-tool fail-closed cases. No ambient or production filesystem/authority
 backend is provided, and the CLI's exit-3 behavior is unchanged.
 
-The next M56-05 checkpoint is a docs-only Ubuntu provider contract covering
-independent issuer policy, effective write access and ACLs through parent
-directories, coherent snapshots, per-tool host/pin/path/hash/freshness/batch
-bindings, and fail-closed outcomes. Owner decisions remain required for the
-issuer, credentials, host identity, snapshot mechanism, version observation,
-freshness, and privilege boundaries; no production trust source is authorized.
+The [M56-05 Ubuntu provider contract design](docs/m5.6-toolchain-proof-design.md)
+records the pending independent issuer policy, effective write access and ACLs
+through parent directories, coherent snapshots, per-tool host/pin/path/hash/
+freshness/batch bindings, and fail-closed outcomes. The current checkpoint and
+its unresolved owner decisions are tracked in
+[docs/work-progress.md](docs/work-progress.md); this remains documentation only,
+so no production trust source is authorized.
 
 The approved F07–F09 methodology fixes the candidate workload matrix before
 measurement: existing scalable sizes `16/64/256`, automatic/manual paired

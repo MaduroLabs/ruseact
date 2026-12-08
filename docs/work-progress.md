@@ -1,11 +1,27 @@
 # Work progress (branch-local)
 
+## Current checkpoint — M56-05 Ubuntu provider contract design
+
+- [x] Added a documentation-only Ubuntu provider contract describing
+  independent issuer and verifier policy provenance outside the candidate
+  checkout, effective write access through parent directories and ACLs,
+  coherent snapshots, per-tool host/architecture/pin/version/path/hash/
+  freshness/batch bindings, and fail-closed outcomes.
+- [x] Kept the production readiness CLI at exit 3 with
+  `runtimeQualified: false`; no provider, host proof, toolchain observation,
+  permission change, runtime, browser, benchmark, or candidate evidence was
+  collected or implemented.
+- [ ] Owner decisions remain required for issuer authentication, policy and
+  credential storage, host identity, ACL interpretation, snapshot coherence,
+  version observation, freshness/replay, canonical paths, privilege limits,
+  and authority failure escalation.
+
 ## Branch and baseline
 
-- Branch: `feature/m5.6-local-anchor-store-adapter`
+- Branch: `feature/m5.6-ubuntu-toolchain-provider-contract`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `2359f761692574e4c0c3f6017aebbf03d5b259ae`
-- Last verified on: 2026-12-07 for the merged M56-05 readiness preflight;
+- Baseline: `origin/main` at `5ea9bbf89165cca2ce01985805138acf02f42993`
+- Last verified on: 2026-12-08 for the Ubuntu provider contract design;
   runtime evidence remains unproduced, and tracked records have no containing
   documentation SHA
 

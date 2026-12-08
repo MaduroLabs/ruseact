@@ -2,10 +2,10 @@
 
 ## Branch and baseline
 
-- Branch: `feature/m5.6-toolchain-proof-design`
+- Branch: `feature/m5.6-local-anchor-store-adapter`
 - Framework commit/version consumed by examples: not applicable; examples stay in the separate repository
-- Baseline: `origin/main` at `cd2732b3c86e5f3e58b84739ff3f8df15ae9ba80`
-- Last verified on: 2026-12-06 for the merged M56-05 readiness preflight;
+- Baseline: `origin/main` at `2359f761692574e4c0c3f6017aebbf03d5b259ae`
+- Last verified on: 2026-12-07 for the merged M56-05 readiness preflight;
   runtime evidence remains unproduced, and tracked records have no containing
   documentation SHA
 
@@ -52,6 +52,23 @@
   WASM, or candidate-evidence collection was added.
 - [ ] A real independently authorized proof source and any per-tool provenance
   API remain separate future decisions requiring explicit approval.
+
+## Current checkpoint — M56-05 local anchor-store adapter
+
+- [x] Added `scripts/m56_toolchain_anchor_store.mjs` as a synthetic-only adapter
+  requiring explicit verifier configuration and an injected `readSnapshot`
+  backend that binds store metadata to bytes for fixed authority, store, batch,
+  host, owner, pins, and canonical tool paths.
+- [x] Added `scripts/test_m56_toolchain_anchor_store.mjs` with injected store
+  metadata and `runReadiness` integration for authorized three-tool loading,
+  ownership/writability/type/link failures, authority and binding mismatches,
+  malformed metadata, hashes, freshness, provenance, launcher-free behavior,
+  and production exit 3.
+- [x] Kept production filesystem/authority provisioning, CLI selection,
+  per-tool provenance API, replay consumption, version observations, runtime,
+  browser/WASM, benchmark, and candidate-evidence work outside this checkpoint.
+- [ ] Owner-controlled production authority and any bounded version-observation
+  mechanism require separate approval.
 
 ## Current checkpoint — M56-V-EVIDENCE synthetic validation
 
